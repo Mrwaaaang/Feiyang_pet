@@ -7,6 +7,8 @@
 ## 是什么
 
 - 桌面上常驻的小角色：专注计时、健康提醒、课表、工具箱
+- 右键菜单或托盘可展开成面板：倒计时、今日统计、外观设置
+- 全局热键、托盘、开机自启、全屏自动让位
 - 没有账号体系（只有按需的教务系统登录）、不联网也能用
 - 提醒由角色动作 + 气泡完成，默认不弹系统通知
 
@@ -14,6 +16,11 @@
 
 - 不是云上飞扬的客户端，不读工单、不读大修数据
 - 不是养成游戏：没有饱食度、没有死亡机制、没有签到金币
+
+## 当前进度
+
+阶段 0–4 已完成：环境验证、基本桌宠、专注闭环、常驻化（托盘 / 热键 / 自启 / 全屏勿扰）、
+单窗口双形态面板。下一步是阶段 5「课表·粘贴导入」。详见[路线图](docs/ROADMAP.md)。
 
 ## 快速开始
 
@@ -32,29 +39,43 @@ powershell -ExecutionPolicy Bypass -File tool\bootstrap.ps1
 flutter run -d windows
 ```
 
+检查与打包：
+
+```powershell
+flutter analyze                    # 以没有 error 为准
+flutter test                       # 台词库单测
+flutter build windows --debug      # 产物：build\windows\x64\runner\Debug\feiyang_pet.exe
+flutter build windows --release
+```
+
 若 `flutter pub get` 在改过 `pubspec.yaml` 的 SDK 约束后仍报语言版本错误，
 删掉 `.dart_tool/package_config.json` 重新 `pub get` 即可。
+
+国内网络拉依赖慢时，先设置 `PUB_HOSTED_URL=https://pub.flutter-io.cn` 与
+`FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`。
 
 ## 目录
 
 ```
 lib/
-  fy/                 飞扬设计系统（从 foc_app 原样复制）
-  mascot/             角色资产清单、台词、配色
-  views/common/       入场与浮动动效
-  providers/          应用配置
-  core/               窗口、点击穿透
-  pet/                桌宠窗口内容
-assets/
-  mascot/             角色 webp（深浅双版）
-  fonts/              Chakra Petch / IBM Plex Mono
-design/               美术源图（PNG，PSD 未入库）
-docs/                 路线图、架构、决策、移植清单
-tool/                 启动脚本
+  main.dart            读配置 → 建桌宠窗 → 挂 Provider
+  app.dart             MaterialApp + fy 主题
+  fy/                  飞扬设计系统（从 foc_app 原样复制）
+  mascot/              角色资产清单、配色、台词、交互组件
+  providers/           配置与番茄钟状态机
+  core/                窗口、点击穿透、全屏检测、托盘、热键、开机自启
+  pet/                 桌宠窗与桌宠语境台词库
+  panel/               面板形态（专注 / 设置 / 关于）
+  views/common/        入场与浮动动效
+assets/                角色 webp（深浅双版）、字体、托盘图标
+design/                美术源图（PSD 未入库）
+docs/                  路线图、架构、决策、移植清单、资产、第三方
+tool/                  启动脚本与角色资产生成脚本
 ```
 
 ## 文档
 
+- [AGENTS.md](AGENTS.md) —— 给 AI 代理的开发约定与踩坑清单
 - [路线图](docs/ROADMAP.md)
 - [架构](docs/ARCHITECTURE.md)
 - [技术决策](docs/DECISIONS.md)
