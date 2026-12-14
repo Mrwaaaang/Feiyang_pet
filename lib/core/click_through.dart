@@ -21,7 +21,7 @@ abstract final class ClickThrough {
     if (_hwnd != 0) return _hwnd;
     final cls = _windowClass.toNativeUtf16();
     try {
-      _hwnd = FindWindowW(cls, nullptr);
+      _hwnd = FindWindow(cls, nullptr);
       return _hwnd;
     } finally {
       malloc.free(cls);

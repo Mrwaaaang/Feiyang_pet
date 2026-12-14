@@ -78,6 +78,7 @@ Future<void> _revealWithShot(
 
   // 2. 先插覆盖层（全屏盖住旧界面），由它负责执行 change 并动画揭晓
   final overlay = Overlay.of(context, rootOverlay: true);
+  late final OverlayEntry entry;
   var finished = false;
   void finish() {
     if (finished) return;
@@ -85,7 +86,6 @@ Future<void> _revealWithShot(
     entry.remove();
   }
 
-  late final OverlayEntry entry;
   entry = OverlayEntry(
     builder: (context) => _RevealLayer(
       image: shot!,
