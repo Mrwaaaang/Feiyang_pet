@@ -110,6 +110,15 @@ class FocusProvider extends ChangeNotifier {
     await _save((p) => p.setInt(_kFocusMinutes, _focusMinutes));
   }
 
+  /// 直接选时长（面板用）；计时中不允许改。
+  Future<void> setFocusMinutes(int minutes) async {
+    if (active || !presets.contains(minutes) || _focusMinutes == minutes) return;
+    _focusMinutes = minutes;
+    _remaining = minutes * 60;
+    notifyListeners();
+    await _save((p) => p.setInt(_kFocusMinutes, _focusMinutes));
+  }
+
   Future<void> start() async {
     if (_phase == FocusPhase.focus && !_running) {
       _resume();

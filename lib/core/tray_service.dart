@@ -12,12 +12,14 @@ class TrayService with TrayListener {
   TrayService({
     required this.onToggleVisibility,
     required this.onToggleFocus,
+    required this.onOpenPanel,
     required this.onQuit,
     required this.focusLabel,
   });
 
   final void Function() onToggleVisibility;
   final void Function() onToggleFocus;
+  final void Function() onOpenPanel;
   final void Function() onQuit;
 
   /// 菜单里的专注项文案随计时状态变化。
@@ -40,6 +42,7 @@ class TrayService with TrayListener {
         items: [
           MenuItem(key: 'toggle', label: '显示 / 隐藏'),
           MenuItem(key: 'focus', label: focusLabel()),
+          MenuItem(key: 'panel', label: '打开面板'),
           MenuItem.separator(),
           MenuItem(key: 'quit', label: '退出'),
         ],
@@ -58,6 +61,9 @@ class TrayService with TrayListener {
         break;
       case 'focus':
         onToggleFocus();
+        break;
+      case 'panel':
+        onOpenPanel();
         break;
       case 'quit':
         onQuit();

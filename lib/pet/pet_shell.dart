@@ -14,6 +14,7 @@ import '../fy/fy.dart';
 import '../mascot/mascot_assets.dart';
 import '../mascot/mascot_config.dart';
 import '../mascot/mascot_widget.dart';
+import '../panel/panel_view.dart';
 import '../providers/config_provider.dart';
 import '../providers/focus_provider.dart';
 import 'pet_lines.dart';
@@ -45,6 +46,9 @@ class _PetShellState extends State<PetShell> with WindowListener {
   bool _autoHidden = false;
   bool _autostart = false;
 
+  /// 单窗口双形态：true 时这个窗口是放大的面板。
+  bool _panelMode = false;
+
   @override
   void initState() {
     super.initState();
@@ -66,6 +70,8 @@ class _PetShellState extends State<PetShell> with WindowListener {
     setState(() {});
 
     _watcher = FullscreenWatcher((fullscreen) {
+      // 面板是用户主动打开的工作界面，不跟着前台窗口收起
+      if (_panelMode) return;
       _autoHidden = fullscreen;
       _syncVisibility();
     })..start();
@@ -79,6 +85,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
     _tray = TrayService(
       onToggleVisibility: _toggleUserHidden,
       onToggleFocus: _toggleFocusHotkey,
+      onOpenPanel: _openPanel,
       onQuit: _quit,
       focusLabel: () => _focusLabel(context.read<FocusProvider>()),
     );
@@ -90,15 +97,48 @@ class _PetShellState extends State<PetShell> with WindowListener {
     return focus.running ? '暂停专注' : '继续专注';
   }
 
+  // ── 面板形态 ──
+
+  /// 桌宠 → 面板：先记住桌宠位置，再把窗口原地放大。
+  Future<void> _openPanel() async {
+    if (_panelMode) return;
+    await _savePosition();
+    if (!mounted) return;
+    // 先置位再改窗口几何，避免中间的移动事件被当成桌宠拖动落盘
+    setState(() {
+      _line = null;
+      _panelMode = true;
+    });
+    await WindowService.instance.enterPanel();
+  }
+
+  /// 面板 → 桌宠：缩回小窗并回到上次位置。
+  Future<void> _closePanel() async {
+    if (!mounted) return;
+    final position = context.read<ConfigProvider>().position;
+    await WindowService.instance.restorePet(position);
+    if (!mounted) return;
+    setState(() => _panelMode = false);
+    // 从托盘打开面板时桌宠可能还是隐藏状态，收回后按原状态处理
+    await _syncVisibility();
+  }
+
+  Future<void> _setAutostart(bool enabled) async {
+    _autostart = enabled;
+    await AutostartService.setEnabled(enabled);
+    if (mounted) setState(() {});
+  }
+
   /// 用户主动隐藏与全屏自动隐藏取并集，任一为真就收起窗口。
   Future<void> _syncVisibility() async {
     final visible = !_userHidden && !_autoHidden;
-    if (visible) {
-      await windowManager.show();
-      await windowManager.setAlwaysOnTop(true);
-    } else {
+    if (!visible) {
       await windowManager.hide();
+      return;
     }
+    await windowManager.show();
+    // 面板不是悬浮物，不抢置顶
+    if (!_panelMode) await windowManager.setAlwaysOnTop(true);
   }
 
   void _toggleUserHidden() {
@@ -157,12 +197,14 @@ class _PetShellState extends State<PetShell> with WindowListener {
   /// 拖动过程中会持续触发，停止 500ms 后再落盘。
   @override
   void onWindowMove() {
+    // 面板拖的是同一个窗口，别把它的坐标记成桌宠位置
+    if (_panelMode) return;
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 500), _savePosition);
   }
 
   Future<void> _savePosition() async {
-    if (!mounted) return;
+    if (!mounted || _panelMode) return;
     final position = await windowManager.getPosition();
     if (!mounted) return;
     await context.read<ConfigProvider>().setPosition(position);
@@ -254,35 +296,22 @@ class _PetShellState extends State<PetShell> with WindowListener {
         : row('duration', '专注时长', '${focus.focusMinutes} 分');
 
     return [
-      row('pose', '换姿态', _poseLabel(config.pose)),
+      row('pose', '换姿态', config.pose.label),
       row('tone', '换台词', config.tone.label),
       row(focusValue, focusLabel, focusCurrent),
       secondary,
-      row('', '今日', '${focus.rounds} 轮 · ${focus.todayMinutes} 分', enabled: false),
+      row('panel', '打开面板', ''),
       row('autostart', '开机自启', _autostart ? '开' : '关'),
       row('theme', '切换主题', config.themeMode.name),
       row('quit', '退出', ''),
     ];
   }
 
-  String _poseLabel(MascotPose pose) => switch (pose) {
-    MascotPose.stand => '站立',
-    MascotPose.smile => '微笑',
-    MascotPose.thumbsup => '点赞',
-    MascotPose.salute => '敬礼',
-    MascotPose.cool => '酷',
-    MascotPose.lively => '挥手',
-    MascotPose.coffee => '咖啡',
-    MascotPose.wink => '眨眼',
-    MascotPose.angry => '生气',
-    MascotPose.shocked => '震惊',
-  };
-
   Future<void> _cyclePose(ConfigProvider config) async {
     final values = MascotPose.values;
     final next = values[(config.pose.index + 1) % values.length];
     await config.setPose(next);
-    _say('姿态：${_poseLabel(next)}');
+    _say('姿态：${next.label}');
   }
 
   Future<void> _cycleTone(ConfigProvider config) async {
@@ -332,13 +361,14 @@ class _PetShellState extends State<PetShell> with WindowListener {
       case 'duration':
         await focus.cycleFocusMinutes();
         break;
+      case 'panel':
+        await _openPanel();
+        break;
       case 'through':
         await _testClickThrough();
         break;
       case 'autostart':
-        _autostart = !_autostart;
-        await AutostartService.setEnabled(_autostart);
-        setState(() {});
+        await _setAutostart(!_autostart);
         _say(_autostart ? '已设为开机自启' : '已取消开机自启');
         break;
       case 'theme':
@@ -370,6 +400,14 @@ class _PetShellState extends State<PetShell> with WindowListener {
     final config = context.watch<ConfigProvider>();
     final focus = context.watch<FocusProvider>();
     final colors = FyColors.of(context);
+
+    if (_panelMode) {
+      return PanelView(
+        autostart: _autostart,
+        onToggleAutostart: _setAutostart,
+        onClose: _closePanel,
+      );
+    }
 
     return Material(
       color: Colors.transparent,

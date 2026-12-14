@@ -15,6 +15,9 @@ class WindowService {
   /// 桌宠默认尺寸，约等于角色高度 + 气泡预留。
   static const Size petSize = Size(240, 320);
 
+  /// 面板尺寸：同一个窗口放大后的形状（单窗口双形态）。
+  static const Size panelSize = Size(760, 620);
+
   Future<void> setupPetWindow({Offset? position}) async {
     await windowManager.ensureInitialized();
 
@@ -68,6 +71,30 @@ class WindowService {
   Future<void> applyClickThrough(bool ignore) async {
     if (!Platform.isWindows) return;
     ClickThrough.setIgnoreMouseEvents(ignore);
+  }
+
+  /// 桌宠 → 面板：窗口原地放大，取消置顶、进任务栏。
+  Future<void> enterPanel() async {
+    await windowManager.setAlwaysOnTop(false);
+    await windowManager.setSkipTaskbar(false);
+    await windowManager.setMinimumSize(panelSize);
+    await windowManager.setMaximumSize(panelSize);
+    await windowManager.setSize(panelSize);
+    await windowManager.center();
+    await windowManager.show();
+    // 取消置顶后要显式抢一次前台，否则面板可能被浏览器压住
+    await windowManager.focus();
+  }
+
+  /// 面板 → 桌宠：恢复小窗、置顶、回到上次位置。
+  Future<void> restorePet(Offset? position) async {
+    await windowManager.setMinimumSize(const Size(180, 240));
+    await windowManager.setMaximumSize(const Size(420, 560));
+    await windowManager.setSize(petSize);
+    await _place(position);
+    await windowManager.setAlwaysOnTop(true);
+    await windowManager.setSkipTaskbar(true);
+    await windowManager.show();
   }
 
   Future<void> quit() => windowManager.destroy();

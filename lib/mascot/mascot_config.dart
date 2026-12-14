@@ -1,3 +1,5 @@
+import 'mascot_assets.dart';
+
 /// 吉祥物可独立配置的展示位。设置页在总开关下按页面/业务分类列出。
 enum MascotSlot {
   login, // 登录页迎宾
@@ -27,6 +29,22 @@ extension MascotSlotLabel on MascotSlot {
 
 /// 台词风格。silent 只显示姿态、不弹台词气泡。
 enum MascotTone { cold, lively, mixed, silent }
+
+/// 姿态的中文名，桌宠菜单与面板共用。
+extension MascotPoseLabel on MascotPose {
+  String get label => switch (this) {
+    MascotPose.stand => '站立',
+    MascotPose.smile => '微笑',
+    MascotPose.thumbsup => '点赞',
+    MascotPose.salute => '敬礼',
+    MascotPose.cool => '酷',
+    MascotPose.lively => '挥手',
+    MascotPose.coffee => '咖啡',
+    MascotPose.wink => '眨眼',
+    MascotPose.angry => '生气',
+    MascotPose.shocked => '震惊',
+  };
+}
 
 extension MascotToneLabel on MascotTone {
   String get label => switch (this) {
