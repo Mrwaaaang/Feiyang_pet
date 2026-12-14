@@ -17,7 +17,12 @@
 
 ## 快速开始
 
-前提：Flutter 3.22 以上，且已启用 Windows 桌面支持。
+前提：
+
+- Flutter 3.50+（本项目在 3.50.3 / Dart 3.14.3 验证）
+- Visual Studio 2022 生成工具，含「使用 C++ 的桌面开发」工作负载
+- Windows SDK 10.0.26100（或 10.0.22621）
+- Windows 已开启「开发人员模式」（插件需要创建符号链接）
 
 ```powershell
 # 1. 生成 Windows 平台目录（首次执行一次）
@@ -27,7 +32,8 @@ powershell -ExecutionPolicy Bypass -File tool\bootstrap.ps1
 flutter run -d windows
 ```
 
-> 当前机器未检测到 Flutter SDK。`lib/` 下的业务代码与资源已就绪，但 `windows/` 平台目录需要安装 Flutter 后由 `bootstrap.ps1` 生成。
+若 `flutter pub get` 在改过 `pubspec.yaml` 的 SDK 约束后仍报语言版本错误，
+删掉 `.dart_tool/package_config.json` 重新 `pub get` 即可。
 
 ## 目录
 
