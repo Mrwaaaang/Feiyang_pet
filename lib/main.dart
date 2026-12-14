@@ -8,10 +8,11 @@ import 'providers/config_provider.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await WindowService.instance.setupPetWindow();
-
+  // 先读配置，再建窗口：窗口位置依赖上次保存的坐标。
   final config = ConfigProvider();
   await config.load();
+
+  await WindowService.instance.setupPetWindow(position: config.position);
 
   runApp(
     ChangeNotifierProvider<ConfigProvider>.value(

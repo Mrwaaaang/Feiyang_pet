@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -16,9 +17,9 @@ import '../providers/config_provider.dart';
 ///
 /// 交互约定：
 /// - 单击：说一句话，4 秒收起
-/// - 拖动：移动窗口
+/// - 拖动：移动窗口，停止后保存位置
 /// - 双击：点击穿透测试，8 秒后自动恢复
-/// - 右键：菜单（穿透 / 主题 / 退出）
+/// - 右键：菜单（姿态 / 台词 / 尺寸 / 穿透 / 主题 / 退出）
 class PetShell extends StatefulWidget {
   const PetShell({super.key});
 
@@ -26,14 +27,37 @@ class PetShell extends StatefulWidget {
   State<PetShell> createState() => _PetShellState();
 }
 
-class _PetShellState extends State<PetShell> {
+class _PetShellState extends State<PetShell> with WindowListener {
   String? _line;
   Timer? _lineTimer;
+  Timer? _saveTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    windowManager.addListener(this);
+  }
 
   @override
   void dispose() {
+    windowManager.removeListener(this);
     _lineTimer?.cancel();
+    _saveTimer?.cancel();
     super.dispose();
+  }
+
+  /// 拖动过程中会持续触发，停止 500ms 后再落盘。
+  @override
+  void onWindowMove() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 500), _savePosition);
+  }
+
+  Future<void> _savePosition() async {
+    if (!mounted) return;
+    final position = await windowManager.getPosition();
+    if (!mounted) return;
+    await context.read<ConfigProvider>().setPosition(position);
   }
 
   void _say(String text) {
@@ -65,7 +89,79 @@ class _PetShellState extends State<PetShell> {
     await WindowService.instance.applyClickThrough(false);
   }
 
+  List<PopupMenuEntry<String>> _menuItems(ConfigProvider config) {
+    final colors = FyColors.of(context);
+
+    PopupMenuItem<String> check(String value, String label, bool on) {
+      return PopupMenuItem<String>(
+        value: value,
+        height: 36,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 16,
+              child: on
+                  ? Icon(Icons.check, size: 14, color: colors.accentInk)
+                  : null,
+            ),
+            Text(label, style: FyType.text(13, color: colors.ink)),
+          ],
+        ),
+      );
+    }
+
+    PopupMenuItem<String> head(String label) => PopupMenuItem<String>(
+      enabled: false,
+      height: 26,
+      child: Text(
+        label,
+        style: FyType.mono(9, color: colors.dim, spacing: 1),
+      ),
+    );
+
+    return [
+      head('// POSE'),
+      for (final pose in MascotPose.values)
+        check('pose:${pose.name}', _poseLabel(pose), config.pose == pose),
+      const PopupMenuDivider(height: 8),
+      head('// TONE'),
+      for (final tone in MascotTone.values)
+        check('tone:${tone.name}', tone.label, config.tone == tone),
+      const PopupMenuDivider(height: 8),
+      head('// SIZE'),
+      check('scale:0.8', '小', config.scale == 0.8),
+      check('scale:1.0', '中', config.scale == 1.0),
+      check('scale:1.2', '大', config.scale == 1.2),
+      const PopupMenuDivider(height: 8),
+      PopupMenuItem<String>(
+        value: 'through',
+        height: 36,
+        child: Text('点击穿透测试（8 秒）', style: FyType.text(13, color: colors.ink)),
+      ),
+      PopupMenuItem<String>(
+        value: 'theme',
+        height: 36,
+        child: Text('切换主题', style: FyType.text(13, color: colors.ink)),
+      ),
+      PopupMenuItem<String>(
+        value: 'quit',
+        height: 36,
+        child: Text('退出', style: FyType.text(13, color: colors.ink)),
+      ),
+    ];
+  }
+
+  String _poseLabel(MascotPose pose) => switch (pose) {
+    MascotPose.stand => '站立',
+    MascotPose.smile => '微笑',
+    MascotPose.thumbsup => '点赞',
+    MascotPose.salute => '敬礼',
+    MascotPose.cool => '酷',
+    MascotPose.lively => '活泼',
+  };
+
   Future<void> _showMenu() async {
+    final config = context.read<ConfigProvider>();
     final box = context.findRenderObject() as RenderBox?;
     if (box == null) return;
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
@@ -80,20 +176,33 @@ class _PetShellState extends State<PetShell> {
     final value = await showMenu<String>(
       context: context,
       position: position,
-      items: const [
-        PopupMenuItem(value: 'through', child: Text('点击穿透测试（8 秒）')),
-        PopupMenuItem(value: 'theme', child: Text('切换深浅主题')),
-        PopupMenuItem(value: 'quit', child: Text('退出')),
-      ],
+      items: _menuItems(config),
     );
     if (!mounted || value == null) return;
+
+    if (value.startsWith('pose:')) {
+      final name = value.substring(5);
+      await config.setPose(MascotPose.values.firstWhere((p) => p.name == name));
+      return;
+    }
+    if (value.startsWith('tone:')) {
+      final name = value.substring(5);
+      await config.setTone(
+        MascotTone.values.firstWhere((t) => t.name == name),
+      );
+      _poke();
+      return;
+    }
+    if (value.startsWith('scale:')) {
+      await config.setScale(double.parse(value.substring(6)));
+      return;
+    }
 
     switch (value) {
       case 'through':
         await _testClickThrough();
         break;
       case 'theme':
-        final config = context.read<ConfigProvider>();
         final next = switch (config.themeMode) {
           ThemeMode.dark => ThemeMode.light,
           ThemeMode.light => ThemeMode.system,
@@ -103,6 +212,7 @@ class _PetShellState extends State<PetShell> {
         _say('主题：${next.name}');
         break;
       case 'quit':
+        await _savePosition();
         await WindowService.instance.quit();
         break;
     }
@@ -126,10 +236,12 @@ class _PetShellState extends State<PetShell> {
             Align(
               alignment: Alignment.bottomCenter,
               child: IgnorePointer(
-                child: MascotWidget.pose(
-                  MascotPose.stand,
-                  slot: MascotSlot.home,
-                  height: 240 * config.scale,
+                child: _Breathe(
+                  child: MascotWidget.pose(
+                    config.pose,
+                    slot: MascotSlot.home,
+                    height: 240 * config.scale,
+                  ),
                 ),
               ),
             ),
@@ -176,6 +288,55 @@ class _PetShellState extends State<PetShell> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 待机呼吸：低频上下浮动 ±4px。
+///
+/// 系统开启「减少动态效果」时完全静止，避免桌宠变成干扰源。
+class _Breathe extends StatefulWidget {
+  const _Breathe({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_Breathe> createState() => _BreatheState();
+}
+
+class _BreatheState extends State<_Breathe>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2600),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+      _controller.value = 0.5;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final dy = -4 * math.sin(_controller.value * math.pi);
+        return Transform.translate(offset: Offset(0, dy), child: child);
+      },
+      child: widget.child,
     );
   }
 }

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../mascot/mascot_assets.dart';
 import '../mascot/mascot_config.dart';
 
-/// 应用配置：主题、台词风格、显示开关。
+/// 应用配置：主题、台词风格、姿态、窗口位置、显示开关。
 ///
 /// 桌宠窗只有一只角色，展示位开关统一按总开关处理，沿用 mascot 组件的
 /// `ConfigProvider` 约定，避免改动从 foc_app 复制过来的角色组件。
@@ -12,12 +13,17 @@ class ConfigProvider extends ChangeNotifier {
   static const _kTone = 'pet.tone';
   static const _kTheme = 'pet.themeMode';
   static const _kScale = 'pet.scale';
+  static const _kPose = 'pet.pose';
+  static const _kPosX = 'pet.posX';
+  static const _kPosY = 'pet.posY';
 
   bool _showMascot = true;
   MascotTone _tone = MascotTone.cold;
   ThemeMode _themeMode = ThemeMode.dark;
   bool _clickThrough = false;
   double _scale = 1.0;
+  MascotPose _pose = MascotPose.stand;
+  Offset? _position;
 
   bool get showMascot => _showMascot;
   MascotTone get tone => _tone;
@@ -27,6 +33,10 @@ class ConfigProvider extends ChangeNotifier {
   ThemeMode get themeMode => _themeMode;
   bool get clickThrough => _clickThrough;
   double get scale => _scale;
+  MascotPose get pose => _pose;
+
+  /// 上次退出时的窗口位置；为空表示首次启动，由窗口服务决定默认位置。
+  Offset? get position => _position;
 
   /// 桌宠场景下所有展示位共用总开关。
   bool mascotVisible(MascotSlot slot) => _showMascot;
@@ -44,6 +54,13 @@ class ConfigProvider extends ChangeNotifier {
       _ => ThemeMode.dark,
     };
     _scale = prefs.getDouble(_kScale) ?? 1.0;
+    _pose = MascotPose.values.firstWhere(
+      (p) => p.name == prefs.getString(_kPose),
+      orElse: () => MascotPose.stand,
+    );
+    final x = prefs.getDouble(_kPosX);
+    final y = prefs.getDouble(_kPosY);
+    if (x != null && y != null) _position = Offset(x, y);
     notifyListeners();
   }
 
@@ -76,6 +93,22 @@ class ConfigProvider extends ChangeNotifier {
     _scale = value.clamp(0.6, 1.6);
     notifyListeners();
     await _save((p) => p.setDouble(_kScale, _scale));
+  }
+
+  Future<void> setPose(MascotPose value) async {
+    _pose = value;
+    notifyListeners();
+    await _save((p) => p.setString(_kPose, value.name));
+  }
+
+  /// 窗口位置变化频繁，由调用方做防抖，这里只落盘不通知，
+  /// 避免拖动过程中触发整棵树重建。
+  Future<void> setPosition(Offset value) async {
+    _position = value;
+    await _save((p) async {
+      await p.setDouble(_kPosX, value.dx);
+      await p.setDouble(_kPosY, value.dy);
+    });
   }
 
   Future<void> _save(Future<void> Function(SharedPreferences) write) async {
