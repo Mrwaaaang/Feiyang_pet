@@ -1,0 +1,21 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+
+# IDE
+.idea/
+.vscode/
+
+# Windows 构建产物
+windows/flutter/ephemeral/
+
+# 大型美术源文件不入库（Photoshop 分层文件约 255MB）
+# 需要时见 docs/ASSETS.md 的获取方式，或用 Git LFS 单独管理
+*.psd
+
+# 本机配置
+*.local
