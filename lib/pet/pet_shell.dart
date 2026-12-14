@@ -91,6 +91,7 @@ class _PetShellState extends State<PetShell> {
     switch (value) {
       case 'through':
         await _testClickThrough();
+        break;
       case 'theme':
         final config = context.read<ConfigProvider>();
         final next = switch (config.themeMode) {
@@ -100,8 +101,10 @@ class _PetShellState extends State<PetShell> {
         };
         await config.setThemeMode(next);
         _say('主题：${next.name}');
+        break;
       case 'quit':
         await WindowService.instance.quit();
+        break;
     }
   }
 

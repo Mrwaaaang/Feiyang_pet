@@ -21,6 +21,9 @@ class ConfigProvider extends ChangeNotifier {
 
   bool get showMascot => _showMascot;
   MascotTone get tone => _tone;
+
+  /// mascot 组件沿用 foc_app 的命名，别名到 [tone]。
+  MascotTone get mascotTone => _tone;
   ThemeMode get themeMode => _themeMode;
   bool get clickThrough => _clickThrough;
   double get scale => _scale;
