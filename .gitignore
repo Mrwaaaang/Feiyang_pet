@@ -23,4 +23,5 @@ windows/flutter/ephemeral/
 
 # 根目录临时截图
 /pet_*.png
+/p_*.png
 /screen*.png

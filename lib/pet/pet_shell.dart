@@ -9,9 +9,9 @@ import '../core/window_service.dart';
 import '../fy/fy.dart';
 import '../mascot/mascot_assets.dart';
 import '../mascot/mascot_config.dart';
-import '../mascot/mascot_lines.dart';
 import '../mascot/mascot_widget.dart';
 import '../providers/config_provider.dart';
+import 'pet_lines.dart';
 
 /// 桌宠窗口内容：角色 + 气泡 + 手势。
 ///
@@ -36,6 +36,12 @@ class _PetShellState extends State<PetShell> with WindowListener {
   void initState() {
     super.initState();
     windowManager.addListener(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final moment = PetLines.greetingForHour(DateTime.now().hour);
+      final line = PetLines.pick(moment, context.read<ConfigProvider>().tone);
+      if (line != null) _say(line);
+    });
   }
 
   @override
@@ -69,9 +75,20 @@ class _PetShellState extends State<PetShell> with WindowListener {
   }
 
   void _poke() {
-    final line = MascotLines.randomTap(
+    final line = PetLines.pick(
+      PetMoment.tap,
       context.read<ConfigProvider>().tone,
-      slot: MascotSlot.home,
+    );
+    if (line != null) _say(line);
+  }
+
+  /// 拖动开始时说一句，只在没有其它气泡时插话，避免打断。
+  void _onDragStart() {
+    windowManager.startDragging();
+    if (_line != null) return;
+    final line = PetLines.pick(
+      PetMoment.drag,
+      context.read<ConfigProvider>().tone,
     );
     if (line != null) _say(line);
   }
@@ -92,64 +109,41 @@ class _PetShellState extends State<PetShell> with WindowListener {
   List<PopupMenuEntry<String>> _menuItems(ConfigProvider config) {
     final colors = FyColors.of(context);
 
-    PopupMenuItem<String> check(String value, String label, bool on) {
+    PopupMenuItem<String> row(String value, String label, String current) {
       return PopupMenuItem<String>(
         value: value,
-        height: 36,
+        height: 38,
         child: Row(
           children: [
-            SizedBox(
-              width: 16,
-              child: on
-                  ? Icon(Icons.check, size: 14, color: colors.accentInk)
-                  : null,
+            Expanded(
+              child: Text(label, style: FyType.text(13, color: colors.ink)),
             ),
-            Text(label, style: FyType.text(13, color: colors.ink)),
+            const SizedBox(width: 8),
+            Text(
+              current,
+              style: FyType.mono(10, color: colors.dim, spacing: 0.5),
+            ),
           ],
         ),
       );
     }
 
-    PopupMenuItem<String> head(String label) => PopupMenuItem<String>(
-      enabled: false,
-      height: 26,
-      child: Text(
-        label,
-        style: FyType.mono(9, color: colors.dim, spacing: 1),
-      ),
-    );
-
     return [
-      head('// POSE'),
-      for (final pose in MascotPose.values)
-        check('pose:${pose.name}', _poseLabel(pose), config.pose == pose),
+      row('pose', '换姿态', _poseLabel(config.pose)),
+      row('tone', '换台词', config.tone.label),
+      row('scale', '换尺寸', _scaleLabel(config.scale)),
       const PopupMenuDivider(height: 8),
-      head('// TONE'),
-      for (final tone in MascotTone.values)
-        check('tone:${tone.name}', tone.label, config.tone == tone),
-      const PopupMenuDivider(height: 8),
-      head('// SIZE'),
-      check('scale:0.8', '小', config.scale == 0.8),
-      check('scale:1.0', '中', config.scale == 1.0),
-      check('scale:1.2', '大', config.scale == 1.2),
-      const PopupMenuDivider(height: 8),
-      PopupMenuItem<String>(
-        value: 'through',
-        height: 36,
-        child: Text('点击穿透测试（8 秒）', style: FyType.text(13, color: colors.ink)),
-      ),
-      PopupMenuItem<String>(
-        value: 'theme',
-        height: 36,
-        child: Text('切换主题', style: FyType.text(13, color: colors.ink)),
-      ),
-      PopupMenuItem<String>(
-        value: 'quit',
-        height: 36,
-        child: Text('退出', style: FyType.text(13, color: colors.ink)),
-      ),
+      row('through', '穿透测试', '8 秒'),
+      row('theme', '切换主题', config.themeMode.name),
+      row('quit', '退出', ''),
     ];
   }
+
+  String _scaleLabel(double scale) => switch (scale) {
+    <= 0.9 => '小',
+    >= 1.1 => '大',
+    _ => '中',
+  };
 
   String _poseLabel(MascotPose pose) => switch (pose) {
     MascotPose.stand => '站立',
@@ -157,8 +151,33 @@ class _PetShellState extends State<PetShell> with WindowListener {
     MascotPose.thumbsup => '点赞',
     MascotPose.salute => '敬礼',
     MascotPose.cool => '酷',
-    MascotPose.lively => '活泼',
+    MascotPose.lively => '挥手',
+    MascotPose.coffee => '咖啡',
+    MascotPose.wink => '眨眼',
+    MascotPose.angry => '生气',
+    MascotPose.shocked => '震惊',
   };
+
+  Future<void> _cyclePose(ConfigProvider config) async {
+    final values = MascotPose.values;
+    final next = values[(config.pose.index + 1) % values.length];
+    await config.setPose(next);
+    _say('姿态：${_poseLabel(next)}');
+  }
+
+  Future<void> _cycleTone(ConfigProvider config) async {
+    final values = MascotTone.values;
+    final next = values[(config.tone.index + 1) % values.length];
+    await config.setTone(next);
+    _say('台词：${next.label}');
+  }
+
+  Future<void> _cycleScale(ConfigProvider config) async {
+    const steps = [0.8, 1.0, 1.2];
+    final index = steps.indexWhere((s) => (s - config.scale).abs() < 0.01);
+    final next = steps[(index + 1) % steps.length];
+    await config.setScale(next);
+  }
 
   Future<void> _showMenu() async {
     final config = context.read<ConfigProvider>();
@@ -180,25 +199,16 @@ class _PetShellState extends State<PetShell> with WindowListener {
     );
     if (!mounted || value == null) return;
 
-    if (value.startsWith('pose:')) {
-      final name = value.substring(5);
-      await config.setPose(MascotPose.values.firstWhere((p) => p.name == name));
-      return;
-    }
-    if (value.startsWith('tone:')) {
-      final name = value.substring(5);
-      await config.setTone(
-        MascotTone.values.firstWhere((t) => t.name == name),
-      );
-      _poke();
-      return;
-    }
-    if (value.startsWith('scale:')) {
-      await config.setScale(double.parse(value.substring(6)));
-      return;
-    }
-
     switch (value) {
+      case 'pose':
+        await _cyclePose(config);
+        break;
+      case 'tone':
+        await _cycleTone(config);
+        break;
+      case 'scale':
+        await _cycleScale(config);
+        break;
       case 'through':
         await _testClickThrough();
         break;
@@ -229,7 +239,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
         behavior: HitTestBehavior.translucent,
         onTap: _poke,
         onDoubleTap: _testClickThrough,
-        onPanStart: (_) => windowManager.startDragging(),
+        onPanStart: (_) => _onDragStart(),
         onSecondaryTap: _showMenu,
         child: Stack(
           children: [
