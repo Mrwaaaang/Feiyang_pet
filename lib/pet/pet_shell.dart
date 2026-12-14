@@ -5,6 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../core/autostart_service.dart';
+import '../core/fullscreen_watcher.dart';
+import '../core/hotkey_service.dart';
+import '../core/tray_service.dart';
 import '../core/window_service.dart';
 import '../fy/fy.dart';
 import '../mascot/mascot_assets.dart';
@@ -33,6 +37,14 @@ class _PetShellState extends State<PetShell> with WindowListener {
   Timer? _lineTimer;
   Timer? _saveTimer;
 
+  TrayService? _tray;
+  HotkeyService? _hotkeys;
+  FullscreenWatcher? _watcher;
+
+  bool _userHidden = false;
+  bool _autoHidden = false;
+  bool _autostart = false;
+
   @override
   void initState() {
     super.initState();
@@ -43,13 +55,81 @@ class _PetShellState extends State<PetShell> with WindowListener {
       final moment = PetLines.greetingForHour(DateTime.now().hour);
       final line = PetLines.pick(moment, context.read<ConfigProvider>().tone);
       if (line != null) _say(line);
+      _setupSystem();
     });
+  }
+
+  /// 托盘、热键、全屏检测。
+  Future<void> _setupSystem() async {
+    _autostart = await AutostartService.isEnabled();
+    if (!mounted) return;
+    setState(() {});
+
+    _watcher = FullscreenWatcher((fullscreen) {
+      _autoHidden = fullscreen;
+      _syncVisibility();
+    })..start();
+
+    _hotkeys = HotkeyService();
+    await _hotkeys!.init(
+      onToggle: _toggleUserHidden,
+      onFocus: _toggleFocusHotkey,
+    );
+
+    _tray = TrayService(
+      onToggleVisibility: _toggleUserHidden,
+      onToggleFocus: _toggleFocusHotkey,
+      onQuit: _quit,
+      focusLabel: () => _focusLabel(context.read<FocusProvider>()),
+    );
+    await _tray!.init();
+  }
+
+  String _focusLabel(FocusProvider focus) {
+    if (!focus.active) return '开始专注';
+    return focus.running ? '暂停专注' : '继续专注';
+  }
+
+  /// 用户主动隐藏与全屏自动隐藏取并集，任一为真就收起窗口。
+  Future<void> _syncVisibility() async {
+    final visible = !_userHidden && !_autoHidden;
+    if (visible) {
+      await windowManager.show();
+      await windowManager.setAlwaysOnTop(true);
+    } else {
+      await windowManager.hide();
+    }
+  }
+
+  void _toggleUserHidden() {
+    _userHidden = !_userHidden;
+    _syncVisibility();
+  }
+
+  void _toggleFocusHotkey() {
+    final focus = context.read<FocusProvider>();
+    if (focus.active) {
+      focus.toggle();
+    } else {
+      focus.start();
+    }
+  }
+
+  Future<void> _quit() async {
+    await _savePosition();
+    _watcher?.stop();
+    await _hotkeys?.dispose();
+    await _tray?.dispose();
+    await WindowService.instance.quit();
   }
 
   @override
   void dispose() {
     windowManager.removeListener(this);
     context.read<FocusProvider>().removeListener(_onFocusChanged);
+    _watcher?.stop();
+    _hotkeys?.dispose();
+    _tray?.dispose();
     _lineTimer?.cancel();
     _saveTimer?.cancel();
     super.dispose();
@@ -71,6 +151,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
       context.read<ConfigProvider>().tone,
     );
     if (line != null) _say(line);
+    _tray?.refreshMenu();
   }
 
   /// 拖动过程中会持续触发，停止 500ms 后再落盘。
@@ -142,7 +223,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
       return PopupMenuItem<String>(
         value: enabled ? value : null,
         enabled: enabled,
-        height: 38,
+        height: 36,
         child: Row(
           children: [
             Expanded(
@@ -178,6 +259,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
       row(focusValue, focusLabel, focusCurrent),
       secondary,
       row('', '今日', '${focus.rounds} 轮 · ${focus.todayMinutes} 分', enabled: false),
+      row('autostart', '开机自启', _autostart ? '开' : '关'),
       row('theme', '切换主题', config.themeMode.name),
       row('quit', '退出', ''),
     ];
@@ -253,6 +335,12 @@ class _PetShellState extends State<PetShell> with WindowListener {
       case 'through':
         await _testClickThrough();
         break;
+      case 'autostart':
+        _autostart = !_autostart;
+        await AutostartService.setEnabled(_autostart);
+        setState(() {});
+        _say(_autostart ? '已设为开机自启' : '已取消开机自启');
+        break;
       case 'theme':
         final next = switch (config.themeMode) {
           ThemeMode.dark => ThemeMode.light,
@@ -263,8 +351,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
         _say('主题：${next.name}');
         break;
       case 'quit':
-        await _savePosition();
-        await WindowService.instance.quit();
+        await _quit();
         break;
     }
   }

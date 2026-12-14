@@ -37,6 +37,9 @@ abstract final class ClickThrough {
     return _hwnd;
   }
 
+  /// 桌宠窗口句柄，供全屏检测等模块排除自身。
+  static int get handle => _window();
+
   static void setIgnoreMouseEvents(bool ignore) {
     final hwnd = _window();
     if (hwnd == 0) return;
