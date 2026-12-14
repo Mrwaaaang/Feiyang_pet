@@ -17,5 +17,6 @@ windows/flutter/ephemeral/
 # 需要时见 docs/ASSETS.md 的获取方式，或用 Git LFS 单独管理
 *.psd
 
-# 本机配置
+# 本机配置与日志
 *.local
+*.log

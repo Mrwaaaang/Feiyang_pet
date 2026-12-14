@@ -5,27 +5,36 @@ import 'package:win32/win32.dart';
 
 /// Windows 点击穿透。
 ///
-/// Flutter 窗口的类名固定为 `FLUTTER_RUNNER_WIN32_WINDOW`，加上
-/// `WS_EX_LAYERED | WS_EX_TRANSPARENT` 后鼠标事件会穿过整个窗口。
-/// 这是阶段 0 的验证项：不成立就要调整窗口架构。
+/// Flutter 窗口的类名在所有 Flutter 应用间共用
+/// （`FLUTTER_RUNNER_WIN32_WINDOW`），所以不能只用类名查找，
+/// 否则会命中机器上其它 Flutter 应用的窗口。这里按当前进程 ID 过滤。
+///
+/// 加上 `WS_EX_LAYERED | WS_EX_TRANSPARENT` 后鼠标事件会穿过整个窗口。
 abstract final class ClickThrough {
-  static const String _windowClass = 'FLUTTER_RUNNER_WIN32_WINDOW';
-
   static const int _gwlExStyle = -20;
   static const int _wsExLayered = 0x00080000;
   static const int _wsExTransparent = 0x00000020;
 
   static int _hwnd = 0;
+  static int _hit = 0;
+
+  static int _onWindow(int hwnd, int lParam) {
+    final pid = calloc<Uint32>();
+    GetWindowThreadProcessId(hwnd, pid);
+    final sameProcess = pid.value == lParam;
+    calloc.free(pid);
+    if (!sameProcess) return 1;
+    _hit = hwnd;
+    return 0;
+  }
 
   static int _window() {
     if (_hwnd != 0) return _hwnd;
-    final cls = _windowClass.toNativeUtf16();
-    try {
-      _hwnd = FindWindow(cls, nullptr);
-      return _hwnd;
-    } finally {
-      malloc.free(cls);
-    }
+    _hit = 0;
+    final proc = Pointer.fromFunction<EnumWindowsProc>(_onWindow, 1);
+    EnumWindows(proc, GetCurrentProcessId());
+    _hwnd = _hit;
+    return _hwnd;
   }
 
   static void setIgnoreMouseEvents(bool ignore) {
