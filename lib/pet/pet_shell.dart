@@ -11,6 +11,7 @@ import '../mascot/mascot_assets.dart';
 import '../mascot/mascot_config.dart';
 import '../mascot/mascot_widget.dart';
 import '../providers/config_provider.dart';
+import '../providers/focus_provider.dart';
 import 'pet_lines.dart';
 
 /// 桌宠窗口内容：角色 + 气泡 + 手势。
@@ -36,6 +37,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
   void initState() {
     super.initState();
     windowManager.addListener(this);
+    context.read<FocusProvider>().addListener(_onFocusChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final moment = PetLines.greetingForHour(DateTime.now().hour);
@@ -47,9 +49,28 @@ class _PetShellState extends State<PetShell> with WindowListener {
   @override
   void dispose() {
     windowManager.removeListener(this);
+    context.read<FocusProvider>().removeListener(_onFocusChanged);
     _lineTimer?.cancel();
     _saveTimer?.cancel();
     super.dispose();
+  }
+
+  /// 状态机每次计时都会通知，只有真正的事件才说话。
+  void _onFocusChanged() {
+    if (!mounted) return;
+    final event = context.read<FocusProvider>().consumeEvent();
+    if (event == null) return;
+    final moment = switch (event) {
+      FocusEvent.focusStarted => PetMoment.focusStart,
+      FocusEvent.focusFinished => PetMoment.focusDone,
+      FocusEvent.restFinished => PetMoment.breakTime,
+      FocusEvent.stopped => PetMoment.tap,
+    };
+    final line = PetLines.pick(
+      moment,
+      context.read<ConfigProvider>().tone,
+    );
+    if (line != null) _say(line);
   }
 
   /// 拖动过程中会持续触发，停止 500ms 后再落盘。
@@ -106,12 +127,21 @@ class _PetShellState extends State<PetShell> with WindowListener {
     await WindowService.instance.applyClickThrough(false);
   }
 
-  List<PopupMenuEntry<String>> _menuItems(ConfigProvider config) {
+  List<PopupMenuEntry<String>> _menuItems(
+    ConfigProvider config,
+    FocusProvider focus,
+  ) {
     final colors = FyColors.of(context);
 
-    PopupMenuItem<String> row(String value, String label, String current) {
+    PopupMenuItem<String> row(
+      String value,
+      String label,
+      String current, {
+      bool enabled = true,
+    }) {
       return PopupMenuItem<String>(
-        value: value,
+        value: enabled ? value : null,
+        enabled: enabled,
         height: 38,
         child: Row(
           children: [
@@ -128,22 +158,30 @@ class _PetShellState extends State<PetShell> with WindowListener {
       );
     }
 
+    final focusRunning = focus.running;
+    final focusValue = focus.active
+        ? 'focusToggle'
+        : 'focusStart';
+    final focusLabel = focus.active
+        ? (focusRunning ? '暂停' : '继续')
+        : '开始专注';
+    final focusCurrent = focus.active
+        ? focus.clock
+        : '${focus.focusMinutes} 分';
+    final secondary = focus.active
+        ? row('focusStop', '结束本轮', focus.phaseLabel)
+        : row('duration', '专注时长', '${focus.focusMinutes} 分');
+
     return [
       row('pose', '换姿态', _poseLabel(config.pose)),
       row('tone', '换台词', config.tone.label),
-      row('scale', '换尺寸', _scaleLabel(config.scale)),
-      const PopupMenuDivider(height: 8),
-      row('through', '穿透测试', '8 秒'),
+      row(focusValue, focusLabel, focusCurrent),
+      secondary,
+      row('', '今日', '${focus.rounds} 轮 · ${focus.todayMinutes} 分', enabled: false),
       row('theme', '切换主题', config.themeMode.name),
       row('quit', '退出', ''),
     ];
   }
-
-  String _scaleLabel(double scale) => switch (scale) {
-    <= 0.9 => '小',
-    >= 1.1 => '大',
-    _ => '中',
-  };
 
   String _poseLabel(MascotPose pose) => switch (pose) {
     MascotPose.stand => '站立',
@@ -172,15 +210,9 @@ class _PetShellState extends State<PetShell> with WindowListener {
     _say('台词：${next.label}');
   }
 
-  Future<void> _cycleScale(ConfigProvider config) async {
-    const steps = [0.8, 1.0, 1.2];
-    final index = steps.indexWhere((s) => (s - config.scale).abs() < 0.01);
-    final next = steps[(index + 1) % steps.length];
-    await config.setScale(next);
-  }
-
   Future<void> _showMenu() async {
     final config = context.read<ConfigProvider>();
+    final focus = context.read<FocusProvider>();
     final box = context.findRenderObject() as RenderBox?;
     if (box == null) return;
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
@@ -195,7 +227,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
     final value = await showMenu<String>(
       context: context,
       position: position,
-      items: _menuItems(config),
+      items: _menuItems(config, focus),
     );
     if (!mounted || value == null) return;
 
@@ -206,8 +238,17 @@ class _PetShellState extends State<PetShell> with WindowListener {
       case 'tone':
         await _cycleTone(config);
         break;
-      case 'scale':
-        await _cycleScale(config);
+      case 'focusStart':
+        focus.start();
+        break;
+      case 'focusToggle':
+        focus.toggle();
+        break;
+      case 'focusStop':
+        focus.stop();
+        break;
+      case 'duration':
+        await focus.cycleFocusMinutes();
         break;
       case 'through':
         await _testClickThrough();
@@ -228,9 +269,19 @@ class _PetShellState extends State<PetShell> with WindowListener {
     }
   }
 
+  /// 专注时强制工作态，休息时强制咖啡态，其余跟随用户选择。
+  MascotPose _effectivePose(ConfigProvider config, FocusProvider focus) {
+    return switch (focus.phase) {
+      FocusPhase.focus => MascotPose.cool,
+      FocusPhase.rest => MascotPose.coffee,
+      FocusPhase.idle => config.pose,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final config = context.watch<ConfigProvider>();
+    final focus = context.watch<FocusProvider>();
     final colors = FyColors.of(context);
 
     return Material(
@@ -248,17 +299,60 @@ class _PetShellState extends State<PetShell> with WindowListener {
               child: IgnorePointer(
                 child: _Breathe(
                   child: MascotWidget.pose(
-                    config.pose,
+                    _effectivePose(config, focus),
                     slot: MascotSlot.home,
                     height: 240 * config.scale,
                   ),
                 ),
               ),
             ),
+            if (focus.active)
+              Positioned(
+                left: 6,
+                right: 6,
+                top: 6,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.panel,
+                    border: Border.all(color: colors.rule),
+                  ),
+                  child: Row(
+                    children: [
+                      Text(
+                        focus.running
+                            ? (focus.phase == FocusPhase.focus
+                                  ? '// FOCUS'
+                                  : '// REST')
+                            : '// PAUSED',
+                        style: FyType.mono(
+                          9,
+                          color: focus.running
+                              ? colors.accentInk
+                              : colors.dim,
+                          spacing: 1,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        focus.clock,
+                        style: FyType.mono(
+                          13,
+                          color: colors.ink,
+                          spacing: 0.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             Positioned(
               left: 6,
               right: 6,
-              top: 6,
+              top: focus.active ? 50 : 6,
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 160),
                 child: _line == null
