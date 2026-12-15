@@ -17,6 +17,12 @@ dependencies:
   tray_manager: ^0.5.0
   hotkey_manager: ^0.2.3
   path_provider: ^2.1.4
+  dart_sm: ^0.1.4
+  http: ^1.2.0
+  scu_ocr_lite:
+    git:
+      url: https://github.com/The-Brotherhood-of-SCU/scu_ocr_lite_dart.git
+      ref: 6fa09e88676505e2e55376456c1b7716f07a6112
 
 dev_dependencies:
   flutter_test:

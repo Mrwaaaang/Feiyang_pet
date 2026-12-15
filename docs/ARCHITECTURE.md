@@ -23,7 +23,7 @@ Flutter 桌面（Windows 首发）。选它的原因不是跨平台，而是三�
 └────────────────────────────────────────┘
 ```
 
-MVP 采用**单窗口双形态**：小尺寸为桌宠，大尺寸为面板。多窗口（`desktop_multi_window`）等稳定后再拆。
+采用**单窗口双形态**：小尺寸为桌宠，大尺寸为面板。`desktop_multi_window` 已实测不兼容当前运行环境，不列入既定演进计划；若未来确有同时显示需求，需另行验证并记录 ADR。
 
 ## 模块
 
@@ -36,6 +36,12 @@ lib/
     click_through.dart   Windows 点击穿透（win32）
   providers/
     config_provider.dart 主题、台词风格、显示开关、持久化
+    focus_provider.dart  番茄钟状态机与统计
+    schedule_provider.dart 本地课表与教学周
+  schedule/
+    jwxt_schedule_parser.dart 粘贴导入解析与校验
+    scu_online_schedule_service.dart 统一认证、SSO、学期与课表在线读取
+    scheduled_course.dart 课程领域模型
   pet/
     pet_shell.dart       角色布局、气泡、手势
   fy/                    设计系统（原样）
@@ -46,13 +52,10 @@ lib/
 后续阶段新增：
 
 ```
-  features/
-    focus/               番茄钟与休息提醒
-    schedule/            课表
-      source/            解析（路径 2）
-      auth/              登录与续期（路径 1）
-    toolbox/             工具箱
+  toolbox/                本地工具箱
 ```
+
+在线课表读取已实现，但真实川大账户与校园网环境仍待手动验证。教务接口使用 HTTP 明文；登录前提示风险，访问令牌只保存在内存，密码仅在用户选择后存入 Windows 凭据管理器。
 
 ## 角色状态机
 
@@ -79,7 +82,7 @@ lib/
 
 ```
 Bugaoshan ──复制 JSON──┐
-教务处接口 ──在线拉取──┴→ parseJwxtData → Course[] + ScheduleConfig → 本地 JSON → 界面
+教务处接口 ──在线拉取──┴→ JwxtScheduleParser → ScheduledCourse[] → 本地 JSON → 界面
 ```
 
-桌宠只读本地课表，不向任何服务器上报数据。
+除用户主动请求教务读取外，桌宠只读本地课表，不向应用自有服务器上报数据。

@@ -1,6 +1,6 @@
 # Bugaoshan 移植清单
 
-上游：<https://github.com/The-Brotherhood-of-SCU/Bugaoshan>（AGPL-3.0，本地副本 `D:\Bugaoshan-preview`）
+上游：<https://github.com/The-Brotherhood-of-SCU/Bugaoshan>（AGPL-3.0；本机副本路径依设备而异，不作为构建依赖）
 
 只移植**获取课表数据**的部分，界面全部自己实现。
 
@@ -33,19 +33,18 @@
 
 注意：`zhjw.scu.edu.cn` 是 **HTTP 明文**，仅校园网/VPN 可用，界面要写清楚。
 
-### 需要移植的文件
+当前已实现：统一认证、验证码本机 OCR、SSO 建立教务会话、学期列表与课表读取。访问令牌只保存在内存；勾选记住密码后凭据保存到 Windows 凭据管理器；会话失效后最多自动重认证一次并重试请求。自动续期连续认证失败 3 次后关闭。验证码只在服务端明确返回 `invalid_captcha` 时最多重试 5 次。
 
-| 文件 | 行数 | 说明 |
-|---|---:|---|
-| `scu_backend/core/scu_auth.dart` | 821 | 登录、token、续期、登出 |
-| `scu_backend/core/cookie_client.dart` | 337 | 基于 `http.BaseClient` 的 Cookie 会话 |
-| `scu_backend/core/api_request.dart` | 163 | 401 重试包装 |
-| `scu_backend/core/subsystem_auth.dart` | 18 | 接口定义 |
-| `scu_backend/core/scu_exceptions.dart` | 67 | 异常分类 |
-| `scu_backend/core/sm2_crypto.dart` | 37 | 密码加密 |
-| `scu_backend/zhjw/zhjw_auth.dart` | 113 | 换教务 Cookie |
-| `scu_backend/zhjw/zhjw_api_service.dart` | 1033 | **只取 `fetchSemesters` 与 `fetchJwxtSchedule`（约 120 行）** |
-| `utils/secure_storage.dart` | 25 | 凭据存储 |
+SSO 跳转仅允许 `id.scu.edu.cn` HTTPS 与 `zhjw.scu.edu.cn` HTTP；Bearer Token 不会发送到 HTTP 教务主机，Cookie 按来源主机和路径限制。空响应、登录页及认证状态码会被视为会话失效。HTTP 请求可能暴露课表数据与会话 Cookie，因此登录前必须提示用户；JSON 粘贴导入仍可独立使用。
+
+### 参考过的上游模块（本项目为独立实现）
+
+| 上游模块 | 参考内容 |
+|---|---|
+| `scu_backend/core/scu_auth.dart`、`scu_backend/core/sm2_crypto.dart` | 统一认证、SM2 密码加密 |
+| `scu_backend/core/cookie_client.dart`、`scu_backend/zhjw/zhjw_auth.dart` | SSO 重定向与教务 Cookie 会话 |
+| `scu_backend/zhjw/zhjw_api_service.dart` | 学期和课表接口 |
+| `utils/secure_storage.dart` | 凭据保存策略 |
 
 ## 二、路径 2：教务处 JSON 粘贴
 
@@ -97,22 +96,13 @@
 | `providers/scu_auth_provider.dart` | UI 面，重写 |
 | 成绩 / 二课 / 报修 / 云打印 / 校园网认证 / 空闲教室 | 不属于桌宠 |
 
-## 四、凭据与续期（最小实现）
+## 四、凭据与续期（当前实现）
 
 ```dart
-// 登录成功
-await credentials.write(username: u, password: p);   // 系统凭据库
-_token = token;                                       // 只放内存
-
-// 401
-if (autoRenew && credentials.exists) {
-  final captcha = await fetchCaptcha();
-  final text = await ocr(captcha.image);              // scu_ocr_lite
-  final ok = await login(username, password, captcha.code, text);
-  if (!ok) markNeedsManualLogin();                    // 气泡提示一次，不重试
-}
-
-// 连续失败 3 次 → 关闭 autoRenew，直到手动登录
+登录成功且用户选择记住密码 → 凭据存 Windows 凭据管理器
+access token → 仅驻留内存
+明确会话失效 → 最多自动 OCR 登录一次，再重试原请求一次
+连续 3 次自动续期认证失败 → 关闭自动续期，提示手动登录
 ```
 
-日志禁止记录密码、验证码、token、课表原文。
+验证码 OCR 仅在本机运行；只对服务端明确返回的 `invalid_captcha` 最多重试 5 次，账号或密码错误不重试。取消记住密码会移除已保存凭据并关闭自动续期。日志禁止记录密码、验证码、token、课表原文。

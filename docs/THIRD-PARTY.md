@@ -31,13 +31,16 @@ Copyright (c) The-Brotherhood-of-SCU 及贡献者。
 
 分发时需要随包附带 OFL 文本。当前尚未加入，列在阶段 8 的收尾项中。
 
-## 后续可能引入
+## 在线导入使用的依赖
 
 | 依赖 | 许可 | 用途 |
 |---|---|---|
 | `window_manager` | MIT | 窗口控制 |
-| `win32` / `ffi` | BSD-3 / MIT | 点击穿透 |
+| `win32` / `ffi` | BSD-3 / MIT | 点击穿透、Windows 凭据管理器 |
 | `provider` | MIT | 状态管理 |
 | `shared_preferences` | BSD-3 | 本地设置 |
-| `flutter_secure_storage` | BSD-3 | 凭据存储 |
-| `scu_ocr_lite` | 需核查 | 验证码 OCR |
+| `http` | BSD-3 | 教务接口请求 |
+| `dart_sm` | Apache-2.0 | SM2 密码加密 |
+| `scu_ocr_lite` | Apache-2.0 | 本机验证码 OCR |
+
+`scu_ocr_lite` 固定到上游 Git commit `6fa09e88676505e2e55376456c1b7716f07a6112`。其 README 标注 MIT，但仓库内 LICENSE 文件标注 Apache-2.0；以上按 LICENSE 文件记录，分发前应再次核验。

@@ -20,7 +20,9 @@
 ## 当前进度
 
 阶段 0–4 已完成：环境验证、基本桌宠、专注闭环、常驻化（托盘 / 热键 / 自启 / 全屏勿扰）、
-单窗口双形态面板。下一步是阶段 5「课表·粘贴导入」。详见[路线图](docs/ROADMAP.md)。
+单窗口双形态面板。阶段 5 课表粘贴导入包含 JSON 校验/预览、本地保存与手动教学周周视图；
+阶段 6 在线导入已实现统一认证和课表拉取，但真实川大账户与校园网环境尚待手动验证。
+自动推算教学周和下一节提醒仍待完成。教务接口使用 HTTP 明文，应用在登录前提示风险，同时保留 JSON 导入。详见[路线图](docs/ROADMAP.md)。
 
 ## 快速开始
 
@@ -43,7 +45,7 @@ flutter run -d windows
 
 ```powershell
 flutter analyze                    # 以没有 error 为准
-flutter test                       # 台词库单测
+flutter test                       # 单元测试
 flutter build windows --debug      # 产物：build\windows\x64\runner\Debug\feiyang_pet.exe
 flutter build windows --release
 ```
@@ -63,6 +65,7 @@ lib/
   fy/                  飞扬设计系统（从 foc_app 原样复制）
   mascot/              角色资产清单、配色、台词、交互组件
   providers/           配置与番茄钟状态机
+  schedule/            课表解析、在线导入与课程模型
   core/                窗口、点击穿透、全屏检测、托盘、热键、开机自启
   pet/                 桌宠窗与桌宠语境台词库
   panel/               面板形态（专注 / 设置 / 关于）
