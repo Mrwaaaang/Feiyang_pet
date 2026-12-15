@@ -90,7 +90,12 @@ tool/                  bootstrap.ps1、gen_mascot.py
 5. **右键菜单最多 8 行**（每行 36 高）：菜单画在 240×320 的窗口里，超了会被裁掉。
 6. **位置保存要判断 `_panelMode`**：面板和桌宠是同一个窗口，面板的移动事件不能写成桌宠坐标；
    切面板前先 `_savePosition()`。
-7. **桌宠窗是透明的**：不要给它铺底色、方格或大面积不透明容器；fy 的 40px 方格底纹只属于面板。
+7. **仅桌宠态透明**：不要给桌宠铺底色、方格或大面积不透明容器；`WindowService.transparencyKeyColor`
+   是 Win32 色键透明所需的唯一例外，fy 的 40px 方格底纹只属于面板。桌宠态使用
+   `WS_EX_LAYERED`、`SetLayeredWindowAttributes(LWA_COLORKEY)` 与 DWM 全客户区扩展；
+   面板态必须关闭分层样式并重置 DWM margins，避免大窗口继续承担透明合成开销，收回桌宠时再恢复。
+   不要用 `window_manager.setBackgroundColor`。点击穿透恢复交互时只清除 `WS_EX_TRANSPARENT`，
+   必须保留桌宠态的 `WS_EX_LAYERED`。
 8. **角色资产由脚本生成**：`design/png/chibi|normal` → `tool/gen_mascot.py` → `assets/mascot/`
    + `lib/mascot/mascot_assets.dart`。不要手改生成物；新差分先放源图再跑脚本。
 9. **文案范围**：台词写桌宠语境（问候、专注、摸鱼、被拖动），不要出现工单、值班、校园业务；

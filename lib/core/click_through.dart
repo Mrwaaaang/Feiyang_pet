@@ -1,6 +1,7 @@
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart';
 import 'package:win32/win32.dart';
 
 /// Windows 点击穿透。
@@ -40,14 +41,24 @@ abstract final class ClickThrough {
   /// 桌宠窗口句柄，供全屏检测等模块排除自身。
   static int get handle => _window();
 
+  @visibleForTesting
+  static int updatedExtendedStyle(int style, bool ignoreMouseEvents) {
+    if (ignoreMouseEvents) {
+      return style | _wsExLayered | _wsExTransparent;
+    }
+    return style & ~_wsExTransparent;
+  }
+
+  static int withoutTransparencyStyles(int style) {
+    return style & ~(_wsExLayered | _wsExTransparent);
+  }
+
   static void setIgnoreMouseEvents(bool ignore) {
     final hwnd = _window();
     if (hwnd == 0) return;
 
     final style = GetWindowLongPtr(hwnd, _gwlExStyle);
-    final next = ignore
-        ? style | _wsExLayered | _wsExTransparent
-        : style & ~_wsExLayered & ~_wsExTransparent;
+    final next = updatedExtendedStyle(style, ignore);
     SetWindowLongPtr(hwnd, _gwlExStyle, next);
   }
 }

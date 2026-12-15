@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -7,7 +8,7 @@ import 'package:tray_manager/tray_manager.dart';
 /// 系统托盘。
 ///
 /// 桌宠窗口不进任务栏，托盘是唯一的常驻入口：
-/// 左键单击显示/隐藏，右键菜单提供专注与退出。
+/// 左键单击显示/隐藏，右键弹出菜单提供专注与退出。
 class TrayService with TrayListener {
   TrayService({
     required this.onToggleVisibility,
@@ -52,6 +53,11 @@ class TrayService with TrayListener {
 
   @override
   void onTrayIconMouseDown() => onToggleVisibility();
+
+  @override
+  void onTrayIconRightMouseDown() {
+    unawaited(trayManager.popUpContextMenu());
+  }
 
   @override
   void onTrayMenuItemClick(MenuItem menuItem) {

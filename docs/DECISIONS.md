@@ -69,3 +69,21 @@
 不读工单、不读大修、不接登录态。课表与工具箱都是本地功能。
 
 **理由**：独立应用不应继承云上飞扬的账号与权限面。
+
+## ADR-008 Windows 桌宠态采用色键透明
+
+**状态**：当前 Windows 11 ARM64 设备普通桌宠态通过；标准 x64 与点击穿透状态待复验。
+
+**背景**：`window_manager.setBackgroundColor(Colors.transparent)` 使用的旧式 Accent Policy、
+DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展本身不足以让 Flutter 表面按预期透明。
+
+**决定**：桌宠态使用 `WS_EX_LAYERED`、`SetLayeredWindowAttributes(LWA_COLORKEY)` 和
+`DwmExtendFrameIntoClientArea` 全客户区扩展。Flutter 用 `WindowService.transparencyKeyColor`
+填充桌宠画布；切到面板时移除分层样式并重置 DWM margins，收回桌宠后重新启用。禁止调用
+`window_manager.setBackgroundColor`。
+
+**理由**：色键方式已在当前设备消除黑底；分层合成只在小尺寸桌宠态需要，面板为不透明窗口，不应持续承担该开销。
+
+**权衡与验证**：近黑色键减少了亮色边缘污染，但色键透明可能仍有抗锯齿边缘差异。用户确认当前设备普通桌宠态透明正常；
+在 Release 版切换面板后关闭分层样式，用户确认面板明显更流畅。点击穿透与标准 x64 设备仍需实机复验，
+构建和单元测试不能代替这些验证。

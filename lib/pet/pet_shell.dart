@@ -25,7 +25,7 @@ import 'pet_lines.dart';
 /// - 单击：说一句话，4 秒收起
 /// - 拖动：移动窗口，停止后保存位置
 /// - 双击：点击穿透测试，8 秒后自动恢复
-/// - 右键：菜单（姿态 / 台词 / 尺寸 / 穿透 / 主题 / 退出）
+/// - 右键或触屏长按：打开菜单
 class PetShell extends StatefulWidget {
   const PetShell({super.key});
 
@@ -186,10 +186,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
       FocusEvent.restFinished => PetMoment.breakTime,
       FocusEvent.stopped => PetMoment.tap,
     };
-    final line = PetLines.pick(
-      moment,
-      context.read<ConfigProvider>().tone,
-    );
+    final line = PetLines.pick(moment, context.read<ConfigProvider>().tone);
     if (line != null) _say(line);
     _tray?.refreshMenu();
   }
@@ -282,15 +279,9 @@ class _PetShellState extends State<PetShell> with WindowListener {
     }
 
     final focusRunning = focus.running;
-    final focusValue = focus.active
-        ? 'focusToggle'
-        : 'focusStart';
-    final focusLabel = focus.active
-        ? (focusRunning ? '暂停' : '继续')
-        : '开始专注';
-    final focusCurrent = focus.active
-        ? focus.clock
-        : '${focus.focusMinutes} 分';
+    final focusValue = focus.active ? 'focusToggle' : 'focusStart';
+    final focusLabel = focus.active ? (focusRunning ? '暂停' : '继续') : '开始专注';
+    final focusCurrent = focus.active ? focus.clock : '${focus.focusMinutes} 分';
     final secondary = focus.active
         ? row('focusStop', '结束本轮', focus.phaseLabel)
         : row('duration', '专注时长', '${focus.focusMinutes} 分');
@@ -410,10 +401,11 @@ class _PetShellState extends State<PetShell> with WindowListener {
     }
 
     return Material(
-      color: Colors.transparent,
+      color: WindowService.transparencyKeyColor,
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: _poke,
+        onLongPress: _showMenu,
         onDoubleTap: _testClickThrough,
         onPanStart: (_) => _onDragStart(),
         onSecondaryTap: _showMenu,
@@ -455,20 +447,14 @@ class _PetShellState extends State<PetShell> with WindowListener {
                             : '// PAUSED',
                         style: FyType.mono(
                           9,
-                          color: focus.running
-                              ? colors.accentInk
-                              : colors.dim,
+                          color: focus.running ? colors.accentInk : colors.dim,
                           spacing: 1,
                         ),
                       ),
                       const Spacer(),
                       Text(
                         focus.clock,
-                        style: FyType.mono(
-                          13,
-                          color: colors.ink,
-                          spacing: 0.5,
-                        ),
+                        style: FyType.mono(13, color: colors.ink, spacing: 0.5),
                       ),
                     ],
                   ),
@@ -498,7 +484,11 @@ class _PetShellState extends State<PetShell> with WindowListener {
                           children: [
                             Text(
                               '// PET',
-                              style: FyType.mono(9, color: colors.dim, spacing: 1),
+                              style: FyType.mono(
+                                9,
+                                color: colors.dim,
+                                spacing: 1,
+                              ),
                             ),
                             const SizedBox(height: 4),
                             Text(

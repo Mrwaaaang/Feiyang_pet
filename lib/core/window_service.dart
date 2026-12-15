@@ -1,5 +1,7 @@
+import 'dart:ffi' hide Size;
 import 'dart:io';
 
+import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
 import 'package:win32/win32.dart';
 import 'package:window_manager/window_manager.dart';
@@ -11,6 +13,9 @@ class WindowService {
   WindowService._();
 
   static final WindowService instance = WindowService._();
+
+  static const int _transparencyKeyArgb = 0xFF010101;
+  static const Color transparencyKeyColor = Color(_transparencyKeyArgb);
 
   /// 桌宠默认尺寸，约等于角色高度 + 气泡预留。
   static const Size petSize = Size(240, 320);
@@ -26,7 +31,6 @@ class WindowService {
       minimumSize: Size(180, 240),
       maximumSize: Size(420, 560),
       center: false,
-      backgroundColor: Colors.transparent,
       skipTaskbar: true,
       titleBarStyle: TitleBarStyle.hidden,
       windowButtonVisibility: false,
@@ -35,14 +39,109 @@ class WindowService {
 
     await windowManager.waitUntilReadyToShow(options, () async {
       await windowManager.setAsFrameless();
-      await windowManager.setBackgroundColor(Colors.transparent);
       await windowManager.setAlwaysOnTop(true);
       await windowManager.setSkipTaskbar(true);
       await windowManager.setResizable(false);
       await windowManager.setHasShadow(false);
       await _place(position);
+      ClickThrough.setIgnoreMouseEvents(false);
+      _enablePetTransparency();
       await windowManager.show();
     });
+  }
+
+  void _enablePetTransparency() {
+    final hwnd = ClickThrough.handle;
+    if (hwnd == 0) {
+      throw StateError('无法找到桌宠窗口，不能启用透明合成。');
+    }
+
+    final style = GetWindowLongPtr(hwnd, -20);
+    _setExtendedStyle(hwnd, style | WS_EX_LAYERED, '启用分层窗口失败');
+
+    const color = _transparencyKeyArgb;
+    if (SetLayeredWindowAttributes(
+          hwnd,
+          RGB((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF),
+          0,
+          LWA_COLORKEY,
+        ) ==
+        0) {
+      final error = GetLastError();
+      throw StateError('设置透明色失败：Win32 error $error');
+    }
+
+    _setDwmFrame(hwnd, extend: true);
+    _refreshWindowFrame(hwnd, '刷新透明窗口样式失败');
+  }
+
+  void _disablePetTransparency() {
+    final hwnd = ClickThrough.handle;
+    if (hwnd == 0) {
+      throw StateError('无法找到桌宠窗口，不能关闭透明合成。');
+    }
+
+    final style = GetWindowLongPtr(hwnd, -20);
+    _setExtendedStyle(
+      hwnd,
+      ClickThrough.withoutTransparencyStyles(style),
+      '关闭分层窗口失败',
+    );
+
+    _setDwmFrame(hwnd, extend: false);
+    _refreshWindowFrame(hwnd, '刷新普通窗口样式失败');
+  }
+
+  void _setExtendedStyle(int hwnd, int style, String errorMessage) {
+    SetLastError(0);
+    final previousStyle = SetWindowLongPtr(hwnd, -20, style);
+    if (previousStyle == 0) {
+      final error = GetLastError();
+      if (error != 0) {
+        throw StateError('$errorMessage：Win32 error $error');
+      }
+    }
+  }
+
+  void _setDwmFrame(int hwnd, {required bool extend}) {
+    final margins = calloc<MARGINS>();
+    if (extend) {
+      margins.ref
+        ..cxLeftWidth = -1
+        ..cxRightWidth = -1
+        ..cyTopHeight = -1
+        ..cyBottomHeight = -1;
+    }
+
+    try {
+      final result = DwmExtendFrameIntoClientArea(hwnd, margins);
+      if (result != S_OK) {
+        final hresult = (result & 0xFFFFFFFF).toRadixString(16).padLeft(8, '0');
+        throw StateError('DwmExtendFrameIntoClientArea 失败：HRESULT 0x$hresult');
+      }
+    } finally {
+      calloc.free(margins);
+    }
+  }
+
+  void _refreshWindowFrame(int hwnd, String errorMessage) {
+    final positioned = SetWindowPos(
+      hwnd,
+      0,
+      0,
+      0,
+      0,
+      0,
+      SWP_NOMOVE |
+          SWP_NOSIZE |
+          SWP_NOACTIVATE |
+          SWP_NOZORDER |
+          SWP_FRAMECHANGED,
+    );
+    if (positioned == 0) {
+      final error = GetLastError();
+      throw StateError('$errorMessage：Win32 error $error');
+    }
   }
 
   /// 恢复上次位置；越界（例如外接屏拔掉）时夹回主屏可见区域。
@@ -75,6 +174,8 @@ class WindowService {
 
   /// 桌宠 → 面板：窗口原地放大，取消置顶、进任务栏。
   Future<void> enterPanel() async {
+    ClickThrough.setIgnoreMouseEvents(false);
+    _disablePetTransparency();
     await windowManager.setAlwaysOnTop(false);
     await windowManager.setSkipTaskbar(false);
     await windowManager.setMinimumSize(panelSize);
@@ -92,6 +193,7 @@ class WindowService {
     await windowManager.setMaximumSize(const Size(420, 560));
     await windowManager.setSize(petSize);
     await _place(position);
+    _enablePetTransparency();
     await windowManager.setAlwaysOnTop(true);
     await windowManager.setSkipTaskbar(true);
     await windowManager.show();
