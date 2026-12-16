@@ -13,9 +13,11 @@ import '../mascot/mascot_widget.dart';
 import '../providers/config_provider.dart';
 import '../providers/focus_provider.dart';
 import '../providers/schedule_provider.dart';
+import '../schedule/course_timetable.dart';
 import '../schedule/jwxt_schedule_parser.dart';
 import '../schedule/scu_online_schedule_service.dart';
 import '../schedule/scheduled_course.dart';
+import '../toolbox/toolbox_panel.dart';
 
 /// 主题分段控件的顺序：深色 / 浅色 / 跟随系统。
 const _themeModes = [ThemeMode.dark, ThemeMode.light, ThemeMode.system];
@@ -49,6 +51,7 @@ class _PanelViewState extends State<PanelView> {
   static const _items = [
     FyTabItem(en: 'focus', zh: '专注'),
     FyTabItem(en: 'schedule', zh: '课表'),
+    FyTabItem(en: 'toolbox', zh: '工具箱'),
     FyTabItem(en: 'settings', zh: '设置'),
     FyTabItem(en: 'about', zh: '关于'),
   ];
@@ -67,6 +70,7 @@ class _PanelViewState extends State<PanelView> {
   List<ScheduledCourse>? _previewCourses;
   String? _scheduleError;
   String? _scheduleStatus;
+  Timer? _scheduleClockTimer;
 
   @override
   void initState() {
@@ -75,6 +79,9 @@ class _PanelViewState extends State<PanelView> {
     _scheduleUsernameController = TextEditingController();
     _schedulePasswordController = TextEditingController();
     _onlineScheduleService = ScuOnlineScheduleService();
+    _scheduleClockTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted && (_tab == 1 || _tab == 2)) setState(() {});
+    });
     unawaited(_loadOnlineScheduleSettings());
   }
 
@@ -84,6 +91,7 @@ class _PanelViewState extends State<PanelView> {
     _scheduleUsernameController.dispose();
     _schedulePasswordController.dispose();
     _onlineScheduleService.close();
+    _scheduleClockTimer?.cancel();
     super.dispose();
   }
 
@@ -191,7 +199,16 @@ class _PanelViewState extends State<PanelView> {
   ) => switch (_tab) {
     0 => _focus(context, focus),
     1 => _schedule(context, schedule),
-    2 => _settings(context, config),
+    2 => [
+      ToolboxPanel(
+        focus: focus,
+        config: config,
+        schedule: schedule,
+        onReturnToPet: widget.onClose,
+        onShowSchedule: () => setState(() => _tab = 1),
+      ),
+    ],
+    3 => _settings(context, config),
     _ => _about(context, config),
   };
 
@@ -248,7 +265,15 @@ class _PanelViewState extends State<PanelView> {
 
   List<Widget> _schedule(BuildContext context, ScheduleProvider schedule) {
     final colors = FyColors.of(context);
-    final today = DateTime.now().weekday;
+    final now = DateTime.now();
+    final today = now.weekday;
+    final upcoming = schedule.nextClassAt(now);
+    final startDate = schedule.semesterStartDate;
+    final beforeSemesterStart =
+        startDate != null &&
+        DateTime.utc(now.year, now.month, now.day).isBefore(
+          DateTime.utc(startDate.year, startDate.month, startDate.day),
+        );
     final days = const ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
     final visibleDays = [
       for (var day = 1; day <= 7; day++)
@@ -334,15 +359,94 @@ class _PanelViewState extends State<PanelView> {
       if (schedule.courses.isNotEmpty) ...[
         FySection(
           en: 'timetable',
-          cn: '本周安排',
+          cn: '第 ${schedule.currentWeek} 周安排',
           children: [
+            const FyMono('今日下一节', size: 12),
+            const SizedBox(height: 6),
+            if (startDate == null)
+              const FyMono('设置学期开始日期后即可计算今日课程。', size: 11)
+            else if (beforeSemesterStart)
+              const FyMono('学期尚未开始。', size: 11)
+            else if (upcoming == null)
+              const FyMono('今天没有可计算的后续课程。', size: 11)
+            else ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      upcoming.course.name,
+                      style: FyType.text(13, weight: 500, color: colors.ink),
+                    ),
+                  ),
+                  FyTag(
+                    '${CampusCourseTimetable.formatTime(upcoming.startsAt)}'
+                    '–${CampusCourseTimetable.formatTime(upcoming.endsAt)}',
+                  ),
+                ],
+              ),
+              if (upcoming.meeting.location.isNotEmpty ||
+                  upcoming.course.teacher.isNotEmpty)
+                FyMono(
+                  [
+                    upcoming.meeting.location,
+                    upcoming.course.teacher,
+                  ].where((part) => part.isNotEmpty).join(' · '),
+                  size: 10,
+                  maxLines: 1,
+                ),
+            ],
+            const FyMono('桌宠会提前 15 分钟提醒；校区或节次无法识别时不会提醒。', size: 10),
+            const SizedBox(height: 8),
             Row(
               children: [
-                const Expanded(child: FyMono('当前教学周', size: 12)),
+                Expanded(
+                  child: FyMono(
+                    schedule.semesterStartDate == null
+                        ? '学期开始日期：未设置'
+                        : '学期开始日期：${_dateLabel(schedule.semesterStartDate!)}',
+                    size: 12,
+                  ),
+                ),
+                FyButton(
+                  '选择日期',
+                  kind: FyButtonKind.ghost,
+                  onPressed: () => _selectSemesterStartDate(schedule),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            if (schedule.automaticWeek == null)
+              const FyMono('设置学期开始日期后即可自动选择当前教学周。', size: 11)
+            else ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: FyMono(
+                      '自动教学周：第 ${schedule.automaticWeek} 周（周日换周）',
+                      size: 11,
+                    ),
+                  ),
+                  if (schedule.currentWeek != schedule.automaticWeek)
+                    FyButton(
+                      '回到自动周',
+                      kind: FyButtonKind.ghost,
+                      onPressed: () => schedule.selectAutomaticWeek(),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+            ],
+            Row(
+              children: [
+                const Expanded(child: FyMono('查看周次', size: 12)),
                 DropdownButton<int>(
                   value: schedule.currentWeek,
                   items: [
-                    for (var week = 1; week <= schedule.maxWeek; week++)
+                    for (
+                      var week = 1;
+                      week <= schedule.maxSelectableWeek;
+                      week++
+                    )
                       DropdownMenuItem(value: week, child: Text('第 $week 周')),
                   ],
                   onChanged: (week) {
@@ -351,7 +455,7 @@ class _PanelViewState extends State<PanelView> {
                 ),
               ],
             ),
-            const FyMono('教学周暂由你手动选择；自动推算与下一节提醒列入后续阶段。', size: 11),
+            const FyMono('可切换周次浏览课表；设置开学日期后会按日期自动定位当前周。', size: 11),
             const SizedBox(height: 10),
             if (visibleDays.isEmpty)
               const FyMono('这一周没有已导入的课程。', size: 12)
@@ -737,7 +841,7 @@ class _PanelViewState extends State<PanelView> {
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('替换当前课表？'),
-          content: const Text('保存后将用这份课表替换本机已有数据。'),
+          content: const Text('保存后将用这份课表替换本机已有数据。若导入的是新学期，请更新学期开始日期。'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -754,12 +858,28 @@ class _PanelViewState extends State<PanelView> {
     }
     await schedule.saveCourses(courses);
     if (!mounted) return;
+    final dateInstruction = schedule.semesterStartDate == null
+        ? '设置学期开始日期后即可自动选周。'
+        : '请确认学期开始日期与这份课表一致。';
     setState(() {
       _previewCourses = null;
       _scheduleJsonController.clear();
-      _scheduleStatus = '已保存 ${courses.length} 门课程，仅保存在本机。';
+      _scheduleStatus = '已保存 ${courses.length} 门课程，仅保存在本机。$dateInstruction';
       _scheduleError = null;
     });
+  }
+
+  Future<void> _selectSemesterStartDate(ScheduleProvider schedule) async {
+    final now = DateTime.now();
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: schedule.semesterStartDate ?? now,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+      helpText: '选择学期开始日期',
+    );
+    if (selected == null || !mounted) return;
+    await schedule.setSemesterStartDate(selected);
   }
 
   List<ScheduledCourse> _coursesForDay(ScheduleProvider schedule, int day) {
@@ -884,7 +1004,9 @@ class _PanelViewState extends State<PanelView> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '住在桌面角落的一只飞扬娘：专注计时、课表提醒、工具箱。'
+                    '住在桌面角落的一只飞扬娘：专注计时、本地课表导入、自动选周、下一节提醒，'
+                    '还有面向日常使用的系统工具、排障与桌宠快捷功能。'
+                    '7×12 周网格仍在后续计划中。'
                     '与云上飞扬的业务和大修系统无关，只借用形象。',
                     style: FyType.text(13, color: c.dim, height: 1.6),
                   ),
@@ -893,7 +1015,7 @@ class _PanelViewState extends State<PanelView> {
                     children: [
                       FyTag('v0.1.0'),
                       SizedBox(width: 6),
-                      FyTag('STAGE 4'),
+                      FyTag('STAGE 7'),
                     ],
                   ),
                 ],
@@ -913,15 +1035,16 @@ class _PanelViewState extends State<PanelView> {
       ),
       const FySection(
         en: 'next',
-        cn: '接下来',
+        cn: '当前进度',
         children: [
-          FyKV('课表 · 粘贴导入', '阶段 5'),
-          FyKV('课表 · 在线拉取', '阶段 6'),
-          FyKV('工具箱', '阶段 7', last: true),
+          FyKV('课表 · 自动选周', '已实现'),
+          FyKV('课表 · 下一节提醒', '已接入，待实测'),
+          FyKV('在线拉取', '真实环境待验证'),
+          FyKV('工具箱', '用户工具与桌宠快捷功能', last: true),
         ],
       ),
       const SizedBox(height: 16),
-      const FyMono('AGPL-3.0 · 课表解析将移植自 Bugaoshan', size: 10),
+      const FyMono('AGPL-3.0 · 课表解析与认证复用自 Bugaoshan', size: 10),
     ];
   }
 }
@@ -932,6 +1055,11 @@ String _mmss(int total) {
   final s = (total % 60).toString().padLeft(2, '0');
   return '$m:$s';
 }
+
+String _dateLabel(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-'
+    '${date.month.toString().padLeft(2, '0')}-'
+    '${date.day.toString().padLeft(2, '0')}';
 
 /// 倒计时主卡：阶段、剩余时间、进度、主操作。
 class _TimerCard extends StatelessWidget {

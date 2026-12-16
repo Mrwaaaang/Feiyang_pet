@@ -105,4 +105,80 @@ void main() {
       3,
     ]);
   });
+
+  test('设置学期开始日期后自动选择教学周并在重启后恢复', () async {
+    SharedPreferences.setMockInitialValues({});
+    final provider = ScheduleProvider();
+    addTearDown(provider.dispose);
+    await provider.load();
+    await provider.saveCourses([
+      const ScheduledCourse(
+        name: '线性代数',
+        teacher: '李老师',
+        sequenceNumber: '02',
+        meetings: [
+          CourseMeeting(
+            dayOfWeek: 2,
+            startSection: 1,
+            endSection: 2,
+            weeks: [1, 2, 3],
+            location: '望江校区',
+          ),
+        ],
+      ),
+    ]);
+
+    final now = DateTime.now();
+    final startDate = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(const Duration(days: 28));
+    await provider.setSemesterStartDate(startDate);
+    expect(provider.currentWeek, provider.automaticWeek);
+
+    await provider.setCurrentWeek(1);
+    final restored = ScheduleProvider();
+    addTearDown(restored.dispose);
+    await restored.load();
+
+    expect(restored.semesterStartDate, startDate);
+    expect(restored.currentWeek, restored.automaticWeek);
+    expect(restored.currentWeek, isNot(1));
+    expect(restored.maxSelectableWeek, restored.automaticWeek);
+  });
+
+  test('下一节按日期推算教学周，不受手动浏览周影响', () async {
+    SharedPreferences.setMockInitialValues({});
+    final provider = ScheduleProvider();
+    addTearDown(provider.dispose);
+    await provider.load();
+    await provider.saveCourses([
+      const ScheduledCourse(
+        name: '高等数学',
+        teacher: '李老师',
+        sequenceNumber: '01',
+        meetings: [
+          CourseMeeting(
+            dayOfWeek: DateTime.tuesday,
+            startSection: 3,
+            endSection: 4,
+            weeks: [3],
+            location: '四川大学江安校区一教 A101',
+          ),
+        ],
+      ),
+    ]);
+    expect(provider.nextClassAt(DateTime(2026, 12, 15, 9)), isNull);
+    await provider.setSemesterStartDate(DateTime(2026, 12, 1));
+    await provider.setCurrentWeek(1);
+
+    final upcoming = provider.nextClassAt(DateTime(2026, 12, 15, 9));
+
+    expect(upcoming?.course.name, '高等数学');
+    expect(upcoming?.startsAt, DateTime(2026, 12, 15, 10, 15));
+    expect(upcoming?.endsAt, DateTime(2026, 12, 15, 11, 55));
+    expect(provider.currentWeek, 1);
+    expect(provider.nextClassAt(DateTime(2026, 11, 30, 9)), isNull);
+  });
 }

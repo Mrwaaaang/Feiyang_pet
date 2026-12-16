@@ -41,18 +41,19 @@ lib/
   schedule/
     jwxt_schedule_parser.dart 粘贴导入解析与校验
     scu_online_schedule_service.dart 统一认证、SSO、学期与课表在线读取
+    semester_week.dart       根据学期开始日期计算教学周
+    course_timetable.dart    校区节次时间表与今日下一节计算
     scheduled_course.dart 课程领域模型
+  toolbox/
+    toolbox_models.dart      工具分类、命令风险与网络检测结果
+    toolbox_service.dart     用户工具目录、搜索与 HTTPS 链接
+    network_diag_service.dart 固定目标 TCP 连通性检查
+    toolbox_panel.dart       工具分类、排障与桌宠快捷操作界面
   pet/
     pet_shell.dart       角色布局、气泡、手势
   fy/                    设计系统（原样）
   mascot/                资产清单、台词、配色
   views/common/          入场弹跳与浮动待机
-```
-
-后续阶段新增：
-
-```
-  toolbox/                本地工具箱
 ```
 
 在线课表读取已实现，但真实川大账户与校园网环境仍待手动验证。教务接口使用 HTTP 明文；登录前提示风险，访问令牌只保存在内存，密码仅在用户选择后存入 Windows 凭据管理器。
@@ -74,9 +75,9 @@ lib/
 
 | 层 | 位置 | 内容 |
 |---|---|---|
-| L1 | 桌宠气泡 | 一句话 + 真实倒计时 |
-| L2 | 今日卡 | 当前节、下一节、剩余节数 |
-| L3 | 面板周视图 | 7 列 × 12 节网格 |
+| L1 | 桌宠气泡 | 一句话、专注倒计时、下一节提醒 |
+| L2 | 今日卡 | 今日下一节（当前节与剩余节数待实现） |
+| L3 | 面板周视图 | 当前按日列表展示；7 列 × 12 节网格待完成 |
 
 ## 数据流
 

@@ -1,19 +1,36 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../schedule/course_timetable.dart';
+import '../schedule/semester_week.dart';
 import '../schedule/scheduled_course.dart';
 
 class ScheduleProvider extends ChangeNotifier {
   static const _kCourses = 'schedule.courses.v1';
   static const _kCurrentWeek = 'schedule.currentWeek';
+  static const _kSemesterStartDate = 'schedule.semesterStartDate';
 
   List<ScheduledCourse> _courses = [];
   int _currentWeek = 1;
+  DateTime? _semesterStartDate;
+  Timer? _weekRefreshTimer;
 
   List<ScheduledCourse> get courses => List.unmodifiable(_courses);
   int get currentWeek => _currentWeek;
+  DateTime? get semesterStartDate => _semesterStartDate;
+  int? get automaticWeek {
+    final startDate = _semesterStartDate;
+    if (startDate == null) return null;
+    return teachingWeekOf(startDate, DateTime.now()).clamp(1, 52).toInt();
+  }
+
+  int get maxSelectableWeek {
+    final automatic = automaticWeek;
+    return automatic != null && automatic > maxWeek ? automatic : maxWeek;
+  }
 
   int get maxWeek {
     var max = 1;
@@ -31,6 +48,10 @@ class ScheduleProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     final stored = prefs.getString(_kCourses);
     _currentWeek = prefs.getInt(_kCurrentWeek) ?? 1;
+    final storedStartDate = prefs.getString(_kSemesterStartDate);
+    _semesterStartDate = storedStartDate == null
+        ? null
+        : _parseDate(storedStartDate);
     if (stored != null) {
       final decoded = jsonDecode(stored) as List<Object?>;
       _courses = decoded
@@ -40,7 +61,8 @@ class ScheduleProvider extends ChangeNotifier {
           )
           .toList();
     }
-    _currentWeek = _currentWeek.clamp(1, maxWeek).toInt();
+    _currentWeek = automaticWeek ?? _clampWeek(_currentWeek);
+    _scheduleWeekRefresh();
     notifyListeners();
   }
 
@@ -54,16 +76,50 @@ class ScheduleProvider extends ChangeNotifier {
     );
     await prefs.setString(_kCourses, encoded);
     _courses = List.of(courses);
-    _currentWeek = _currentWeek.clamp(1, maxWeek).toInt();
+    _currentWeek = automaticWeek ?? _clampWeek(_currentWeek);
+    await prefs.setInt(_kCurrentWeek, _currentWeek);
     notifyListeners();
   }
 
+  Future<void> setSemesterStartDate(DateTime date) async {
+    final startDate = DateTime(date.year, date.month, date.day);
+    final dateChanged = startDate != _semesterStartDate;
+    _semesterStartDate = startDate;
+    _currentWeek = automaticWeek!;
+    _scheduleWeekRefresh();
+    notifyListeners();
+
+    final prefs = await SharedPreferences.getInstance();
+    if (dateChanged) {
+      await prefs.setString(_kSemesterStartDate, _dateKey(startDate));
+    }
+    await prefs.setInt(_kCurrentWeek, _currentWeek);
+  }
+
   Future<void> setCurrentWeek(int week) async {
-    if (week < 1 || week > maxWeek || week == _currentWeek) return;
+    if (week < 1 || week > maxSelectableWeek || week == _currentWeek) return;
     _currentWeek = week;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_kCurrentWeek, week);
+  }
+
+  Future<void> selectAutomaticWeek() async {
+    final week = automaticWeek;
+    if (week != null) await setCurrentWeek(week);
+  }
+
+  UpcomingClass? nextClassAt(DateTime now) {
+    final startDate = _semesterStartDate;
+    if (startDate == null || _isBeforeStartDate(startDate, now)) return null;
+
+    final week = teachingWeekOf(startDate, now);
+    if (week > maxWeek) return null;
+    return CampusCourseTimetable.nextClassToday(
+      courses: _courses,
+      week: week,
+      now: now,
+    );
   }
 
   List<CourseMeeting> meetingsFor(ScheduledCourse course, int dayOfWeek) =>
@@ -74,4 +130,54 @@ class ScheduleProvider extends ChangeNotifier {
                 meeting.weeks.contains(_currentWeek),
           )
           .toList();
+
+  int _clampWeek(int week) => week.clamp(1, maxSelectableWeek).toInt();
+
+  static bool _isBeforeStartDate(DateTime startDate, DateTime date) =>
+      DateTime.utc(
+        date.year,
+        date.month,
+        date.day,
+      ).isBefore(DateTime.utc(startDate.year, startDate.month, startDate.day));
+
+  void _scheduleWeekRefresh() {
+    _weekRefreshTimer?.cancel();
+    if (_semesterStartDate == null) return;
+
+    final now = DateTime.now();
+    final nextMidnight = DateTime(now.year, now.month, now.day + 1);
+    _weekRefreshTimer = Timer(nextMidnight.difference(now), () {
+      unawaited(_refreshWeekAtDateBoundary());
+    });
+  }
+
+  Future<void> _refreshWeekAtDateBoundary() async {
+    try {
+      final week = automaticWeek;
+      if (week != null && week != _currentWeek) {
+        _currentWeek = week;
+        notifyListeners();
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setInt(_kCurrentWeek, week);
+      }
+    } finally {
+      _scheduleWeekRefresh();
+    }
+  }
+
+  static String _dateKey(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  static DateTime _parseDate(String value) {
+    final date = DateTime.parse(value);
+    return DateTime(date.year, date.month, date.day);
+  }
+
+  @override
+  void dispose() {
+    _weekRefreshTimer?.cancel();
+    super.dispose();
+  }
 }

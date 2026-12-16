@@ -17,6 +17,8 @@ import '../mascot/mascot_widget.dart';
 import '../panel/panel_view.dart';
 import '../providers/config_provider.dart';
 import '../providers/focus_provider.dart';
+import '../providers/schedule_provider.dart';
+import '../schedule/course_timetable.dart';
 import 'pet_lines.dart';
 
 /// 桌宠窗口内容：角色 + 气泡 + 手势。
@@ -37,6 +39,8 @@ class _PetShellState extends State<PetShell> with WindowListener {
   String? _line;
   Timer? _lineTimer;
   Timer? _saveTimer;
+  Timer? _scheduleReminderTimer;
+  String? _lastScheduleReminderKey;
 
   TrayService? _tray;
   HotkeyService? _hotkeys;
@@ -54,6 +58,10 @@ class _PetShellState extends State<PetShell> with WindowListener {
     super.initState();
     windowManager.addListener(this);
     context.read<FocusProvider>().addListener(_onFocusChanged);
+    _scheduleReminderTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => _checkCourseReminder(),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final moment = PetLines.greetingForHour(DateTime.now().hour);
@@ -172,6 +180,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
     _tray?.dispose();
     _lineTimer?.cancel();
     _saveTimer?.cancel();
+    _scheduleReminderTimer?.cancel();
     super.dispose();
   }
 
@@ -189,6 +198,29 @@ class _PetShellState extends State<PetShell> with WindowListener {
     final line = PetLines.pick(moment, context.read<ConfigProvider>().tone);
     if (line != null) _say(line);
     _tray?.refreshMenu();
+  }
+
+  void _checkCourseReminder() {
+    if (!mounted || _panelMode || _userHidden || _autoHidden || _line != null) {
+      return;
+    }
+    final config = context.read<ConfigProvider>();
+    if (config.tone == MascotTone.silent) return;
+
+    final now = DateTime.now();
+    final upcoming = context.read<ScheduleProvider>().nextClassAt(now);
+    if (upcoming == null ||
+        !CampusCourseTimetable.isWithinReminderWindow(upcoming, now) ||
+        upcoming.reminderKey == _lastScheduleReminderKey) {
+      return;
+    }
+
+    _lastScheduleReminderKey = upcoming.reminderKey;
+    _say(
+      '${CampusCourseTimetable.reminderLeadTime.inMinutes} 分钟后有课：'
+      '${upcoming.course.name} · '
+      '${CampusCourseTimetable.formatTime(upcoming.startsAt)}',
+    );
   }
 
   /// 拖动过程中会持续触发，停止 500ms 后再落盘。
