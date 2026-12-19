@@ -5,20 +5,24 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../schedule/course_timetable.dart';
+import '../schedule/exam_info.dart';
 import '../schedule/semester_week.dart';
 import '../schedule/scheduled_course.dart';
 
 class ScheduleProvider extends ChangeNotifier {
   static const _kCourses = 'schedule.courses.v1';
+  static const _kExams = 'schedule.exams.v1';
   static const _kCurrentWeek = 'schedule.currentWeek';
   static const _kSemesterStartDate = 'schedule.semesterStartDate';
 
   List<ScheduledCourse> _courses = [];
+  List<ExamInfo> _exams = [];
   int _currentWeek = 1;
   DateTime? _semesterStartDate;
   Timer? _weekRefreshTimer;
 
   List<ScheduledCourse> get courses => List.unmodifiable(_courses);
+  List<ExamInfo> get exams => List.unmodifiable(_exams);
   int get currentWeek => _currentWeek;
   DateTime? get semesterStartDate => _semesterStartDate;
   int? get automaticWeek {
@@ -61,6 +65,17 @@ class ScheduleProvider extends ChangeNotifier {
           )
           .toList();
     }
+    final storedExams = prefs.getString(_kExams);
+    if (storedExams != null && storedExams.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(storedExams) as List<Object?>;
+        _exams = decoded
+            .map((e) => ExamInfo.fromJson(e! as Map<String, Object?>))
+            .toList();
+      } catch (_) {
+        _exams = [];
+      }
+    }
     _currentWeek = automaticWeek ?? _clampWeek(_currentWeek);
     _scheduleWeekRefresh();
     notifyListeners();
@@ -78,6 +93,14 @@ class ScheduleProvider extends ChangeNotifier {
     _courses = List.of(courses);
     _currentWeek = automaticWeek ?? _clampWeek(_currentWeek);
     await prefs.setInt(_kCurrentWeek, _currentWeek);
+    notifyListeners();
+  }
+
+  Future<void> saveExams(List<ExamInfo> exams) async {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = jsonEncode(exams.map((exam) => exam.toJson()).toList());
+    await prefs.setString(_kExams, encoded);
+    _exams = List.of(exams);
     notifyListeners();
   }
 

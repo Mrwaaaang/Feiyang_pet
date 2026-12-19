@@ -10,6 +10,8 @@ import 'package:scu_ocr_lite/scu_ocr_lite.dart' as ocr_lite;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:win32/win32.dart' as win32;
 
+import 'exam_info.dart';
+
 typedef CaptchaRecognizer = Future<String> Function(Uint8List image);
 typedef PasswordEncryptor = String Function(String password, String key);
 
@@ -32,6 +34,11 @@ class _ScuCaptchaRejectedException extends ScuAuthenticationException {
 
 class ScuSessionExpiredException extends ScuOnlineScheduleException {
   const ScuSessionExpiredException(super.message);
+}
+
+class ScuExamPlanPrerequisiteException extends ScuOnlineScheduleException {
+  const ScuExamPlanPrerequisiteException()
+    : super('考表查询需要先完成教务任务（如评教或安全知识测试）。');
 }
 
 class ScuCredentials {
@@ -254,6 +261,11 @@ class ScuOnlineScheduleService {
       throw const ScuOnlineScheduleException('学期编号格式无效。');
     }
     return _withAutoRenew(() => _fetchSchedule(planCode));
+  }
+
+  Future<List<ExamInfo>> fetchExamPlan() async {
+    await initialize();
+    return _withAutoRenew(_fetchExamPlan);
   }
 
   Future<void> clearSavedCredentials() async {
@@ -522,6 +534,35 @@ class ScuOnlineScheduleService {
       throw const ScuOnlineScheduleException('教务课表响应缺少 xkxx 数据。');
     }
     return data;
+  }
+
+  Future<List<ExamInfo>> _fetchExamPlan() async {
+    final response = await _send(
+      'GET',
+      Uri.parse('$_zhjwBase/student/examinationManagement/examPlan/index'),
+      headers: {
+        'Accept':
+            'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Referer': '$_zhjwBase/',
+        'User-Agent': _userAgent,
+      },
+    );
+    _checkZhjwResponse(response);
+    final exams = parseExamCardsHtml(response.body);
+    if (exams.isNotEmpty) {
+      return exams;
+    }
+    if (hasExamPlanPrerequisite(response.body)) {
+      throw const ScuExamPlanPrerequisiteException();
+    }
+    final isExamPage =
+        response.body.contains('examPlan') ||
+        response.body.contains('考试安排') ||
+        response.body.contains('widget-box');
+    if (!isExamPage && _looksLikeLoginPage(response.body)) {
+      throw const ScuSessionExpiredException('教务会话已过期。');
+    }
+    return exams;
   }
 
   Future<http.Response> _send(
