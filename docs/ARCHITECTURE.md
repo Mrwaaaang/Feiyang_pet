@@ -23,11 +23,11 @@ Flutter 桌面（Windows 首发）。选它的原因不是跨平台，而是三�
 └──────────────┬─────────────────────────┘
                ↓
 ┌─ 面板窗：常规窗口 ─────────────────────┐
-│  [专注] [课表] [工具箱] [设置] [关于]   │
+│  [课表] [工具箱] [专注] [设置] [关于]   │
 └────────────────────────────────────────┘
 ```
 
-采用**单窗口三形态**：桌宠 240×320、侧边中转抽屉 520×320、完整面板 760×620，三种形态共用同一窗口与同一棵 Provider 树。抽屉态用于文件拖入与暂存，保持透明置顶；面板态为不透明常规窗口。`desktop_multi_window` 已实测不兼容当前运行环境，不列入既定演进计划；若未来确有同时显示需求，需另行验证并记录 ADR。详见 `docs/DECISIONS.md` ADR-013。
+采用**单窗口三形态**：桌宠 240×320、侧边中转抽屉 520×320、完整面板 1040×740（按屏幕 DPI 工作区自动收敛，左侧紧凑导航栏 132px），三种形态共用同一窗口与同一棵 Provider 树。抽屉态用于文件拖入与暂存，保持透明置顶；面板态为不透明常规窗口。`desktop_multi_window` 已实测不兼容当前运行环境，不列入既定演进计划；若未来确有同时显示需求，需另行验证并记录 ADR。详见 `docs/DECISIONS.md` ADR-013。
 
 ## 模块
 
@@ -43,11 +43,20 @@ lib/
     focus_provider.dart  番茄钟状态机与统计
     schedule_provider.dart 本地课表与教学周
   schedule/
+    academic_calendar.dart   内置校历解析、周日换周、节假日/考试周倒计时模式
+    exam_info.dart           教务考表 HTML 解析与考试信息模型
     jwxt_schedule_parser.dart 粘贴导入解析与校验
-    scu_online_schedule_service.dart 统一认证、SSO、学期与课表在线读取
+    scu_online_schedule_service.dart 统一认证、SSO、学期/课表/考表在线读取
     semester_week.dart       根据学期开始日期计算教学周
     course_timetable.dart    校区节次时间表与今日下一节计算
-    scheduled_course.dart 课程领域模型
+    scheduled_course.dart    课程领域模型
+  panel/
+    panel_view.dart          面板壳层、紧凑侧栏、全局与 ← / → 切周快捷键
+    schedule_tab.dart        课表页、可折叠考表区、登录教务与 JSON 导入
+    weekly_timetable_grid.dart Stack 跨行周课表网格与课程详情弹窗
+    focus_tab.dart           番茄钟倒计时与今日统计
+    settings_tab.dart        外观、人格、校历倒计时模式、窗口设置
+    about_tab.dart           应用简介、快捷键与仓库地址
   toolbox/
     toolbox_models.dart      工具分类、命令风险与网络检测结果
     toolbox_service.dart     用户工具目录、搜索与 HTTPS 链接

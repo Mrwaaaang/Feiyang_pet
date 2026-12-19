@@ -65,7 +65,7 @@
 
 | 项 | 实现 | 验证 |
 |---|---|---|
-| 三形态切换 | 桌宠 240×320 → 侧边中转抽屉 520×320（桌宠 240 + 抽屉 280，按屏幕剩余空间朝内侧展开）→ 完整面板 760×620；抽屉态保持透明与置顶 | release 实机验证：拖入时靠近即展开、收起后回原位 |
+| 三形态切换 | 桌宠 240×320 → 侧边中转抽屉 520×320（桌宠 240 + 抽屉 280，按屏幕剩余空间朝内侧展开）→ 完整面板 1040×740；抽屉态保持透明与置顶 | release 实机验证：拖入时靠近即展开、收起后回原位 |
 | 拖入 | OLE `IDropTarget`（`RegisterDragDrop`）在 `DragEnter` 阶段即时展开抽屉并提示文件数，松手后 `onFilesDropped` 经 MethodChannel 通知 Dart；`WM_DROPFILES` 保留为兼容路径；列表去重，路径写入 `dropHub.stash.v1`，重启恢复 | `test/drop_hub_service_test.dart`：去重、持久化恢复、移除/清空、通道返回值；实机确认 DragEnter 即时展开 |
 | 强制复制语义 | `DragEnter` / `DragOver` / `Drop` 与 `DoDragDrop` 只返回 `DROPEFFECT_COPY`，剪贴板 `CF_HDROP` 同时写入 `CFSTR_PREFERREDDROPEFFECT = COPY`；拖入与拖出都不移动源文件 | release 实机验证：同盘拖入、跨应用拖出源文件均未被移动 |
 | 拖出 | `DoDragDrop` 提供 `CF_HDROP`，可拖到资源管理器/微信/IDE；支持多选批量拖出 | 实机验证跨应用拖出与多选拖出正常 |
@@ -78,6 +78,17 @@
 验证手册：`docs/VERIFY_DROP_HUB_RELEASE.md`（用户亲自执行，逐项记录）。
 
 发布前需运行 `powershell -ExecutionPolicy Bypass -File tool\csmark_remover\build_worker.ps1`，把生成的 `build\worker_dist\csmark_remover` 整个目录复制到应用目录的 `tools\csmark_remover`。未打包 worker 时开发版会回退到仓库 Python 脚本（需要本机有 PyMuPDF）。
+
+### 近期交互与课表迭代（2026-12-19）
+
+| 项 | 实现 | 验证 |
+|---|---|---|
+| 桌面端面板重构 | 面板放大至 `1040×740`（按 DPI 工作区收敛），左侧栏收窄为 `132px`；导航顺序调整为 **课表 → 工具箱 → 专注 → 设置 → 关于**；待机时隐藏顶栏「待机」角标，仅专注中显示「计时中」 | 实机截图确认 |
+| 跨行大字课表 | 改用 `Stack` 跨行课程卡片，1–12 节一屏完整呈现，表头附带具体日期；左侧节次横线与右侧网格严丝合缝对齐；支持 `←` / `→` 方向键快速切换上下周 | `weekly_timetable_widget_test.dart` 通过（无渲染溢出） |
+| 模块化拆分 | 将原 `panel_view.dart` 按职责拆分为 `panel_view.dart`、`schedule_tab.dart`、`weekly_timetable_grid.dart`、`focus_tab.dart`、`settings_tab.dart`、`about_tab.dart` | `flutter analyze` 0 error |
+| 校历与倒计时设置 | 接入内置 `academic_calendar.json`，自动匹配开学日期（显示 `（自动识别）`，按钮改为 `手动选择日期`）；设置页新增 **事件倒计时**：`关闭 / 全部事件 / 考试与假期` 三档切换 | `academic_calendar_test.dart` 通过 |
+| 考表在线同步 | 复用教务会话抓取 `/student/examinationManagement/examPlan/index` HTML 并正则解析；离线持久化至 `schedule.exams.v1`；平时收起在课表下方，考试周自动展开 | `exam_info_test.dart` 通过；真实教务账号实机拉取成功 |
+| 登录与关于页精简 | 「登录教务系统」区精简紧凑，JSON 粘贴改为单行输入框并补充 4 步导出指引；关于页移除进度区块与 `STAGE` 标签，补充 GitHub 仓库信息 | 实机验证通过 |
 
 扩张原则：先验证川大用户的课表闭环，再考虑 ICS/其他学校适配；工具箱优先解决常见 Windows 使用问题，不做软件托管或自动系统修改。暂不规划养成/签到、AI 聊天、账号同步、后台数据采集或插件体系。
 
