@@ -109,6 +109,23 @@ abstract final class CampusCourseTimetable {
       '${dateTime.hour.toString().padLeft(2, '0')}:'
       '${dateTime.minute.toString().padLeft(2, '0')}';
 
+  /// Format exact clock range for a section span when campus is recognized.
+  static String? formatSectionTimeRange(
+    String location,
+    int startSection,
+    int endSection,
+  ) {
+    if (startSection < 1 || endSection < startSection) return null;
+    final periods = _periodsForLocation(location);
+    if (periods == null || endSection > periods.length) return null;
+    String fmt(int minutes) =>
+        '${(minutes ~/ 60).toString().padLeft(2, '0')}:'
+        '${(minutes % 60).toString().padLeft(2, '0')}';
+    final start = periods[startSection - 1].startMinute;
+    final end = periods[endSection - 1].endMinute;
+    return '${fmt(start)}–${fmt(end)}';
+  }
+
   static List<_PeriodTime>? _periodsForLocation(String location) {
     if (location.contains('江安')) return _jiangAn;
     if (location.contains('望江') || location.contains('华西')) {

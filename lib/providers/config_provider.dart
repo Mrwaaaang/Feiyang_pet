@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../mascot/mascot_assets.dart';
 import '../mascot/mascot_config.dart';
+import '../schedule/academic_calendar.dart';
 
 /// 应用配置：主题、台词风格、姿态、窗口位置、显示开关。
 ///
@@ -16,6 +17,7 @@ class ConfigProvider extends ChangeNotifier {
   static const _kPose = 'pet.pose';
   static const _kPosX = 'pet.posX';
   static const _kPosY = 'pet.posY';
+  static const _kCountdownMode = 'schedule.countdownMode';
 
   bool _showMascot = true;
   MascotTone _tone = MascotTone.cold;
@@ -24,6 +26,7 @@ class ConfigProvider extends ChangeNotifier {
   double _scale = 1.0;
   MascotPose _pose = MascotPose.stand;
   Offset? _position;
+  CalendarCountdownMode _countdownMode = CalendarCountdownMode.all;
 
   bool get showMascot => _showMascot;
   MascotTone get tone => _tone;
@@ -37,6 +40,7 @@ class ConfigProvider extends ChangeNotifier {
 
   /// 上次退出时的窗口位置；为空表示首次启动，由窗口服务决定默认位置。
   Offset? get position => _position;
+  CalendarCountdownMode get countdownMode => _countdownMode;
 
   /// 桌宠场景下所有展示位共用总开关。
   bool mascotVisible(MascotSlot slot) => _showMascot;
@@ -61,6 +65,10 @@ class ConfigProvider extends ChangeNotifier {
     final x = prefs.getDouble(_kPosX);
     final y = prefs.getDouble(_kPosY);
     if (x != null && y != null) _position = Offset(x, y);
+    _countdownMode = CalendarCountdownMode.values.firstWhere(
+      (m) => m.name == prefs.getString(_kCountdownMode),
+      orElse: () => CalendarCountdownMode.all,
+    );
     notifyListeners();
   }
 
@@ -99,6 +107,12 @@ class ConfigProvider extends ChangeNotifier {
     _pose = value;
     notifyListeners();
     await _save((p) => p.setString(_kPose, value.name));
+  }
+
+  Future<void> setCountdownMode(CalendarCountdownMode value) async {
+    _countdownMode = value;
+    notifyListeners();
+    await _save((p) => p.setString(_kCountdownMode, value.name));
   }
 
   /// 窗口位置变化频繁，由调用方做防抖，这里只落盘不通知，

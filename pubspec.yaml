@@ -33,6 +33,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/academic_calendar.json
     - assets/mascot/pose/
     - assets/mascot/expr/
     - assets/mascot/figure/
