@@ -19,10 +19,13 @@
 
 ## 当前进度
 
-阶段 0–4 已完成：环境验证、基本桌宠、专注闭环、常驻化（托盘 / 热键 / 自启 / 全屏勿扰）、
-单窗口双形态面板。阶段 5 课表粘贴导入包含 JSON 校验/预览、本地保存与手动教学周周视图；
-阶段 6 在线导入已实现统一认证和课表拉取，但真实川大账户与校园网环境尚待手动验证。
-自动推算教学周和下一节提醒仍待完成。教务接口使用 HTTP 明文，应用在登录前提示风险，同时保留 JSON 导入。详见[路线图](docs/ROADMAP.md)。
+已完成基本桌宠（姿态、气泡、右键菜单、位置记忆）、专注番茄钟、常驻化（托盘 / 热键 / 自启 /
+全屏勿扰），以及单窗口三形态界面：桌宠 240×320、侧边中转抽屉 520×320、完整面板 760×620。
+课表支持 JSON 校验/预览、本地保存、自动/手动教学周与 7×12 周网格；在线导入已由用户在真实账号
+与校园网验证通过。工具箱包含 Drop Hub（跨应用拖放中转、OLE 拖入即时展开、强制复制语义、
+PDF 去水印、文件占用急救、文本微工具），release 版已由用户实机验证、功能全部正常。
+校区节次时刻仍待实机核对。教务接口使用 HTTP 明文，应用在登录前提示风险，同时保留 JSON 导入。
+详见[路线图](docs/ROADMAP.md)。
 
 ## 快速开始
 
@@ -48,6 +51,9 @@ flutter analyze                    # 以没有 error 为准
 flutter test                       # 单元测试
 flutter build windows --debug      # 产物：build\windows\x64\runner\Debug\feiyang_pet.exe
 flutter build windows --release
+
+# 生成 PDF 去水印 worker（发布时把 build\worker_dist\csmark_remover 复制到应用目录 tools\）
+powershell -ExecutionPolicy Bypass -File tool\csmark_remover\build_worker.ps1
 ```
 
 若 `flutter pub get` 在改过 `pubspec.yaml` 的 SDK 约束后仍报语言版本错误，
@@ -64,12 +70,14 @@ lib/
   app.dart             MaterialApp + fy 主题
   fy/                  飞扬设计系统（从 foc_app 原样复制）
   mascot/              角色资产清单、配色、台词、交互组件
-  providers/           配置与番茄钟状态机
+  providers/           配置、番茄钟、课表状态
   schedule/            课表解析、在线导入与课程模型
   core/                窗口、点击穿透、全屏检测、托盘、热键、开机自启
   pet/                 桌宠窗与桌宠语境台词库
-  panel/               面板形态（专注 / 设置 / 关于）
+  panel/               面板形态（专注 / 课表 / 工具箱 / 设置 / 关于）
+  toolbox/             工具目录、网络诊断、Drop Hub 抽屉态与文本微工具
   views/common/        入场与浮动动效
+windows/runner/        Win32 宿主与 drop_hub_channel（拖放/强删桥）
 assets/                角色 webp（深浅双版）、字体、托盘图标
 design/                美术源图（PSD 未入库）
 docs/                  路线图、架构、决策、移植清单、资产、第三方

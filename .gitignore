@@ -20,6 +20,7 @@ windows/flutter/ephemeral/
 # 本机配置与日志
 *.local
 *.log
+.workbuddy/
 
 # 根目录临时截图
 /pet_*.png

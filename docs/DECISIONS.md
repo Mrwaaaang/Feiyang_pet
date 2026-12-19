@@ -117,3 +117,30 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 **理由**：满足日常用户查找工具和基础排障的需求，同时避免自动修改系统、引入账号同步或新的依赖。
 
 **权衡与验证**：工具链接和版本需要随时间维护；第三方镜像/安装合集须由用户自行核对校验值与适用性。TCP 可达性不能判断认证或服务可用性，目标也可能被网络策略屏蔽。Windows 剪贴板、默认浏览器和网络检查仍需手动验证。
+
+## ADR-012 Drop Hub 用原生拖放 + 本地 worker，不引入 Flutter 拖拽依赖
+
+**背景**：需要一个跨应用的中转区：把文件从浏览器/微信拖到桌宠，再从桌宠拖到其它应用；同时提供 PDF 去水印与文件占用急救。
+
+**决定**：
+- Windows runner 注册 `WM_DROPFILES`，用 `MethodChannel('feiyang_pet/drop_hub')` 把路径交给 Dart；拖出用 OLE `DoDragDrop` 提供 `CF_HDROP`
+- 暂存只存路径字符串到 `dropHub.stash.v1`，不复制文件内容；重启后恢复列表
+- 占用检测用 Restart Manager，强删直接调用 Win32 删除；系统盘根目录与 Windows/Program Files/ProgramData 等目录列入拒绝名单
+- PDF 去水印走独立 Python + PyMuPDF worker，stdout 输出 NDJSON；发布时用 PyInstaller 打成 `tools/csmark_remover/csmark_remover.exe`，开发期回退仓库脚本
+- 不新增 Flutter 依赖；只用现有 `win32`、`provider`、`shared_preferences`
+
+**理由**：跨进程/跨应用拖放必须由 OS 提供，Flutter 侧拖拽插件无法直接接收资源管理器拖入；独立 worker 避免把 Python 解释器与 PDF 解析库带进主进程。
+
+**权衡与验证**：强删绕过回收站且可能结束用户进程，界面必须二次确认；worker 未随包时开发版依赖本机 Python 与 PyMuPDF。原生桥与 Dart 服务已构建/单测通过，跨应用拖放、真实扫描件去水印和强删权限仍需用户实机确认。
+
+## ADR-013 Drop Hub 升级为单窗口三形态、OLE IDropTarget 与强制复制语义
+
+**背景**：ADR-012 的 `WM_DROPFILES` 方案只能在松手后触发，且会自动跳进完整面板；此外 `DoDragDrop` 允许 `DROPEFFECT_MOVE`，在同盘拖拽时存在误移动用户源文件的风险，触屏设备也缺少免拖拽操作路径。
+
+**决定**：
+- **单窗口三形态**：保留禁用 `desktop_multi_window` 的硬约定，新增 `520×320` 的侧边中转抽屉态（桌宠 `240` + 抽屉 `280`），按屏幕左右剩余宽度自动朝内侧展开并维持透明置顶；收起后保留数量角标。
+- **OLE `IDropTarget`**：在 `windows/runner/drop_hub_channel.cpp` 中使用 `RegisterDragDrop` 注册 `DropHubTarget`，在 `DragEnter` / `DragLeave` 阶段即时通知 Dart 展开或收回抽屉，并显示引导气泡与投放区；`WM_DROPFILES` 保留为兼容路径。
+- **强制复制语义**：`DragEnter` / `DragOver` / `Drop` 与 `DoDragDrop` 严格只返回/允许 `DROPEFFECT_COPY`；写入剪贴板 `CF_HDROP` 时同时写入 `CFSTR_PREFERREDDROPEFFECT = DROPEFFECT_COPY`。
+- **触屏与免拖拽闭环**：`DropHubMiniShelf` 按钮热区 ≥44×44，窗口拖动仅限顶部 Grip 条；提供原生 `IFileOpenDialog` 添加、剪贴板 `CF_HDROP` 读取粘贴、全部复制、左滑移出与失效路径检测。
+
+**验证**：release 版已由用户实机验证通过，三形态切换、拖入即时展开、跨应用拖出与强制复制语义均正常（2026-12-19）。

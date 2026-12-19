@@ -8,6 +8,55 @@ import 'package:window_manager/window_manager.dart';
 
 import 'click_through.dart';
 
+enum ShelfSide { left, right }
+
+class ShelfWindowGeometry {
+  const ShelfWindowGeometry({
+    required this.originX,
+    required this.originY,
+    required this.width,
+    required this.height,
+    required this.side,
+  });
+
+  final double originX;
+  final double originY;
+  final double width;
+  final double height;
+  final ShelfSide side;
+}
+
+/// Pure anchor computation so expanding the drop shelf keeps the pet visually
+/// anchored and avoids clipping outside the screen work area.
+ShelfWindowGeometry computeShelfGeometry({
+  required double petX,
+  required double petY,
+  required double petWidth,
+  required double petHeight,
+  required double shelfWidth,
+  required double workAreaLeft,
+  required double workAreaRight,
+}) {
+  final spaceRight = workAreaRight - (petX + petWidth);
+  final spaceLeft = petX - workAreaLeft;
+  final expandRight = spaceRight >= shelfWidth || spaceLeft < shelfWidth;
+  final side = expandRight ? ShelfSide.right : ShelfSide.left;
+  final totalWidth = petWidth + shelfWidth;
+  final rawX = side == ShelfSide.left ? petX - shelfWidth : petX;
+  final maxX = (workAreaRight - totalWidth) < workAreaLeft
+      ? workAreaLeft
+      : workAreaRight - totalWidth;
+  final clampedX = rawX.clamp(workAreaLeft, maxX).toDouble();
+
+  return ShelfWindowGeometry(
+    originX: clampedX,
+    originY: petY,
+    width: totalWidth,
+    height: petHeight,
+    side: side,
+  );
+}
+
 /// 桌宠窗口：无边框、透明、置顶、不进任务栏。
 class WindowService {
   WindowService._();
@@ -20,7 +69,13 @@ class WindowService {
   /// 桌宠默认尺寸，约等于角色高度 + 气泡预留。
   static const Size petSize = Size(240, 320);
 
-  /// 面板尺寸：同一个窗口放大后的形状（单窗口双形态）。
+  /// 中转抽屉宽度：贴在飞扬娘侧边的轻量浮窗。
+  static const double shelfWidth = 280;
+
+  /// 中转抽屉态总尺寸：桌宠 240 + 抽屉 280。
+  static const Size shelfSize = Size(520, 320);
+
+  /// 面板尺寸：同一个窗口放大后的形状（单窗口三形态）。
   static const Size panelSize = Size(760, 620);
 
   Future<void> setupPetWindow({Offset? position}) async {
@@ -170,6 +225,39 @@ class WindowService {
   Future<void> applyClickThrough(bool ignore) async {
     if (!Platform.isWindows) return;
     ClickThrough.setIgnoreMouseEvents(ignore);
+  }
+
+  /// 桌宠 → 中转抽屉态：保持透明与置顶，在屏幕内侧展开轻量中转站。
+  Future<ShelfSide> enterDropShelf(Offset? petPosition) async {
+    final dpi = GetDpiForSystem();
+    final scale = dpi > 0 ? dpi / 96.0 : 1.0;
+    final screenW = GetSystemMetrics(SM_CXSCREEN) / scale;
+    final screenH = GetSystemMetrics(SM_CYSCREEN) / scale;
+    final fallback = Offset(
+      screenW - petSize.width - 48,
+      screenH - petSize.height - 96,
+    );
+    final target = petPosition ?? fallback;
+    final geometry = computeShelfGeometry(
+      petX: target.dx,
+      petY: target.dy.clamp(0.0, (screenH - shelfSize.height).clamp(0.0, double.infinity)).toDouble(),
+      petWidth: petSize.width,
+      petHeight: petSize.height,
+      shelfWidth: shelfWidth,
+      workAreaLeft: 0,
+      workAreaRight: screenW,
+    );
+
+    ClickThrough.setIgnoreMouseEvents(false);
+    await windowManager.setMinimumSize(shelfSize);
+    await windowManager.setMaximumSize(shelfSize);
+    await windowManager.setSize(shelfSize);
+    await windowManager.setPosition(Offset(geometry.originX, geometry.originY));
+    _enablePetTransparency();
+    await windowManager.setAlwaysOnTop(true);
+    await windowManager.setSkipTaskbar(true);
+    await windowManager.show();
+    return geometry.side;
   }
 
   /// 桌宠 → 面板：窗口原地放大，取消置顶、进任务栏。

@@ -6,6 +6,7 @@ import 'core/window_service.dart';
 import 'providers/config_provider.dart';
 import 'providers/focus_provider.dart';
 import 'providers/schedule_provider.dart';
+import 'toolbox/drop_hub_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -14,9 +15,11 @@ Future<void> main() async {
   final config = ConfigProvider();
   final focus = FocusProvider();
   final schedule = ScheduleProvider();
+  final dropHub = DropHubService();
   await config.load();
   await focus.load();
   await schedule.load();
+  await dropHub.init();
 
   await WindowService.instance.setupPetWindow(position: config.position);
 
@@ -26,6 +29,7 @@ Future<void> main() async {
         ChangeNotifierProvider<ConfigProvider>.value(value: config),
         ChangeNotifierProvider<FocusProvider>.value(value: focus),
         ChangeNotifierProvider<ScheduleProvider>.value(value: schedule),
+        ChangeNotifierProvider<DropHubService>.value(value: dropHub),
       ],
       child: const FeiyangPetApp(),
     ),

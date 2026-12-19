@@ -13,6 +13,13 @@ AGPL-3.0，见根目录 `LICENSE`。
 
 Copyright (c) The-Brotherhood-of-SCU 及贡献者。
 
+## CSMarkRemover & PyMuPDF（PDF 去水印工具）
+
+- `crabfeather/CSMarkRemover`：<https://github.com/crabfeather/CSMarkRemover>（MIT 许可）
+  - 复用范围：扫描全能王（CamScanner）PDF 水印清理思路与逻辑（`tool/csmark_remover/csmark_worker.py`）。
+- `PyMuPDF`（`fitz`）：<https://github.com/pymupdf/PyMuPDF>（AGPL-3.0 许可）
+  - 复用范围：作为本地 PDF 处理 Worker 的底层解析与保存引擎，与本项目同为 AGPL-3.0 开源发布。
+
 ## 云上飞扬（foc_app）自有资产
 
 以下内容为本项目作者的原创作品，随本项目一同以 AGPL-3.0 发布：

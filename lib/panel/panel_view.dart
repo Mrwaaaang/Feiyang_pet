@@ -35,6 +35,8 @@ class PanelView extends StatefulWidget {
     required this.autostart,
     required this.onToggleAutostart,
     required this.onClose,
+    this.initialTab = 0,
+    this.openDropHubOnStart = false,
   });
 
   final bool autostart;
@@ -42,6 +44,8 @@ class PanelView extends StatefulWidget {
 
   /// 收回成桌宠。
   final VoidCallback onClose;
+  final int initialTab;
+  final bool openDropHubOnStart;
 
   @override
   State<PanelView> createState() => _PanelViewState();
@@ -56,7 +60,7 @@ class _PanelViewState extends State<PanelView> {
     FyTabItem(en: 'about', zh: '关于'),
   ];
 
-  int _tab = 0;
+  late int _tab = widget.initialTab;
   late final TextEditingController _scheduleJsonController;
   late final TextEditingController _scheduleUsernameController;
   late final TextEditingController _schedulePasswordController;
@@ -206,6 +210,7 @@ class _PanelViewState extends State<PanelView> {
         schedule: schedule,
         onReturnToPet: widget.onClose,
         onShowSchedule: () => setState(() => _tab = 1),
+        openDropHubOnStart: widget.openDropHubOnStart,
       ),
     ],
     3 => _settings(context, config),
@@ -266,7 +271,6 @@ class _PanelViewState extends State<PanelView> {
   List<Widget> _schedule(BuildContext context, ScheduleProvider schedule) {
     final colors = FyColors.of(context);
     final now = DateTime.now();
-    final today = now.weekday;
     final upcoming = schedule.nextClassAt(now);
     final startDate = schedule.semesterStartDate;
     final beforeSemesterStart =
@@ -274,11 +278,6 @@ class _PanelViewState extends State<PanelView> {
         DateTime.utc(now.year, now.month, now.day).isBefore(
           DateTime.utc(startDate.year, startDate.month, startDate.day),
         );
-    final days = const ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-    final visibleDays = [
-      for (var day = 1; day <= 7; day++)
-        if (_coursesForDay(schedule, day).isNotEmpty) day,
-    ];
 
     return [
       ..._onlineScheduleImport(),
@@ -457,63 +456,131 @@ class _PanelViewState extends State<PanelView> {
             ),
             const FyMono('可切换周次浏览课表；设置开学日期后会按日期自动定位当前周。', size: 11),
             const SizedBox(height: 10),
-            if (visibleDays.isEmpty)
-              const FyMono('这一周没有已导入的课程。', size: 12)
-            else
-              for (final day in visibleDays) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 8, bottom: 4),
-                  child: FyEyebrow(
-                    days[day - 1],
-                    accent: day == today ? ' · 今天' : null,
-                  ),
-                ),
-                for (final course in _coursesForDay(schedule, day))
-                  for (final meeting in schedule.meetingsFor(course, day))
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 58,
-                            child: FyMono(
-                              '${meeting.startSection}-${meeting.endSection}节',
-                              size: 10,
-                            ),
-                          ),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  course.name,
-                                  style: FyType.text(
-                                    13,
-                                    weight: 500,
-                                    color: colors.ink,
-                                  ),
-                                ),
-                                if (meeting.location.isNotEmpty ||
-                                    course.teacher.isNotEmpty)
-                                  FyMono(
-                                    [meeting.location, course.teacher]
-                                        .where((part) => part.isNotEmpty)
-                                        .join(' · '),
-                                    size: 10,
-                                    maxLines: 1,
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-              ],
+            _weeklyGrid(context, schedule),
           ],
         ),
       ],
     ];
+  }
+
+  /// 7 天 × 12 节课表网格。同一时段的多门课程纵向并列，
+  /// 跨节课程只在首节写课名，后续节次用色条延续，便于看出冲突。
+  Widget _weeklyGrid(BuildContext context, ScheduleProvider schedule) {
+    final colors = FyColors.of(context);
+    const dayLabels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    final today = DateTime.now().weekday;
+    final cells = <int, Map<int, List<({ScheduledCourse course, CourseMeeting meeting})>>>{
+      for (var day = 1; day <= 7; day++)
+        day: {
+          for (var section = 1; section <= 12; section++)
+            section: <({ScheduledCourse course, CourseMeeting meeting})>[],
+        },
+    };
+
+    for (var day = 1; day <= 7; day++) {
+      for (final course in _coursesForDay(schedule, day)) {
+        for (final meeting in schedule.meetingsFor(course, day)) {
+          final start = meeting.startSection.clamp(1, 12);
+          final end = meeting.endSection.clamp(1, 12);
+          for (var section = start; section <= end; section++) {
+            cells[day]![section]!.add((course: course, meeting: meeting));
+          }
+        }
+      }
+    }
+
+    Widget sectionCell(int day, int section) {
+      final entries = cells[day]![section] ?? const [];
+      return Container(
+        height: 56,
+        padding: const EdgeInsets.all(3),
+        color: day == today ? colors.panel2 : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final entry in entries.take(3)) ...[
+              if (section == entry.meeting.startSection)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Tooltip(
+                    message: [
+                      entry.meeting.location,
+                      entry.course.teacher,
+                    ].where((part) => part.isNotEmpty).join(' · '),
+                    child: Text(
+                      entry.course.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: FyType.text(9, weight: 600, color: colors.ink),
+                    ),
+                  ),
+                )
+              else
+                Container(
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 2),
+                  decoration: BoxDecoration(
+                    color: colors.accent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+            ],
+            if (entries.length > 3)
+              FyMono('+${entries.length - 3}', size: 8, color: colors.dim),
+          ],
+        ),
+      );
+    }
+
+    return FyPanel(
+      padding: const EdgeInsets.all(8),
+      child: Table(
+        border: TableBorder.all(color: colors.rule, width: 1),
+        columnWidths: const {
+          0: FixedColumnWidth(26),
+          1: FlexColumnWidth(),
+          2: FlexColumnWidth(),
+          3: FlexColumnWidth(),
+          4: FlexColumnWidth(),
+          5: FlexColumnWidth(),
+          6: FlexColumnWidth(),
+          7: FlexColumnWidth(),
+        },
+        children: [
+          TableRow(
+            children: [
+              const SizedBox(height: 24),
+              for (var day = 1; day <= 7; day++)
+                Center(
+                  child: Text(
+                    dayLabels[day - 1],
+                    style: FyType.mono(
+                      10,
+                      weight: 600,
+                      color: day == today ? colors.accentInk : colors.ink2,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          for (var section = 1; section <= 12; section++)
+            TableRow(
+              children: [
+                SizedBox(
+                  height: 56,
+                  child: Center(
+                    child: Text(
+                      '$section',
+                      style: FyType.mono(10, color: colors.dim),
+                    ),
+                  ),
+                ),
+                for (var day = 1; day <= 7; day++) sectionCell(day, section),
+              ],
+            ),
+        ],
+      ),
+    );
   }
 
   List<Widget> _onlineScheduleImport() {
@@ -1006,7 +1073,6 @@ class _PanelViewState extends State<PanelView> {
                   Text(
                     '住在桌面角落的一只飞扬娘：专注计时、本地课表导入、自动选周、下一节提醒，'
                     '还有面向日常使用的系统工具、排障与桌宠快捷功能。'
-                    '7×12 周网格仍在后续计划中。'
                     '与云上飞扬的业务和大修系统无关，只借用形象。',
                     style: FyType.text(13, color: c.dim, height: 1.6),
                   ),

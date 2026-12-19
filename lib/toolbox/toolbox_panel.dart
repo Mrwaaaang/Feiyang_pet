@@ -12,6 +12,7 @@ import '../providers/config_provider.dart';
 import '../providers/focus_provider.dart';
 import '../providers/schedule_provider.dart';
 import '../schedule/course_timetable.dart';
+import 'drop_hub_view.dart';
 import 'network_diag_service.dart';
 import 'toolbox_models.dart';
 import 'toolbox_service.dart';
@@ -24,6 +25,7 @@ class ToolboxPanel extends StatefulWidget {
     required this.schedule,
     required this.onReturnToPet,
     required this.onShowSchedule,
+    this.openDropHubOnStart = false,
   });
 
   final FocusProvider focus;
@@ -31,6 +33,7 @@ class ToolboxPanel extends StatefulWidget {
   final ScheduleProvider schedule;
   final VoidCallback onReturnToPet;
   final VoidCallback onShowSchedule;
+  final bool openDropHubOnStart;
 
   @override
   State<ToolboxPanel> createState() => _ToolboxPanelState();
@@ -41,6 +44,7 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
   ToolboxCategory? _category;
   bool _showCommands = false;
   bool _showNetwork = false;
+  late bool _showDropHub = widget.openDropHubOnStart;
   bool _checkingNetwork = false;
   List<NetworkProbeResult> _networkResults = [];
   final _networkService = const NetworkDiagService();
@@ -55,7 +59,10 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
   Widget build(BuildContext context) {
     final Widget page;
     final String pageId;
-    if (_showNetwork) {
+    if (_showDropHub) {
+      page = DropHubView(onBack: () => setState(() => _showDropHub = false));
+      pageId = 'drop-hub';
+    } else if (_showNetwork) {
       page = _networkPage();
       pageId = 'network';
     } else if (_showCommands) {
@@ -74,12 +81,16 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
       reverseDuration: Fy.d(context, Fy.sheetOut),
       switchInCurve: Fy.mech,
       switchOutCurve: Fy.mech.flipped,
-      transitionBuilder: (child, animation) => ClipRect(
-        clipper: FyFractionClipper(animation.value),
-        child: Transform.translate(
-          offset: Offset(-8 * (1 - animation.value), 0),
-          child: child,
+      transitionBuilder: (child, animation) => AnimatedBuilder(
+        animation: animation,
+        builder: (context, child) => ClipRect(
+          clipper: FyFractionClipper(animation.value),
+          child: Transform.translate(
+            offset: Offset(-8 * (1 - animation.value), 0),
+            child: child,
+          ),
         ),
+        child: child,
       ),
       child: KeyedSubtree(key: ValueKey(pageId), child: page),
     );
@@ -171,6 +182,12 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
                     kind: FyButtonKind.ghost,
                     icon: Icons.calendar_month_outlined,
                     onPressed: widget.onShowSchedule,
+                  ),
+                  FyButton(
+                    '拖放中转站 / PDF 去水印',
+                    kind: FyButtonKind.ghost,
+                    icon: Icons.inbox_outlined,
+                    onPressed: () => setState(() => _showDropHub = true),
                   ),
                   FyButton(
                     '回到桌宠',

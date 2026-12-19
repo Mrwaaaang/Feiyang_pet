@@ -109,7 +109,7 @@ tool/                  bootstrap.ps1、gen_mascot.py
   纯代码推断不算完成。
 - 阶段完成时更新 `docs/ROADMAP.md`（把状态改为已完成并写验证证据）；
   做技术取舍时补 `docs/DECISIONS.md` 的 ADR。
-- 提交信息用中文，一句话说清阶段与产出。
+- 提交信息按正规开源项目写法（Conventional Commits）：用中文写一句话主题，前缀 `feat:` / `fix:` / `docs:` / `chore:` / `refactor:` / `test:` 等，需要时用正文分点补充。**不使用「阶段 X」这类说法**，按改动本身描述。
 
 ## 不要做
 

@@ -1,5 +1,7 @@
 #include "flutter_window.h"
 
+#include <shellapi.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -27,6 +29,11 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  drop_hub_channel_ = std::make_unique<DropHubChannel>(
+      flutter_controller_->engine()->messenger(), GetHandle());
+  drop_hub_channel_->RegisterDropTarget(
+      flutter_controller_->view()->GetNativeWindow());
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -40,6 +47,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  drop_hub_channel_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -53,6 +61,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               LPARAM const lparam) noexcept {
   if (message == WM_ERASEBKGND) {
     return 1;
+  }
+
+  if (message == WM_DROPFILES) {
+    if (drop_hub_channel_) {
+      drop_hub_channel_->HandleDropFiles(reinterpret_cast<HDROP>(wparam));
+    }
+    return 0;
   }
 
   // Give Flutter, including plugins, an opportunity to handle window messages.

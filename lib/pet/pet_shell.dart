@@ -19,6 +19,8 @@ import '../providers/config_provider.dart';
 import '../providers/focus_provider.dart';
 import '../providers/schedule_provider.dart';
 import '../schedule/course_timetable.dart';
+import '../toolbox/drop_hub_mini_shelf.dart';
+import '../toolbox/drop_hub_service.dart';
 import 'pet_lines.dart';
 
 /// 桌宠窗口内容：角色 + 气泡 + 手势。
@@ -50,14 +52,23 @@ class _PetShellState extends State<PetShell> with WindowListener {
   bool _autoHidden = false;
   bool _autostart = false;
 
-  /// 单窗口双形态：true 时这个窗口是放大的面板。
+  /// 单窗口三形态：桌宠 / 桌宠+侧边中转抽屉 / 完整面板。
   bool _panelMode = false;
+  bool _shelfMode = false;
+  bool _shelfAutoOpened = false;
+  ShelfSide _shelfSide = ShelfSide.left;
+  bool _lastDraggingOver = false;
+  Timer? _shelfRetractTimer;
+  int _panelInitialTab = 0;
+  bool _openDropHubOnPanel = false;
+  int _lastDropSignal = 0;
 
   @override
   void initState() {
     super.initState();
     windowManager.addListener(this);
     context.read<FocusProvider>().addListener(_onFocusChanged);
+    context.read<DropHubService>().addListener(_onDropHubChanged);
     _scheduleReminderTimer = Timer.periodic(
       const Duration(minutes: 1),
       (_) => _checkCourseReminder(),
@@ -107,17 +118,57 @@ class _PetShellState extends State<PetShell> with WindowListener {
 
   // ── 面板形态 ──
 
-  /// 桌宠 → 面板：先记住桌宠位置，再把窗口原地放大。
-  Future<void> _openPanel() async {
+  /// 桌宠/抽屉 → 面板：先记住桌宠位置（仅纯桌宠态下更新），再把窗口原地放大。
+  Future<void> _openPanel({int initialTab = 0, bool openDropHub = false}) async {
     if (_panelMode) return;
-    await _savePosition();
+    _shelfRetractTimer?.cancel();
+    if (!_shelfMode) {
+      await _savePosition();
+    }
     if (!mounted) return;
     // 先置位再改窗口几何，避免中间的移动事件被当成桌宠拖动落盘
     setState(() {
       _line = null;
+      _shelfMode = false;
+      _shelfAutoOpened = false;
+      _panelInitialTab = initialTab;
+      _openDropHubOnPanel = openDropHub;
       _panelMode = true;
     });
     await WindowService.instance.enterPanel();
+  }
+
+  /// 桌宠 → 侧边中转抽屉：自动朝屏幕内侧展开，不打断当前桌面工作流。
+  Future<void> _openShelf({bool autoOpened = false}) async {
+    if (_panelMode) return;
+    _shelfRetractTimer?.cancel();
+    if (_shelfMode) {
+      _shelfAutoOpened = autoOpened;
+      return;
+    }
+    await _savePosition();
+    if (!mounted) return;
+    final position = context.read<ConfigProvider>().position;
+    setState(() {
+      _shelfMode = true;
+      _shelfAutoOpened = autoOpened;
+    });
+    final side = await WindowService.instance.enterDropShelf(position);
+    if (!mounted) return;
+    setState(() => _shelfSide = side);
+  }
+
+  /// 侧边中转抽屉 → 纯桌宠态。
+  Future<void> _closeShelf() async {
+    _shelfRetractTimer?.cancel();
+    if (!_shelfMode || _panelMode) return;
+    final position = context.read<ConfigProvider>().position;
+    await WindowService.instance.restorePet(position);
+    if (!mounted) return;
+    setState(() {
+      _shelfMode = false;
+      _shelfAutoOpened = false;
+    });
   }
 
   /// 面板 → 桌宠：缩回小窗并回到上次位置。
@@ -126,7 +177,11 @@ class _PetShellState extends State<PetShell> with WindowListener {
     final position = context.read<ConfigProvider>().position;
     await WindowService.instance.restorePet(position);
     if (!mounted) return;
-    setState(() => _panelMode = false);
+    setState(() {
+      _panelMode = false;
+      _panelInitialTab = 0;
+      _openDropHubOnPanel = false;
+    });
     // 从托盘打开面板时桌宠可能还是隐藏状态，收回后按原状态处理
     await _syncVisibility();
   }
@@ -175,16 +230,55 @@ class _PetShellState extends State<PetShell> with WindowListener {
   void dispose() {
     windowManager.removeListener(this);
     context.read<FocusProvider>().removeListener(_onFocusChanged);
+    context.read<DropHubService>().removeListener(_onDropHubChanged);
     _watcher?.stop();
     _hotkeys?.dispose();
     _tray?.dispose();
     _lineTimer?.cancel();
     _saveTimer?.cancel();
+    _shelfRetractTimer?.cancel();
     _scheduleReminderTimer?.cancel();
     super.dispose();
   }
 
-  /// 状态机每次计时都会通知，只有真正的事件才说话。
+  /// 监听文件拖入状态：靠近飞扬娘瞬间展开侧边中转抽屉并引导用户，
+  /// 松手后留在轻抽屉里而不是强行打开完整面板。
+  void _onDropHubChanged() {
+    if (!mounted) return;
+    final hub = context.read<DropHubService>();
+
+    final dragging = hub.isDraggingOver;
+    if (dragging != _lastDraggingOver) {
+      _lastDraggingOver = dragging;
+      if (!_panelMode) {
+        if (dragging) {
+          final count = hub.draggingFileCount;
+          _say(count > 0 ? '丢进来喵~ 松手即可复制暂存 $count 个文件！' : '丢进来喵~ 松手即可复制暂存！');
+          unawaited(_openShelf(autoOpened: true));
+        } else if (_shelfMode && _shelfAutoOpened && hub.stash.isEmpty) {
+          _shelfRetractTimer?.cancel();
+          _shelfRetractTimer = Timer(const Duration(milliseconds: 300), () {
+            if (mounted &&
+                !context.read<DropHubService>().isDraggingOver &&
+                context.read<DropHubService>().stash.isEmpty &&
+                _shelfAutoOpened) {
+              unawaited(_closeShelf());
+            }
+          });
+        }
+      }
+    }
+
+    if (hub.dropSignal == _lastDropSignal) return;
+    _lastDropSignal = hub.dropSignal;
+    if (!_panelMode) {
+      final count = hub.lastDroppedBatch.length;
+      _shelfAutoOpened = false;
+      _say('已复制暂存 $count 个文件~');
+      unawaited(_openShelf(autoOpened: false));
+    }
+  }
+
   void _onFocusChanged() {
     if (!mounted) return;
     final event = context.read<FocusProvider>().consumeEvent();
@@ -226,14 +320,14 @@ class _PetShellState extends State<PetShell> with WindowListener {
   /// 拖动过程中会持续触发，停止 500ms 后再落盘。
   @override
   void onWindowMove() {
-    // 面板拖的是同一个窗口，别把它的坐标记成桌宠位置
-    if (_panelMode) return;
+    // 面板或中转抽屉拖的是同一个窗口，别把它的坐标记成纯桌宠位置
+    if (_panelMode || _shelfMode) return;
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 500), _savePosition);
   }
 
   Future<void> _savePosition() async {
-    if (!mounted || _panelMode) return;
+    if (!mounted || _panelMode || _shelfMode) return;
     final position = await windowManager.getPosition();
     if (!mounted) return;
     await context.read<ConfigProvider>().setPosition(position);
@@ -418,10 +512,159 @@ class _PetShellState extends State<PetShell> with WindowListener {
     };
   }
 
+  Widget _buildPetArea(
+    BuildContext context,
+    ConfigProvider config,
+    FocusProvider focus,
+    FyColors colors,
+    int stashCount,
+  ) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: _poke,
+      onLongPress: _showMenu,
+      onDoubleTap: _testClickThrough,
+      onPanStart: (_) => _onDragStart(),
+      onSecondaryTap: _showMenu,
+      child: Stack(
+        children: [
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: IgnorePointer(
+              child: _Breathe(
+                child: MascotWidget.pose(
+                  _effectivePose(config, focus),
+                  slot: MascotSlot.home,
+                  height: 240 * config.scale,
+                ),
+              ),
+            ),
+          ),
+          if (!_shelfMode && stashCount > 0)
+            Positioned(
+              right: 8,
+              bottom: 8,
+              child: GestureDetector(
+                onTap: () => unawaited(_openShelf(autoOpened: false)),
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 44, minHeight: 32),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.panel,
+                    border: Border.all(color: colors.accent),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.inbox_outlined,
+                        size: 14,
+                        color: colors.accentInk,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '$stashCount',
+                        style: FyType.mono(11, color: colors.accentInk),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          if (focus.active)
+            Positioned(
+              left: 6,
+              right: 6,
+              top: 6,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.panel,
+                  border: Border.all(color: colors.rule),
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      focus.running
+                          ? (focus.phase == FocusPhase.focus
+                                ? '// FOCUS'
+                                : '// REST')
+                          : '// PAUSED',
+                      style: FyType.mono(
+                        9,
+                        color: focus.running ? colors.accentInk : colors.dim,
+                        spacing: 1,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      focus.clock,
+                      style: FyType.mono(13, color: colors.ink, spacing: 0.5),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          Positioned(
+            left: 6,
+            right: 6,
+            top: focus.active ? 50 : 6,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 160),
+              child: _line == null
+                  ? const SizedBox.shrink()
+                  : Container(
+                      key: ValueKey<String>(_line!),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.panel,
+                        border: Border.all(color: colors.rule),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '// PET',
+                            style: FyType.mono(
+                              9,
+                              color: colors.dim,
+                              spacing: 1,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _line!,
+                            style: FyType.text(
+                              13,
+                              color: colors.ink,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final config = context.watch<ConfigProvider>();
     final focus = context.watch<FocusProvider>();
+    final hub = context.watch<DropHubService>();
     final colors = FyColors.of(context);
 
     if (_panelMode) {
@@ -429,115 +672,57 @@ class _PetShellState extends State<PetShell> with WindowListener {
         autostart: _autostart,
         onToggleAutostart: _setAutostart,
         onClose: _closePanel,
+        initialTab: _panelInitialTab,
+        openDropHubOnStart: _openDropHubOnPanel,
       );
     }
 
+    final petArea = _buildPetArea(
+      context,
+      config,
+      focus,
+      colors,
+      hub.stash.length,
+    );
+
+    if (!_shelfMode) {
+      return Material(
+        color: WindowService.transparencyKeyColor,
+        child: petArea,
+      );
+    }
+
+    final shelf = SizedBox(
+      width: WindowService.shelfWidth,
+      height: WindowService.shelfSize.height,
+      child: DropHubMiniShelf(
+        onClose: () => unawaited(_closeShelf()),
+        onOpenFullPanel: () => unawaited(
+          _openPanel(initialTab: 2, openDropHub: true),
+        ),
+        onFeedback: _say,
+      ),
+    );
+
     return Material(
       color: WindowService.transparencyKeyColor,
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: _poke,
-        onLongPress: _showMenu,
-        onDoubleTap: _testClickThrough,
-        onPanStart: (_) => _onDragStart(),
-        onSecondaryTap: _showMenu,
-        child: Stack(
-          children: [
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: IgnorePointer(
-                child: _Breathe(
-                  child: MascotWidget.pose(
-                    _effectivePose(config, focus),
-                    slot: MascotSlot.home,
-                    height: 240 * config.scale,
-                  ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: _shelfSide == ShelfSide.left
+            ? [
+                shelf,
+                SizedBox(
+                  width: WindowService.petSize.width,
+                  child: petArea,
                 ),
-              ),
-            ),
-            if (focus.active)
-              Positioned(
-                left: 6,
-                right: 6,
-                top: 6,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.panel,
-                    border: Border.all(color: colors.rule),
-                  ),
-                  child: Row(
-                    children: [
-                      Text(
-                        focus.running
-                            ? (focus.phase == FocusPhase.focus
-                                  ? '// FOCUS'
-                                  : '// REST')
-                            : '// PAUSED',
-                        style: FyType.mono(
-                          9,
-                          color: focus.running ? colors.accentInk : colors.dim,
-                          spacing: 1,
-                        ),
-                      ),
-                      const Spacer(),
-                      Text(
-                        focus.clock,
-                        style: FyType.mono(13, color: colors.ink, spacing: 0.5),
-                      ),
-                    ],
-                  ),
+              ]
+            : [
+                SizedBox(
+                  width: WindowService.petSize.width,
+                  child: petArea,
                 ),
-              ),
-            Positioned(
-              left: 6,
-              right: 6,
-              top: focus.active ? 50 : 6,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 160),
-                child: _line == null
-                    ? const SizedBox.shrink()
-                    : Container(
-                        key: ValueKey<String>(_line!),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.panel,
-                          border: Border.all(color: colors.rule),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '// PET',
-                              style: FyType.mono(
-                                9,
-                                color: colors.dim,
-                                spacing: 1,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              _line!,
-                              style: FyType.text(
-                                13,
-                                color: colors.ink,
-                                height: 1.35,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-              ),
-            ),
-          ],
-        ),
+                shelf,
+              ],
       ),
     );
   }
