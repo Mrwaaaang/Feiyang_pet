@@ -18,6 +18,7 @@ import '../panel/panel_view.dart';
 import '../providers/config_provider.dart';
 import '../providers/focus_provider.dart';
 import '../providers/schedule_provider.dart';
+import '../schedule/academic_calendar.dart';
 import '../schedule/course_timetable.dart';
 import '../toolbox/drop_hub_mini_shelf.dart';
 import '../toolbox/drop_hub_service.dart';
@@ -75,11 +76,31 @@ class _PetShellState extends State<PetShell> with WindowListener {
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final moment = PetLines.greetingForHour(DateTime.now().hour);
-      final line = PetLines.pick(moment, context.read<ConfigProvider>().tone);
-      if (line != null) _say(line);
+      unawaited(_showStartupGreeting());
       _setupSystem();
     });
+  }
+
+  Future<void> _showStartupGreeting() async {
+    final tone = context.read<ConfigProvider>().tone;
+    if (tone == MascotTone.silent) return;
+    String? calendarLine;
+    try {
+      final calendar = await AcademicCalendar.loadBundled();
+      final energetic =
+          tone == MascotTone.lively ||
+          (tone == MascotTone.mixed && DateTime.now().second.isEven);
+      calendarLine = calendar.greetingForDate(
+        DateTime.now(),
+        energetic: energetic,
+      );
+    } catch (_) {
+      // Optional asset: fall back to standard time-of-day greeting.
+    }
+    if (!mounted) return;
+    final moment = PetLines.greetingForHour(DateTime.now().hour);
+    final line = calendarLine ?? PetLines.pick(moment, tone);
+    if (line != null) _say(line);
   }
 
   /// 托盘、热键、全屏检测。
@@ -698,7 +719,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
       child: DropHubMiniShelf(
         onClose: () => unawaited(_closeShelf()),
         onOpenFullPanel: () => unawaited(
-          _openPanel(initialTab: 2, openDropHub: true),
+          _openPanel(initialTab: 1, openDropHub: true),
         ),
         onFeedback: _say,
       ),

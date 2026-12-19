@@ -76,7 +76,7 @@ class WindowService {
   static const Size shelfSize = Size(520, 320);
 
   /// 面板尺寸：同一个窗口放大后的形状（单窗口三形态）。
-  static const Size panelSize = Size(760, 620);
+  static const Size panelSize = Size(1040, 740);
 
   Future<void> setupPetWindow({Offset? position}) async {
     await windowManager.ensureInitialized();
@@ -262,13 +262,22 @@ class WindowService {
 
   /// 桌宠 → 面板：窗口原地放大，取消置顶、进任务栏。
   Future<void> enterPanel() async {
+    final dpi = GetDpiForSystem();
+    final scale = dpi > 0 ? dpi / 96.0 : 1.0;
+    final screenW = GetSystemMetrics(SM_CXSCREEN) / scale;
+    final screenH = GetSystemMetrics(SM_CYSCREEN) / scale;
+    final targetSize = Size(
+      panelSize.width.clamp(760.0, (screenW - 48).clamp(760.0, double.infinity)),
+      panelSize.height.clamp(600.0, (screenH - 64).clamp(600.0, double.infinity)),
+    );
+
     ClickThrough.setIgnoreMouseEvents(false);
     _disablePetTransparency();
     await windowManager.setAlwaysOnTop(false);
     await windowManager.setSkipTaskbar(false);
-    await windowManager.setMinimumSize(panelSize);
-    await windowManager.setMaximumSize(panelSize);
-    await windowManager.setSize(panelSize);
+    await windowManager.setMinimumSize(targetSize);
+    await windowManager.setMaximumSize(targetSize);
+    await windowManager.setSize(targetSize);
     await windowManager.center();
     await windowManager.show();
     // 取消置顶后要显式抢一次前台，否则面板可能被浏览器压住
