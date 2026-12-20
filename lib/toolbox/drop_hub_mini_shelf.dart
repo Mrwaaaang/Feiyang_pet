@@ -352,9 +352,9 @@ class _DropHubMiniShelfState extends State<DropHubMiniShelf> {
                               alignment: Alignment.centerRight,
                               padding: const EdgeInsets.only(right: 14),
                               color: colors.danger,
-                              child: const Icon(
+                              child: Icon(
                                 Icons.delete_outline,
-                                color: Colors.white,
+                                color: colors.onAccent,
                                 size: 18,
                               ),
                             ),

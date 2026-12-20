@@ -133,7 +133,6 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
                       : widget.config.pose,
                   slot: MascotSlot.toolbox,
                   height: 82,
-                  onTap: _cyclePose,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -165,8 +164,8 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
                       const SizedBox(height: 3),
                       FyMono(
                         poseOverride.isActive
-                            ? '桌宠正处于「${poseOverride.shortLabel}」，当前显示「${poseOverride.displayPose.label}」；点击只改默认姿态（${widget.config.pose.label}）'
-                            : '点击飞扬娘切换默认姿态（当前：${widget.config.pose.label}）',
+                            ? '当前处于「${poseOverride.shortLabel}」（默认姿态：${widget.config.pose.label}）'
+                            : '默认姿态：${widget.config.pose.label}',
                         size: 10,
                       ),
                     ],
@@ -730,29 +729,6 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
       if (mounted) _showMessage('无法打开链接：${error.message}', tone: FyTone.warn);
     } on ArgumentError catch (error) {
       if (mounted) _showMessage('链接无效：$error', tone: FyTone.warn);
-    }
-  }
-
-  Future<void> _cyclePose() async {
-    const poses = MascotPose.values;
-    final next = poses[(widget.config.pose.index + 1) % poses.length];
-    await widget.config.setPose(next);
-    if (!mounted) return;
-    final override = PetPoseOverride.resolve(
-      now: widget.now ?? DateTime.now(),
-      basePose: next,
-      focusPhase: widget.focus.phase,
-      focusRunning: widget.focus.running,
-      focusPoseOverrideEnabled: widget.config.focusPoseOverrideEnabled,
-      lateNightSleepyEnabled: widget.config.lateNightSleepyEnabled,
-    );
-    if (override.isActive) {
-      _showMessage(
-        '已设为默认姿态「${next.label}」，当前桌宠因${override.shortLabel}仍显示「${override.displayPose.label}」',
-        tone: FyTone.warn,
-      );
-    } else {
-      _showMessage('默认姿态已切换为「${next.label}」');
     }
   }
 

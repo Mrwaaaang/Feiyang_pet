@@ -116,128 +116,130 @@ class _ScheduleTabState extends State<ScheduleTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (hasCourses) ...[
-          FyPanel(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                PopupMenuButton<int>(
-                  tooltip: '切换查看周次（支持 ← / → 方向键）',
-                  initialValue: schedule.currentWeek,
-                  onSelected: (week) => schedule.setCurrentWeek(week),
-                  itemBuilder: (context) => [
-                    for (
-                      var week = 1;
-                      week <= schedule.maxSelectableWeek;
-                      week++
-                    )
-                      PopupMenuItem<int>(
-                        value: week,
-                        child: Text(
-                          week == schedule.automaticWeek
-                              ? '第 $week 周（当前）'
-                              : '第 $week 周',
-                        ),
-                      ),
-                  ],
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.accent,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          activeSemester != null
-                              ? '第 ${schedule.currentWeek} / ${activeSemester.totalWeeks} 周'
-                              : '第 ${schedule.currentWeek} 周',
-                          style: FyType.mono(
-                            11,
-                            weight: 600,
-                            color: colors.onAccent,
+          FyIn(
+            index: 0,
+            child: FyPanel(
+              accentEdge: true,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  PopupMenuButton<int>(
+                    tooltip: '切换查看周次（支持 ← / → 方向键）',
+                    initialValue: schedule.currentWeek,
+                    onSelected: (week) => schedule.setCurrentWeek(week),
+                    itemBuilder: (context) => [
+                      for (
+                        var week = 1;
+                        week <= schedule.maxSelectableWeek;
+                        week++
+                      )
+                        PopupMenuItem<int>(
+                          value: week,
+                          child: Text(
+                            week == schedule.automaticWeek
+                                ? '第 $week 周（当前）'
+                                : '第 $week 周',
                           ),
                         ),
-                        const SizedBox(width: 2),
-                        Icon(
-                          Icons.arrow_drop_down,
-                          size: 16,
-                          color: colors.onAccent,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (activeStatusLabel != null) ...[
-                  const SizedBox(width: 8),
-                  FyTag(
-                    activeStatusLabel,
-                    tone: todayEvents.any((e) => e.isExam)
-                        ? FyTone.warn
-                        : FyTone.neutral,
-                  ),
-                ],
-                if (schedule.automaticWeek != null &&
-                    schedule.currentWeek != schedule.automaticWeek) ...[
-                  const SizedBox(width: 8),
-                  InkWell(
-                    onTap: () => schedule.selectAutomaticWeek(),
+                    ],
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 4,
                       ),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: colors.rule),
-                        borderRadius: BorderRadius.circular(2),
+                      color: colors.accent,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            activeSemester != null
+                                ? '第 ${schedule.currentWeek} / ${activeSemester.totalWeeks} 周'
+                                : '第 ${schedule.currentWeek} 周',
+                            style: FyType.mono(
+                              11,
+                              weight: 600,
+                              color: colors.onAccent,
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(
+                            Icons.arrow_drop_down,
+                            size: 16,
+                            color: colors.onAccent,
+                          ),
+                        ],
                       ),
+                    ),
+                  ),
+                  if (activeStatusLabel != null) ...[
+                    const SizedBox(width: 8),
+                    FyTag(
+                      activeStatusLabel,
+                      tone: todayEvents.any((e) => e.isExam)
+                          ? FyTone.warn
+                          : FyTone.neutral,
+                    ),
+                  ],
+                  if (schedule.automaticWeek != null &&
+                      schedule.currentWeek != schedule.automaticWeek) ...[
+                    const SizedBox(width: 8),
+                    InkWell(
+                      onTap: () => schedule.selectAutomaticWeek(),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: colors.rule),
+                        ),
+                        child: Text(
+                          '返回当前周',
+                          style: FyType.mono(11, color: colors.ink2),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Tooltip(
+                      message: '桌宠会提前 15 分钟提醒；校区或节次无法识别时不会提醒。',
                       child: Text(
-                        '返回当前周',
+                        startDate == null
+                            ? '未设置开学日期'
+                            : beforeSemesterStart
+                            ? '学期尚未开始'
+                            : upcoming == null
+                            ? '今日后续无课'
+                            : '下一节：${upcoming.course.name} · ${CampusCourseTimetable.formatTime(upcoming.startsAt)}'
+                                  '${upcoming.meeting.location.isEmpty ? '' : ' @ ${upcoming.meeting.location}'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
                         style: FyType.mono(11, color: colors.ink2),
                       ),
                     ),
                   ),
                 ],
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Tooltip(
-                    message: '桌宠会提前 15 分钟提醒；校区或节次无法识别时不会提醒。',
-                    child: Text(
-                      startDate == null
-                          ? '未设置开学日期'
-                          : beforeSemesterStart
-                          ? '学期尚未开始'
-                          : upcoming == null
-                          ? '今日后续无课'
-                          : '下一节：${upcoming.course.name} · ${CampusCourseTimetable.formatTime(upcoming.startsAt)}'
-                                '${upcoming.meeting.location.isEmpty ? '' : ' @ ${upcoming.meeting.location}'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.right,
-                      style: FyType.mono(11, color: colors.ink2),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
-          if (activeSemester != null)
-            LinearProgressIndicator(
+          if (activeSemester != null) ...[
+            const SizedBox(height: 6),
+            FyProgress(
               value: (schedule.currentWeek / activeSemester.totalWeeks).clamp(
                 0.0,
                 1.0,
               ),
-              minHeight: 2,
-              backgroundColor: colors.rule,
-              color: colors.accent,
             ),
+          ],
           const SizedBox(height: 8),
-          WeeklyTimetableGrid(
-            schedule: schedule,
-            activeSemester: activeSemester,
+          FyIn(
+            index: 1,
+            child: WeeklyTimetableGrid(
+              schedule: schedule,
+              activeSemester: activeSemester,
+            ),
           ),
           const SizedBox(height: 6),
           const FyMono('点击任意课程卡片查看详情 · ← / → 切换上 / 下周。', size: 10),
@@ -929,24 +931,15 @@ class _ScheduleTabState extends State<ScheduleTab> {
     final courses = _previewCourses;
     if (courses == null) return;
     if (schedule.courses.isNotEmpty) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('替换当前课表？'),
-          content: const Text('保存后将用这份课表替换本机已有数据。若导入的是新学期，请更新学期开始日期。'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('替换'),
-            ),
-          ],
-        ),
+      final confirmed = await showFyConfirm(
+        context,
+        en: 'replace schedule',
+        title: '替换当前课表？',
+        body: '保存后将用这份课表替换本机已有数据。若导入的是新学期，请更新学期开始日期。',
+        confirmText: '替换',
+        cancelText: '取消',
       );
-      if (confirmed != true || !mounted) return;
+      if (!confirmed || !mounted) return;
     }
     await schedule.saveCourses(courses);
     final matchedSemester =

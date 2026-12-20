@@ -49,23 +49,28 @@ class SettingsTab extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FySection(
-          en: 'appearance',
-          cn: '外观',
-          first: true,
-          children: [
-            _fieldLabel(context, '主题'),
-            const SizedBox(height: 8),
-            FySegmented(
-              options: const ['深色', '浅色', '跟随系统'],
-              current: themeIndex < 0 ? 0 : themeIndex,
-              onChanged: (i) => config.setThemeMode(_themeModes[i]),
-            ),
-          ],
+        FyIn(
+          index: 0,
+          child: FySection(
+            en: 'appearance',
+            cn: '外观',
+            first: true,
+            children: [
+              _fieldLabel(context, '主题'),
+              const SizedBox(height: 8),
+              FySegmented(
+                options: const ['深色', '浅色', '跟随系统'],
+                current: themeIndex < 0 ? 0 : themeIndex,
+                onChanged: (i) => config.setThemeMode(_themeModes[i]),
+              ),
+            ],
+          ),
         ),
-        FySection(
-          en: 'persona',
-          cn: '人格',
+        FyIn(
+          index: 1,
+          child: FySection(
+            en: 'persona',
+            cn: '人格',
           children: [
             _fieldLabel(context, '台词风格'),
             const SizedBox(height: 8),
@@ -85,15 +90,10 @@ class SettingsTab extends StatelessWidget {
               },
             ),
             const SizedBox(height: 6),
-            FyActionRow(
-              '默认姿态',
-              meta: poseOverride.isActive
-                  ? '${config.pose.label} · 当前：${poseOverride.shortLabel}'
-                  : config.pose.label,
-              first: true,
-              onTap: () {
-                const values = MascotPose.values;
-                final next = values[(config.pose.index + 1) % values.length];
+            PopupMenuButton<MascotPose>(
+              tooltip: '选择默认姿态',
+              initialValue: config.pose,
+              onSelected: (next) {
                 config.setPose(next);
                 showFyToast(
                   context,
@@ -103,6 +103,53 @@ class SettingsTab extends StatelessWidget {
                   tone: poseOverride.isActive ? FyTone.warn : FyTone.accent,
                 );
               },
+              itemBuilder: (context) {
+                final c = FyColors.of(context);
+                return [
+                  if (poseOverride.isActive)
+                    PopupMenuItem<MascotPose>(
+                      enabled: false,
+                      height: 28,
+                      child: Text(
+                        '当前处于${poseOverride.shortLabel}，下面改的是默认姿态',
+                        style: FyType.mono(9.5, color: c.gray),
+                      ),
+                    ),
+                  for (final pose in MascotPose.values)
+                    PopupMenuItem<MascotPose>(
+                      value: pose,
+                      height: 34,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              pose.label,
+                              style: FyType.text(
+                                13,
+                                weight: pose == config.pose ? 600 : 400,
+                                color: pose == config.pose
+                                    ? c.accentInk
+                                    : c.ink,
+                              ),
+                            ),
+                          ),
+                          if (pose == config.pose)
+                            Icon(Icons.check, size: 15, color: c.accentInk),
+                        ],
+                      ),
+                    ),
+                ];
+              },
+              child: IgnorePointer(
+                child: FyActionRow(
+                  '默认姿态',
+                  meta: poseOverride.isActive
+                      ? '${config.pose.label} · 当前：${poseOverride.shortLabel}'
+                      : config.pose.label,
+                  first: true,
+                  onTap: () {},
+                ),
+              ),
             ),
             if (poseOverride.isActive) ...[
               const SizedBox(height: 6),
@@ -117,22 +164,25 @@ class SettingsTab extends StatelessWidget {
               ),
           ],
         ),
-        FySection(
-          en: 'behavior',
-          cn: '互动与提醒',
+        ),
+        FyIn(
+          index: 2,
+          child: FySection(
+            en: 'behavior',
+            cn: '互动与提醒',
           children: [
             if (isSilent) ...[
               FyNotice(
                 config.silentCourseReminderEnabled
-                    ? '当前为「关闭说话」，4 项气泡互动已暂停；课前 15 分钟提醒已放行。'
-                    : '当前为「关闭说话」，标有「已静音暂停」的 5 项暂不触发；换回其他风格后会按原设置恢复。',
+                    ? '当前为「关闭说话」，标有「已静音暂停」的项暂不触发；课前提醒已放行。'
+                    : '当前为「关闭说话」，标有「已静音暂停」的项暂不触发。',
                 tone: FyTone.warn,
               ),
               const SizedBox(height: 6),
             ],
             _SwitchRow(
               label: '启动问候',
-              subtitle: '启动时按时段、节日或考试周打招呼；节日祝福每天最多一次（关闭说话时不触发）',
+              subtitle: '打开应用时按时段或校历打招呼（节日每天一次）',
               badge: isSilent ? '已静音暂停' : null,
               enabled: !isSilent,
               value: config.bootGreetingEnabled,
@@ -141,7 +191,7 @@ class SettingsTab extends StatelessWidget {
             ),
             _SwitchRow(
               label: '课前 15 分钟提醒',
-              subtitle: '窗口未隐藏时，开课前敬礼并高亮 10 秒（默认关闭说话时暂停）',
+              subtitle: '桌宠可见时，开课前高亮提醒 10 秒',
               badge: isSilent && !config.silentCourseReminderEnabled
                   ? '已静音暂停'
                   : null,
@@ -151,25 +201,25 @@ class SettingsTab extends StatelessWidget {
             ),
             _SwitchRow(
               label: '关闭说话时仍提醒上课',
-              subtitle: '开启后，即使台词风格为「关闭说话」，也会保留课前 15 分钟高亮提醒',
+              subtitle: '静音时依然保留课前 15 分钟提醒',
               value: config.silentCourseReminderEnabled,
               onChanged: config.setSilentCourseReminderEnabled,
             ),
             _SwitchRow(
               label: '专注与休息自动换姿',
-              subtitle: '专注切「酷」、休息切「咖啡」并锁定右键换姿；关闭后保留默认姿态',
+              subtitle: '专注切「酷」、休息切「咖啡」',
               value: config.focusPoseOverrideEnabled,
               onChanged: config.setFocusPoseOverrideEnabled,
             ),
             _SwitchRow(
               label: '深夜犯困姿态',
-              subtitle: '23:00–04:59 自动切为端咖啡的犯困姿态并锁定右键换姿；关闭后保留默认姿态',
+              subtitle: '23:00–04:59 自动切为犯困姿态',
               value: config.lateNightSleepyEnabled,
               onChanged: config.setLateNightSleepyEnabled,
             ),
             _SwitchRow(
               label: '部位互动',
-              subtitle: '区分摸头和戳脸的专属台词与动作；关闭后统一为随机闲聊（关闭说话时不触发）',
+              subtitle: '区分摸头和戳脸的专属回应',
               badge: isSilent ? '已静音暂停' : null,
               enabled: !isSilent,
               value: config.hitZoneReactionsEnabled,
@@ -177,7 +227,7 @@ class SettingsTab extends StatelessWidget {
             ),
             _SwitchRow(
               label: '连戳生气反应',
-              subtitle: '3 秒内连续点击 3 次触发生气表情与抖动；关闭后按普通点击处理（关闭说话时不触发）',
+              subtitle: '3 秒内连点 3 次触发生气和抖动',
               badge: isSilent ? '已静音暂停' : null,
               enabled: !isSilent,
               value: config.rapidTapAngryEnabled,
@@ -185,7 +235,7 @@ class SettingsTab extends StatelessWidget {
             ),
             _SwitchRow(
               label: '拖动惊讶反馈',
-              subtitle: '拖动窗口移动位置时切换惊讶表情并弹气泡（关闭说话时不触发）',
+              subtitle: '拖动窗口时切惊讶表情并弹气泡',
               badge: isSilent ? '已静音暂停' : null,
               enabled: !isSilent,
               value: config.dragReactionEnabled,
@@ -194,8 +244,8 @@ class SettingsTab extends StatelessWidget {
             _SwitchRow(
               label: '呼吸与微动效',
               subtitle: systemReducedMotion
-                  ? '系统已开启「减少动态效果」，所有动效已暂停；系统关闭该项后此开关恢复生效'
-                  : '动效总开关，控制上下浮动以及点头、轻跳、抖动等微动效',
+                  ? '系统已开启「减少动态效果」，当前动效已暂停。'
+                  : '总开关，控制上下浮动及各类微动效',
               badge: systemReducedMotion ? '系统已减弱' : null,
               badgeTone: FyTone.warn,
               value: config.petAnimationsEnabled,
@@ -204,10 +254,10 @@ class SettingsTab extends StatelessWidget {
             _SwitchRow(
               label: '上下浮动',
               subtitle: systemReducedMotion
-                  ? '系统已开启「减少动态效果」，上下浮动已暂停；系统关闭该项后按此开关生效'
+                  ? '系统已开启「减少动态效果」，当前动效已暂停。'
                   : !config.petAnimationsEnabled
-                  ? '已关闭「呼吸与微动效」，上下浮动已暂停；重新开启后按原设置恢复'
-                  : '控制桌宠待机与面板角色（关于/工具箱）的上下浮动；互动说明页始终静止。关闭后仍保留点头、轻跳、抖动等微动效',
+                  ? '已随总开关暂停。'
+                  : '待机时的持续上下浮动（关闭后保留微动效）',
               badge: systemReducedMotion
                   ? '系统已减弱'
                   : !config.petAnimationsEnabled
@@ -220,52 +270,59 @@ class SettingsTab extends StatelessWidget {
             ),
           ],
         ),
-        FySection(
-          en: 'calendar',
-          cn: '校历',
-          children: [
-            _fieldLabel(context, '事件倒计时'),
-            const SizedBox(height: 8),
-            FySegmented(
-              options: [
-                for (final m in CalendarCountdownMode.values) m.label,
-              ],
-              current: config.countdownMode.index,
-              onChanged: (i) =>
-                  config.setCountdownMode(CalendarCountdownMode.values[i]),
-            ),
-            const SizedBox(height: 6),
-            FyMono(
-              '只控制课表顶栏的倒计时，不影响启动时的节日和考试周问候',
-              size: 11,
-              color: FyColors.of(context).dim,
-            ),
-          ],
         ),
-        FySection(
-          en: 'window',
-          cn: '桌宠窗口',
-          children: [
-            _fieldLabel(context, '尺寸'),
-            const SizedBox(height: 8),
-            FySegmented(
-              options: const ['小', '中', '大'],
-              current: _nearestScale(config.scale),
-              onChanged: (i) => config.setScale(_scalePresets[i]),
-            ),
-            const SizedBox(height: 6),
-            _SwitchRow(
-              label: '双击打开面板',
-              subtitle: '关闭后双击不再展开面板（仍可通过右键菜单、托盘或快捷键打开）',
-              value: config.doubleTapPanelEnabled,
-              onChanged: config.setDoubleTapPanelEnabled,
-            ),
-            _SwitchRow(
-              label: '开机自启',
-              value: autostart,
-              onChanged: onToggleAutostart,
-            ),
-          ],
+        FyIn(
+          index: 3,
+          child: FySection(
+            en: 'calendar',
+            cn: '校历',
+            children: [
+              _fieldLabel(context, '事件倒计时'),
+              const SizedBox(height: 8),
+              FySegmented(
+                options: [
+                  for (final m in CalendarCountdownMode.values) m.label,
+                ],
+                current: config.countdownMode.index,
+                onChanged: (i) =>
+                    config.setCountdownMode(CalendarCountdownMode.values[i]),
+              ),
+              const SizedBox(height: 6),
+              FyMono(
+                '只控制课表顶栏的倒计时，不影响启动时的节日和考试周问候',
+                size: 11,
+                color: FyColors.of(context).dim,
+              ),
+            ],
+          ),
+        ),
+        FyIn(
+          index: 4,
+          child: FySection(
+            en: 'window',
+            cn: '桌宠窗口',
+            children: [
+              _fieldLabel(context, '尺寸'),
+              const SizedBox(height: 8),
+              FySegmented(
+                options: const ['小', '中', '大'],
+                current: _nearestScale(config.scale),
+                onChanged: (i) => config.setScale(_scalePresets[i]),
+              ),
+              const SizedBox(height: 6),
+              _SwitchRow(
+                label: '双击打开面板',
+                subtitle: '双击桌宠打开完整面板',
+                value: config.doubleTapPanelEnabled,
+                onChanged: config.setDoubleTapPanelEnabled,
+              ),
+              _SwitchRow(
+                label: '开机自启',
+                value: autostart,
+                onChanged: onToggleAutostart,
+              ),
+            ],
+          ),
         ),
       ],
     );

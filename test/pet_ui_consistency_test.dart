@@ -143,7 +143,7 @@ void main() {
     );
     await tester.pump();
     expect(find.text('桌宠：咖啡（深夜犯困）'), findsOneWidget);
-    expect(find.textContaining('点击只改默认姿态（眨眼）'), findsOneWidget);
+    expect(find.textContaining('默认姿态：眨眼'), findsOneWidget);
 
     await tester.pumpWidget(
       _wrap(
@@ -278,7 +278,7 @@ void main() {
     await tester.pump();
 
     final mascots = tester.widgetList<MascotWidget>(find.byType(MascotWidget));
-    expect(mascots, hasLength(10));
+    expect(mascots, hasLength(11));
     for (final mascot in mascots) {
       expect(mascot.floating, isFalse);
     }
@@ -286,7 +286,7 @@ void main() {
     final floatingWidgets = tester.widgetList<FloatingMascot>(
       find.byType(FloatingMascot),
     );
-    expect(floatingWidgets, hasLength(10));
+    expect(floatingWidgets, hasLength(11));
     for (final widget in floatingWidgets) {
       expect(widget.floatingEnabled, isFalse);
     }

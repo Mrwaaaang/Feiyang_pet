@@ -220,14 +220,18 @@ class WeeklyTimetableGrid extends StatelessWidget {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: courseColor.withValues(alpha: 0.16),
+                                color: courseColor.withValues(
+                                  alpha: Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? 0.16
+                                      : 0.11,
+                                ),
                                 border: Border(
                                   left: BorderSide(
                                     color: courseColor,
                                     width: 3,
                                   ),
                                 ),
-                                borderRadius: BorderRadius.circular(2),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -473,46 +477,88 @@ Future<void> showCourseDetailsDialog(
     );
   }
 
-  await showDialog<void>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      backgroundColor: colors.panel,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: colors.rule),
-        borderRadius: BorderRadius.zero,
-      ),
-      title: Text(
-        course.name,
-        style: FyType.disp(17, weight: 700, color: colors.ink),
-      ),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            detailRow(
-              '地点',
-              meeting.location.isEmpty ? '未填写' : meeting.location,
+  final still = MediaQuery.disableAnimationsOf(context);
+  final courseColor = WeeklyTimetableGrid.colorForCourse(course.name);
+  await Navigator.of(context, rootNavigator: true).push<void>(
+    PageRouteBuilder<void>(
+      opaque: false,
+      barrierDismissible: true,
+      barrierLabel: '关闭',
+      barrierColor: colors.scrim,
+      transitionDuration: still ? Duration.zero : Fy.dialogIn,
+      reverseTransitionDuration: still ? Duration.zero : Fy.dialogOut,
+      pageBuilder: (dialogContext, _, __) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(Fy.pagePad),
+          child: Material(
+            type: MaterialType.transparency,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                decoration: BoxDecoration(
+                  color: colors.panel,
+                  border: Border(
+                    top: BorderSide(color: colors.rule),
+                    right: BorderSide(color: colors.rule),
+                    bottom: BorderSide(color: colors.rule),
+                    left: BorderSide(color: courseColor, width: 3),
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const FyEyebrow('course detail', slash: true),
+                    const SizedBox(height: 4),
+                    Text(
+                      course.name,
+                      style: FyType.disp(
+                        18,
+                        weight: 700,
+                        color: colors.ink,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    detailRow(
+                      '地点',
+                      meeting.location.isEmpty ? '未填写' : meeting.location,
+                    ),
+                    detailRow(
+                      '教师',
+                      course.teacher.isEmpty ? '未填写' : course.teacher,
+                    ),
+                    detailRow('时间', timeText),
+                    detailRow('周次', _formatWeeks(meeting.weeks)),
+                    if (course.sequenceNumber.isNotEmpty)
+                      detailRow('课序号', course.sequenceNumber),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: FyButton(
+                        '关闭',
+                        kind: FyButtonKind.ghost,
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-            detailRow(
-              '教师',
-              course.teacher.isEmpty ? '未填写' : course.teacher,
-            ),
-            detailRow('时间', timeText),
-            detailRow('周次', _formatWeeks(meeting.weeks)),
-            if (course.sequenceNumber.isNotEmpty)
-              detailRow('课序号', course.sequenceNumber),
-          ],
+          ),
         ),
       ),
-      actions: [
-        FyButton(
-          '关闭',
-          kind: FyButtonKind.ghost,
-          onPressed: () => Navigator.of(dialogContext).pop(),
-        ),
-      ],
+      transitionsBuilder: (context, animation, _, child) {
+        final t = animation.status == AnimationStatus.reverse
+            ? Fy.mech.flipped.transform(animation.value)
+            : Fy.mech.transform(animation.value);
+        return ClipRect(
+          clipper: FyFractionClipper(t, axis: Axis.vertical),
+          child: child,
+        );
+      },
     ),
   );
 }

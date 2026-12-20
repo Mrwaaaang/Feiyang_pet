@@ -72,34 +72,16 @@ class _DropHubViewState extends State<DropHubView> {
     DropHubService hub,
     DropStashItem item,
   ) async {
-    final colors = FyColors.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: colors.paper,
-        title: Text(
-          '确认强制删除？',
-          style: FyType.disp(16, weight: 700, color: colors.ink),
-        ),
-        content: Text(
-          '将永久删除（不经过回收站）：\n${item.path}\n\n请确认不是重要文件或系统目录。',
-          style: FyType.text(12, color: colors.ink2),
-        ),
-        actions: [
-          FyButton(
-            '取消',
-            kind: FyButtonKind.ghost,
-            onPressed: () => Navigator.of(ctx).pop(false),
-          ),
-          FyButton(
-            '确认强删',
-            kind: FyButtonKind.danger,
-            onPressed: () => Navigator.of(ctx).pop(true),
-          ),
-        ],
-      ),
+    final confirmed = await showFyConfirm(
+      context,
+      en: 'force delete',
+      title: '确认强制删除？',
+      body: '将永久删除（不经过回收站）：\n${item.path}\n\n请确认不是重要文件或系统目录。',
+      confirmText: '确认强删',
+      cancelText: '取消',
+      danger: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     final res = await hub.forceDelete(item.path);
     if (res.ok) {
       if (_inspectingPath == item.path) {

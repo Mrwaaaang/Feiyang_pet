@@ -18,53 +18,59 @@ class FocusTab extends StatelessWidget {
       children: [
         FyIn(child: _TimerCard(focus: focus)),
         const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: _StatCard(
-                value: '${focus.rounds}',
-                en: 'ROUNDS',
-                cn: '今日轮数',
+        FyIn(
+          index: 1,
+          child: Row(
+            children: [
+              Expanded(
+                child: _StatCard(
+                  value: '${focus.rounds}',
+                  en: 'ROUNDS',
+                  cn: '今日轮数',
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _StatCard(
-                value: '${focus.todayMinutes}',
-                en: 'MINUTES',
-                cn: '今日专注',
+              const SizedBox(width: 12),
+              Expanded(
+                child: _StatCard(
+                  value: '${focus.todayMinutes}',
+                  en: 'MINUTES',
+                  cn: '今日专注',
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         const SizedBox(height: 18),
-        FySection(
-          en: 'duration',
-          cn: '专注时长',
-          trailing: focus.active ? const FyTag('计时中锁定') : null,
-          children: [
-            Semantics(
-              enabled: !focus.active,
-              child: IgnorePointer(
-                ignoring: focus.active,
-                child: Opacity(
-                  opacity: focus.active ? 0.45 : 1.0,
-                  child: FySegmented(
-                    options: [for (final m in presets) '$m 分'],
-                    current: current < 0 ? 0 : current,
-                    onChanged: (i) => focus.setFocusMinutes(presets[i]),
+        FyIn(
+          index: 2,
+          child: FySection(
+            en: 'duration',
+            cn: '专注时长',
+            trailing: focus.active ? const FyTag('计时中锁定') : null,
+            children: [
+              Semantics(
+                enabled: !focus.active,
+                child: IgnorePointer(
+                  ignoring: focus.active,
+                  child: Opacity(
+                    opacity: focus.active ? 0.45 : 1.0,
+                    child: FySegmented(
+                      options: [for (final m in presets) '$m 分'],
+                      current: current < 0 ? 0 : current,
+                      onChanged: (i) => focus.setFocusMinutes(presets[i]),
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 10),
-            FyMono(
-              focus.active
-                  ? '计时中不能改时长，先结束本轮。'
-                  : '计时结束自动进入 ${focus.restMinutes} 分钟休息。',
-              size: 11,
-            ),
-          ],
+              const SizedBox(height: 10),
+              FyMono(
+                focus.active
+                    ? '计时中不能改时长，先结束本轮。'
+                    : '计时结束自动进入 ${focus.restMinutes} 分钟休息。',
+                size: 11,
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -100,7 +106,6 @@ class _TimerCard extends StatelessWidget {
     // 待机时显示所选时长的预览，倒计时只在计时中变化
     final clock = active ? focus.clock : _mmss(focus.focusMinutes * 60);
     return FyPanel(
-      cut: true,
       accentEdge: active,
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       child: Column(

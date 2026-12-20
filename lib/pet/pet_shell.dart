@@ -962,7 +962,22 @@ class _PetShellState extends State<PetShell> with WindowListener {
               behavior: HitTestBehavior.opaque,
               onTap: () {},
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 160),
+                duration: config.petAnimationsEnabled
+                    ? Fy.d(context, Fy.come)
+                    : Duration.zero,
+                reverseDuration: config.petAnimationsEnabled
+                    ? Fy.d(context, Fy.come)
+                    : Duration.zero,
+                switchInCurve: Fy.snap,
+                switchOutCurve: Fy.mech.flipped,
+                transitionBuilder: (child, animation) => AnimatedBuilder(
+                  animation: animation,
+                  builder: (context, child) => ClipRect(
+                    clipper: FyFractionClipper(animation.value),
+                    child: Opacity(opacity: animation.value, child: child),
+                  ),
+                  child: child,
+                ),
                 child: activeLine == null
                     ? const SizedBox.shrink()
                     : Container(
@@ -975,11 +990,17 @@ class _PetShellState extends State<PetShell> with WindowListener {
                         ),
                         decoration: BoxDecoration(
                           color: colors.panel,
-                          border: Border.all(
-                            color: lineHighlighted
-                                ? colors.accent
-                                : colors.rule,
-                          ),
+                          border: lineHighlighted
+                              ? Border(
+                                  top: BorderSide(color: colors.accent),
+                                  right: BorderSide(color: colors.accent),
+                                  bottom: BorderSide(color: colors.accent),
+                                  left: BorderSide(
+                                    color: colors.accent,
+                                    width: 3,
+                                  ),
+                                )
+                              : Border.all(color: colors.rule),
                         ),
                         child: Text(
                           activeLine,

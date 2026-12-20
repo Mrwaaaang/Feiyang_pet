@@ -150,12 +150,40 @@ class _PanelViewState extends State<PanelView> {
                           ),
                         ),
                         Expanded(
-                          child: FyBody(
-                            children: _content(
-                              context,
-                              context.read<FocusProvider>(),
-                              config,
-                              schedule,
+                          child: AnimatedSwitcher(
+                            duration: Fy.d(context, Fy.wipe),
+                            reverseDuration: Fy.d(context, Fy.row),
+                            switchInCurve: Fy.snap,
+                            switchOutCurve: Fy.ease,
+                            layoutBuilder: (currentChild, previousChildren) =>
+                                Stack(
+                                  alignment: Alignment.topLeft,
+                                  children: [
+                                    ...previousChildren,
+                                    if (currentChild != null) currentChild,
+                                  ],
+                                ),
+                            transitionBuilder: (child, animation) =>
+                                FadeTransition(
+                                  opacity: animation,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: const Offset(-0.012, 0),
+                                      end: Offset.zero,
+                                    ).animate(animation),
+                                    child: child,
+                                  ),
+                                ),
+                            child: KeyedSubtree(
+                              key: ValueKey<int>(_tab),
+                              child: FyBody(
+                                children: _content(
+                                  context,
+                                  context.read<FocusProvider>(),
+                                  config,
+                                  schedule,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -198,7 +226,9 @@ class _PanelViewState extends State<PanelView> {
           for (var i = 0; i < _items.length; i++)
             InkWell(
               onTap: () => setState(() => _tab = i),
-              child: Container(
+              child: AnimatedContainer(
+                duration: Fy.d(context, Fy.row),
+                curve: Fy.ease,
                 height: 44,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(

@@ -259,7 +259,7 @@ class FyPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = FyColors.of(context);
     if (cut) {
-      const shape = FyCutBorder(topLeft: Fy.cutLarge);
+      const shape = FyCutBorder(bottomRight: Fy.cutLarge);
       return ClipPath(
         clipper: const ShapeBorderClipper(shape: shape),
         child: Stack(

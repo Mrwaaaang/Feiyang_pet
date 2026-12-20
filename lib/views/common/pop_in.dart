@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
-/// 弹跳入场：缩放从 [fromScale] 过冲到 1（easeOutBack），用于庆祝卡、
-/// 弹窗卡片等需要"跳出来"的元素。每次进入页面播放一次。
+import '../../fy/fy_tokens.dart';
+
+/// 机械干脆入场：微缩放 + 淡入（使用 [Fy.snap] 迅速到位，不做果冻回弹）。
+/// 每次进入页面播放一次，并尊重系统「减少动态效果」。
 class PopIn extends StatefulWidget {
   final Widget child;
   final double fromScale;
@@ -10,8 +12,8 @@ class PopIn extends StatefulWidget {
   const PopIn({
     super.key,
     required this.child,
-    this.fromScale = 0.6,
-    this.duration = const Duration(milliseconds: 420),
+    this.fromScale = 0.92,
+    this.duration = Fy.wipe,
   });
 
   @override
@@ -19,22 +21,34 @@ class PopIn extends StatefulWidget {
 }
 
 class _PopInState extends State<PopIn> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: widget.duration,
-  )..forward();
+  late final AnimationController _controller = AnimationController(vsync: this);
+  bool _started = false;
 
   late final Animation<double> _scale = Tween(
     begin: widget.fromScale,
     end: 1.0,
-  ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
+  ).animate(CurvedAnimation(parent: _controller, curve: Fy.snap));
 
   late final Animation<double> _opacity = Tween(begin: 0.0, end: 1.0).animate(
     CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0, 0.5, curve: Curves.easeOut),
+      curve: const Interval(0, 0.65, curve: Fy.ease),
     ),
   );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    final duration = Fy.d(context, widget.duration);
+    if (duration == Duration.zero) {
+      _controller.value = 1.0;
+      return;
+    }
+    _controller.duration = duration;
+    _controller.forward();
+  }
 
   @override
   void dispose() {
