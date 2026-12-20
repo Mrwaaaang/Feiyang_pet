@@ -65,6 +65,18 @@ class _FyButtonState extends State<FyButton>
   }
 
   @override
+  void didUpdateWidget(covariant FyButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 按钮在点击后进入 busy/禁用时，InkWell 可能不再派发鼠标松开/移出回调；
+    // 必须在禁用瞬间清掉按下/悬停标志，否则异步操作结束后会永久保持高亮反色。
+    if (!_enabled && (_pressed || _hovered)) {
+      _pressed = false;
+      _hovered = false;
+      _animate();
+    }
+  }
+
+  @override
   void dispose() {
     _wipe.dispose();
     super.dispose();
@@ -219,13 +231,14 @@ class _FyButtonState extends State<FyButton>
           child: InkWell(
             onTap: enabled ? widget.onPressed : null,
             onHighlightChanged: (value) {
-              if (!enabled) return;
+              // 禁用后仍可能收到一次 false（松开/取消），必须处理以释放状态。
+              if (value && !_enabled) return;
               if (value) HapticFeedback.selectionClick();
               setState(() => _pressed = value);
               _animate();
             },
             onHover: (value) {
-              if (!enabled) return;
+              if (value && !_enabled) return;
               setState(() => _hovered = value);
               _animate();
             },
@@ -270,6 +283,14 @@ class FyIconButton extends StatefulWidget {
 class _FyIconButtonState extends State<FyIconButton> {
   bool _active = false;
 
+  bool get _enabled => widget.onTap != null;
+
+  @override
+  void didUpdateWidget(covariant FyIconButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_enabled && _active) _active = false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = FyColors.of(context);
@@ -285,8 +306,14 @@ class _FyIconButtonState extends State<FyIconButton> {
         type: MaterialType.transparency,
         child: InkWell(
           onTap: widget.onTap,
-          onHighlightChanged: (v) => setState(() => _active = v),
-          onHover: (v) => setState(() => _active = v),
+          onHighlightChanged: (v) {
+            if (v && !_enabled) return;
+            setState(() => _active = v);
+          },
+          onHover: (v) {
+            if (v && !_enabled) return;
+            setState(() => _active = v);
+          },
           splashFactory: NoSplash.splashFactory,
           highlightColor: Colors.transparent,
           hoverColor: Colors.transparent,
