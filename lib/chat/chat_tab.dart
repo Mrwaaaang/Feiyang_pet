@@ -21,10 +21,15 @@ class ChatTab extends StatefulWidget {
 }
 
 class _ChatTabState extends State<ChatTab> {
+  static const _doubleEnterWindow = Duration(milliseconds: 500);
   final TextEditingController _input = TextEditingController();
   String? _pendingImagePath;
   String? _notice;
   bool _picking = false;
+  String _lastInputText = '';
+  DateTime? _lastEnterAt;
+  int? _lastEnterCursor;
+  bool _suppressInputTracking = false;
 
   @override
   void initState() {
@@ -40,7 +45,73 @@ class _ChatTabState extends State<ChatTab> {
   }
 
   void _onInputChanged() {
-    if (mounted) setState(() {});
+    if (!mounted || _suppressInputTracking) return;
+    final value = _input.value;
+    final text = value.text;
+    final selection = value.selection;
+    final previous = _lastInputText;
+    if (!selection.isValid || !selection.isCollapsed) {
+      _clearEnterTracking();
+      _lastInputText = text;
+      setState(() {});
+      return;
+    }
+    final cursor = selection.baseOffset;
+    final insertedNewline =
+        text.length == previous.length + 1 &&
+        cursor > 0 &&
+        cursor <= text.length &&
+        text[cursor - 1] == '\n' &&
+        text.substring(0, cursor - 1) + text.substring(cursor) == previous;
+    if (!insertedNewline) {
+      _clearEnterTracking();
+      _lastInputText = text;
+      setState(() {});
+      return;
+    }
+
+    final now = DateTime.now();
+    final lastAt = _lastEnterAt;
+    final lastCursor = _lastEnterCursor;
+    final isSecondEnter =
+        lastAt != null &&
+        lastCursor != null &&
+        now.difference(lastAt) <= _doubleEnterWindow &&
+        cursor - 1 == lastCursor;
+    if (isSecondEnter) {
+      final chat = context.read<ChatCenter>();
+      final withoutNewlines =
+          text.substring(0, cursor - 2) + text.substring(cursor);
+      final canSend =
+          chat.enginePhase == ChatEnginePhase.ready &&
+          !chat.generating &&
+          (withoutNewlines.trim().isNotEmpty || _pendingImagePath != null);
+      if (canSend) {
+        // 连按两次 Enter：移除这两次换行，恢复成发送前的输入内容再发送。
+        _clearEnterTracking();
+        _suppressInputTracking = true;
+        _input.value = TextEditingValue(
+          text: withoutNewlines,
+          selection: TextSelection.collapsed(offset: cursor - 2),
+        );
+        _suppressInputTracking = false;
+        _lastInputText = withoutNewlines;
+        scheduleMicrotask(() {
+          if (mounted) unawaited(_send(chat));
+        });
+        setState(() {});
+        return;
+      }
+    }
+    _lastEnterAt = now;
+    _lastEnterCursor = cursor;
+    _lastInputText = text;
+    setState(() {});
+  }
+
+  void _clearEnterTracking() {
+    _lastEnterAt = null;
+    _lastEnterCursor = null;
   }
 
   @override
@@ -57,9 +128,12 @@ class _ChatTabState extends State<ChatTab> {
         chat.enginePhase == ChatEnginePhase.ready &&
         chat.selectedPack != null &&
         packs.any((pack) => pack.id == chat.selectedPackId);
-    final canType = ready && !chat.generating;
+    // 生成中仍可先输入下一条；发送按钮与双回车发送只在非生成中生效。
+    final canType = ready;
     final canSend =
-        canType && (_input.text.trim().isNotEmpty || _pendingImagePath != null);
+        canType &&
+        !chat.generating &&
+        (_input.text.trim().isNotEmpty || _pendingImagePath != null);
     final headerButtons = Wrap(
       spacing: 4,
       runSpacing: 4,
@@ -211,7 +285,11 @@ class _ChatTabState extends State<ChatTab> {
                 Expanded(
                   child: FyField(
                     controller: _input,
-                    hint: ready ? '问飞扬娘一个问题…（Enter 换行，点击发送）' : '请先在下方加载一个聊天模型',
+                    hint: ready
+                        ? (chat.generating
+                              ? '正在生成回复，可以先输入下一条…'
+                              : '问飞扬娘一个问题…（Enter 换行，连按两次 Enter 发送）')
+                        : '请先在下方加载一个聊天模型',
                     maxLines: 3,
                     enabled: canType,
                   ),
@@ -443,6 +521,8 @@ class _ChatTabState extends State<ChatTab> {
     final messages = chat.messages;
     final isEmpty =
         messages.isEmpty && !chat.generating && chat.generationError == null;
+    // 收到第一段正文后直接显示正在增长的回答气泡，不再同时占用一行“思考中”。
+    final hasPartialReply = messages.isNotEmpty && !messages.last.fromUser;
     return FyPanel(
       padding: EdgeInsets.zero,
       child: isEmpty
@@ -451,7 +531,7 @@ class _ChatTabState extends State<ChatTab> {
               reverse: true,
               padding: const EdgeInsets.all(14),
               children: [
-                if (chat.generating)
+                if (chat.generating && !hasPartialReply)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Row(
@@ -791,19 +871,37 @@ class _ChatTabState extends State<ChatTab> {
   }
 
   Future<void> _send(ChatCenter chat) async {
+    if (chat.generating || chat.enginePhase != ChatEnginePhase.ready) return;
     final text = _input.text;
     final image = _pendingImagePath;
-    setState(() => _notice = null);
+    if (text.trim().isEmpty && image == null) return;
+    _clearEnterTracking();
+    _suppressInputTracking = true;
+    _input.clear();
+    _suppressInputTracking = false;
+    _lastInputText = '';
+    setState(() {
+      _notice = null;
+      _pendingImagePath = null;
+    });
     try {
       await chat.sendMessage(text: text, imagePath: image);
     } on ChatException catch (error) {
-      if (mounted) setState(() => _notice = error.message);
-      return;
-    }
-    if (!mounted) return;
-    if (chat.generationError == null) {
-      _input.clear();
-      setState(() => _pendingImagePath = null);
+      if (!mounted) return;
+      // 还没开始生成就失败（如模型被卸载）：恢复刚才的输入与待发图片，方便重试。
+      setState(() {
+        _notice = error.message;
+        if (_input.text.isEmpty) {
+          _suppressInputTracking = true;
+          _input.value = TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          );
+          _suppressInputTracking = false;
+          _lastInputText = text;
+        }
+        _pendingImagePath ??= image;
+      });
     }
   }
 

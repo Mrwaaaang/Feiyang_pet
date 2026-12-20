@@ -253,3 +253,11 @@ Impeller 初始化），因此判定为插件与当前 Flutter/Impeller 不兼�
 ## 可以砍掉的部分
 
 多宠同屏、皮肤包、插件沙箱、系统监控、媒体歌词、系统通知、Linux 支持、后台定时刷新课表。这些都不进 MVP。
+
+### 聊天流式吐字与输入优化 v0.5.3（2026-12-21）
+
+| 项 | 实现 | 验证 |
+|---|---|---|
+| SSE 流式回复 | 聊天后端改用 `stream: true` + `stream_options.include_usage`，逐行解析 SSE，`delta.content` 每块即时刷新助手气泡；最终写回文本与用时/tokens，中途断开保留正文并标「回答中断」 | `chat_stream_test.dart`、`chat_center_test.dart`；真实 Gemma 3 1B 收到 17 段增量、首段 597 ms、整段 649 ms |
+| 输入框优化 | 单按 Enter 换行，500 ms 内快速连按两次 Enter 直接发送；不误吞空白/生成中回车；生成中仍可预输入下一条；发送后立即清空输入与待发图片，失败时恢复 | `chat_ui_widget_test.dart` 新增流式/双回车测试；全量 `flutter test --no-pub` 129 项通过 + 1 项环境跳过 |
+| 发布 | 版本 `0.5.3+8`；x64 安装包 `dist\FeiyangPet-Setup-0.5.3.exe` 33,911,466 bytes，SHA-256 `0fb12bbf36574d7c917ca3136ea66be0e2139b179a57649a667cc9c1b23cce3a`；签名热更新 `feiyang_pet-0.5.3-windows-x64-hotupdate.zip` 15,351,246 bytes 已发布到更新服务器 | 待远程部署回执与清单校验后补充 |

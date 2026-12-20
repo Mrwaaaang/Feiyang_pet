@@ -48,6 +48,9 @@ void main() {
           expect(backend.runtimeLabel, contains(expectedRuntime));
         }
 
+        final streamed = <String>[];
+        final watch = Stopwatch()..start();
+        Duration? firstDeltaAt;
         final textReply = await backend.send(
           modelId: model,
           turns: const [
@@ -55,10 +58,19 @@ void main() {
           ],
           systemPrompt: buildChatSystemPrompt('简洁友好。'),
           maxTokens: 80,
+          onDelta: (delta) {
+            firstDeltaAt ??= watch.elapsed;
+            streamed.add(delta);
+          },
         );
         expect(textReply.text.trim(), isNotEmpty);
+        expect(streamed, isNotEmpty, reason: '流式响应应逐块触发 onDelta');
+        expect(streamed.join().trim(), textReply.text.trim());
         // ignore: avoid_print
-        print('[$model] 文本回答：${textReply.text.trim()}');
+        print(
+          '[$model] 流式回答（${streamed.length} 段，首段 ${firstDeltaAt?.inMilliseconds} ms，'
+          '总计 ${textReply.duration?.inMilliseconds} ms）：${textReply.text.trim()}',
+        );
 
         if (vision) {
           expect(

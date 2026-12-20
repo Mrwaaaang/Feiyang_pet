@@ -193,6 +193,8 @@ class ChatCenter extends ChangeNotifier {
     _generating = true;
     final token = ++_generationToken;
     _notify();
+    var assistantId = -1;
+    var assistantText = '';
     try {
       final turns = [
         for (final message in _messages)
@@ -206,6 +208,32 @@ class ChatCenter extends ChangeNotifier {
         modelId: spec.modelId,
         turns: turns,
         systemPrompt: systemPrompt,
+        onDelta: (delta) {
+          if (token != _generationToken || delta.isEmpty) return;
+          assistantText += delta;
+          if (assistantId == -1) {
+            assistantId = _nextMessageId++;
+            _messages.add(
+              ChatMessage(
+                id: assistantId,
+                fromUser: false,
+                text: assistantText,
+              ),
+            );
+          } else {
+            final index = _messages.indexWhere(
+              (message) => message.id == assistantId,
+            );
+            if (index != -1) {
+              _messages[index] = ChatMessage(
+                id: assistantId,
+                fromUser: false,
+                text: assistantText,
+              );
+            }
+          }
+          _notify();
+        },
       );
       if (token != _generationToken) return;
       final parts = <String>[
@@ -213,24 +241,58 @@ class ChatCenter extends ChangeNotifier {
           '${(reply.duration!.inMilliseconds / 1000).toStringAsFixed(1)} 秒',
         if (reply.completionTokens != null) '${reply.completionTokens} tokens',
       ];
-      _messages.add(
-        ChatMessage(
-          id: _nextMessageId++,
-          fromUser: false,
-          text: reply.text,
-          meta: parts.isEmpty ? null : parts.join(' · '),
-        ),
-      );
+      final meta = parts.isEmpty ? null : parts.join(' · ');
+      if (assistantId == -1) {
+        _messages.add(
+          ChatMessage(
+            id: _nextMessageId++,
+            fromUser: false,
+            text: reply.text,
+            meta: meta,
+          ),
+        );
+      } else {
+        final index = _messages.indexWhere(
+          (message) => message.id == assistantId,
+        );
+        if (index != -1) {
+          _messages[index] = ChatMessage(
+            id: assistantId,
+            fromUser: false,
+            text: reply.text,
+            meta: meta,
+          );
+        }
+      }
     } on ChatException catch (error) {
-      if (token == _generationToken) _generationError = error.message;
+      if (token == _generationToken) {
+        _generationError = error.message;
+        _markPartialReplyInterrupted(assistantId, assistantText);
+      }
     } catch (error) {
-      if (token == _generationToken) _generationError = '对话失败：$error';
+      if (token == _generationToken) {
+        _generationError = '对话失败：$error';
+        _markPartialReplyInterrupted(assistantId, assistantText);
+      }
     } finally {
       if (token == _generationToken) {
         _generating = false;
         _notify();
       }
     }
+  }
+
+  /// 流式生成中途失败/断开时保留已显示的正文，并标记为中断。
+  void _markPartialReplyInterrupted(int assistantId, String partialText) {
+    if (assistantId == -1 || partialText.trim().isEmpty) return;
+    final index = _messages.indexWhere((message) => message.id == assistantId);
+    if (index == -1) return;
+    _messages[index] = ChatMessage(
+      id: assistantId,
+      fromUser: false,
+      text: partialText.trim(),
+      meta: '回答中断',
+    );
   }
 
   String? normalizedImageFor(ChatMessage message) {

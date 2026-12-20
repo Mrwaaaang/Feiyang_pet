@@ -22,8 +22,8 @@ void main() {
 
     final manifest = await service.checkAppUpdate(base);
     expect(manifest, isNotNull);
-    expect(manifest!.version, '0.5.2');
-    expect(manifest.build, 7);
+    expect(manifest!.version, '0.5.3');
+    expect(manifest.build, 8);
     expect(manifest.minSupportedBuild, lessThanOrEqualTo(3));
 
     final catalog = await service.fetchDlcCatalog(base);
@@ -81,8 +81,8 @@ void main() {
     );
     expect(File('${staged.stagingDir.path}/data/app.so').existsSync(), isTrue);
     final version = UpdateService.readVersionFile(staged.stagingDir);
-    expect(version?.version, '0.5.2');
-    expect(version?.build, 7);
-    expect((await service.loadPendingUpdate())?.manifest.build, 7);
+    expect(version?.version, '0.5.3');
+    expect(version?.build, 8);
+    expect((await service.loadPendingUpdate())?.manifest.build, 8);
   }, skip: live == null ? '需要设置 FEIYANG_LIVE_SERVER' : false);
 }

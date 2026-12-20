@@ -268,3 +268,16 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 **理由与代价**：域名提供稳定的公网 HTTPS 主地址，隧道在服务器电脑上独立运行，不依赖客户端记住局域网 IP；迁移只替换旧默认值，不覆盖自定义值。`cmd start /b` 是 Windows 自带机制，不引入新依赖；统一退出钩子同时保留托盘退出的快速隐藏与异常兜底。布局调整不改变聊天业务逻辑，仅在高度不足时允许空对话滚动。
 
 **验证**：`test/update_server_default_test.dart` 覆盖默认域名、旧地址迁移持久化、自定义地址保留；`test/apply_update_detached_test.dart` 用真实 detached 启动（路径含空格）验证日志/备份/替换/pending 清理/重启（修复前探测无日志，修复后 2 秒通过）；`test/window_service_quit_test.dart` 验证退出顺序为聊天 shutdown → 托盘/热键清理 → 容错 → window manager destroy；`test/chat_layout_test.dart` 在 1040×740（实际面板）、900×780、720×720 下加载就绪空对话，断言无布局异常且运行时状态、快捷提问可见。合并上游最新 main 后全量 `flutter test --no-pub` 通过。公网 `https://feiyangup.misakamikoto.com.cn/health`、签名清单与 DLC 目录验证通过，Dart 联调测试直接走该域名通过。未做：切换测试使用桌面自动化授权超时，未完成点击式实机更新回归；旧版内嵌的更新助手无法自修，需要手动运行一次新版安装包覆盖安装。
+
+## ADR-022 聊天 SSE 流式吐字与双回车发送
+
+**背景**：聊天后端原先使用 `stream: false`，要等完整 `ChatReply` 返回才一次性追加助手气泡；生成期间用户只能看到「正在思考…」，输入框也在整次请求结束前不可用、发送后不立即清空。
+
+**决定**：
+- **后端 SSE 流式**：`LlamaChatBackend.send` 改为 `stream: true` + `stream_options.include_usage`，通过 `utf8.decoder → LineSplitter → ChatStreamAccumulator` 逐行解析 `data:`，`delta.content` 每块即时经 `onDelta` 回调；`reasoning_content` 单独累积，最终无正文时兜底；兼容 content 数组、usage 尾包、注释/keep-alive/坏行与 `[DONE]`；事件空闲 8 分钟超时、非 200 读取 JSON 错误信息转 `ChatException`。
+- **中心增量更新气泡**：`ChatCenter.sendMessage` 收到首个非空 delta 即创建助手消息，随后按同 id 替换文本并通知 UI；结束时写回最终 trim 文本与「用时 · tokens」meta。中途断开保留已显示正文并标注「回答中断」，同时显示 `generationError`；生成 token 变化后忽略迟到增量。
+- **输入优化**：`ChatTab` 监听输入控制器；单次换行插入记录时间与光标，500ms 内紧接插入第二个换行且两次相邻时移除这两个换行、恢复发送前内容并发送。模型未就绪、生成中或内容为空时不触发双回车发送；生成中仍可先输入下一条；`_send` 在请求前立即清空输入与待发图片，同步校验失败时恢复。首段正文出现后隐藏「正在思考…」行，由助手气泡直接增长。
+
+**验证**：`test/chat_stream_test.dart`（SSE 正文/usage/`[DONE]`、reasoning 兜底、错误事件/坏行）；`chat_center_test.dart` 新增增量更新、结束写 meta、中断保留正文标记；`chat_ui_widget_test.dart` 新增单回车只换行、快速双回车发送并立即清空无空行、流式首段未完成时可见、生成中可预输入；真实 `llama-server` Gemma 3 1B 收到 17 段增量（首段 597 ms、整段 649 ms），文本一致。合并后全量 `flutter test --no-pub` 129 项通过 + 1 项按环境跳过的服务器联调，`flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings` 无 error/warning。
+
+**权衡**：Gemma 4 请求 `enable_thinking=false`，当前直接显示正文流；reasoning-only 解答在流结束后兜底显示。暂不支持中途取消当前回答（仍可停止模型），后续可在 ChatCenter 增加取消令牌并中断 HTTP 流。

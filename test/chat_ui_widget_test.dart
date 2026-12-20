@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -226,6 +227,95 @@ void main() {
     expect(find.text('这张图片里有什么？'), findsOneWidget);
     expect(find.text(backend.replyText), findsOneWidget);
     expect(find.byType(Image), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('流式回复逐字显示；单回车换行，快速连按两次回车发送并立即清空输入', (tester) async {
+    tester.view.physicalSize = const Size(900, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final root = makeTestDir('chat_ui_stream_enter');
+    addTearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+    });
+
+    final config = ConfigProvider();
+    await config.load();
+    final textPack = makeChatPack(
+      id: 'chat-gemma3-1b',
+      name: 'Gemma 3 1B',
+      modelId: 'gemma3-1b',
+      supportsVision: false,
+      size: 834466434,
+    );
+    final service =
+        FakeChatUpdateService(
+            supportDir: Directory('${root.path}/support'),
+            installDir: Directory('${root.path}/install')
+              ..createSync(recursive: true),
+          )
+          ..cachedCatalog = DlcCatalog(version: '2026.12', packs: [textPack])
+          ..installedPacks = [installFakeChatPack(textPack, root: root)];
+    final updates = UpdateCenter(config: config, service: service);
+    await updates.initialize();
+    final pause = Completer<void>();
+    final backend = FakeChatBackend()
+      ..streamDeltas = ['你', '好，', '世界！']
+      ..streamPause = pause;
+    final chat = ChatCenter(updates: updates, config: config, backend: backend);
+    addTearDown(() {
+      chat.dispose();
+      updates.dispose();
+      config.dispose();
+    });
+
+    await tester.pumpWidget(_wrap(config, updates, chat));
+    await tester.pump();
+    await tester.tap(find.text('加载'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(chat.enginePhase, ChatEnginePhase.ready);
+
+    final input = find.byType(TextField).first;
+    final controller = tester.widget<TextField>(input).controller!;
+    // 单按一次 Enter 只换行，不发送。
+    await tester.enterText(input, '第一行\n');
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(controller.text, '第一行\n');
+    expect(backend.lastTurns, isEmpty);
+    expect(chat.messages, isEmpty);
+
+    // 重置输入后，快速连按两次 Enter（两次换行插入）触发发送。
+    await tester.enterText(input, '你好');
+    await tester.pump();
+    await tester.enterText(input, '你好\n');
+    await tester.pump();
+    expect(backend.lastTurns, isEmpty);
+    await tester.enterText(input, '你好\n\n');
+    await tester.pump();
+
+    expect(backend.lastTurns.single.text, '你好');
+    expect(chat.generating, isTrue);
+    // 发送后输入框立即清空，且不会残留双回车产生的空行。
+    expect(controller.text, isEmpty);
+    // 第一段正文已经出现在气泡里，不必等整段完成。
+    expect(find.text('你'), findsOneWidget);
+    expect(find.text('你好，世界！'), findsNothing);
+    expect(find.text('飞扬娘正在思考…'), findsNothing);
+
+    // 生成中仍可先输入下一条，不影响当前回复。
+    await tester.enterText(input, '下一条');
+    await tester.pump();
+    expect(controller.text, '下一条');
+    expect(chat.generating, isTrue);
+
+    pause.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(chat.generating, isFalse);
+    expect(find.text('你好，世界！'), findsOneWidget);
+    expect(find.textContaining('1.2 秒'), findsOneWidget);
+    expect(controller.text, '下一条');
     expect(tester.takeException(), isNull);
   });
 }

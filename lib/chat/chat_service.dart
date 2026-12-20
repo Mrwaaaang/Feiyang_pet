@@ -40,6 +40,90 @@ class ChatReply {
   final Duration? duration;
 }
 
+/// 从 OpenAI 兼容的 message/delta.content 中提取文本。
+String chatContentText(Object? content) {
+  if (content is String) return content;
+  if (content is List) {
+    final buffer = StringBuffer();
+    for (final item in content) {
+      if (item is Map && item['type'] == 'text' && item['text'] is String) {
+        buffer.write(item['text']);
+      }
+    }
+    return buffer.toString();
+  }
+  return '';
+}
+
+/// 逐行累积 llama-server 的 `/v1/chat/completions` SSE 流。
+///
+/// 只把 `delta.content` 作为可见文本交给调用方；某些量化模板仍可能吐出
+/// `reasoning_content`，先单独累积，若最终没有正文再作为兜底回答。
+class ChatStreamAccumulator {
+  final StringBuffer _content = StringBuffer();
+  final StringBuffer _reasoning = StringBuffer();
+  int? promptTokens;
+  int? completionTokens;
+  bool done = false;
+
+  /// 本次 [addLine] 新增的可见正文片段（不含 reasoning 与 usage）。
+  List<String> addLine(String rawLine) {
+    var line = rawLine;
+    if (line.endsWith('\r')) line = line.substring(0, line.length - 1);
+    if (line.isEmpty || line.startsWith(':')) return const [];
+    if (!line.startsWith('data:')) return const [];
+    final payload = line.substring(5).trim();
+    if (payload.isEmpty) return const [];
+    if (payload == '[DONE]') {
+      done = true;
+      return const [];
+    }
+    Object? decoded;
+    try {
+      decoded = jsonDecode(payload);
+    } catch (_) {
+      // 忽略 keep-alive 或非 JSON 注释行，不让一次坏行毁掉整段已生成内容。
+      return const [];
+    }
+    if (decoded is! Map) return const [];
+    final error = decoded['error'];
+    if (error is Map && error['message'] is String) {
+      throw ChatException('模型推理失败：${(error['message'] as String).trim()}');
+    }
+    final usage = decoded['usage'];
+    if (usage is Map) {
+      promptTokens = (usage['prompt_tokens'] as num?)?.toInt() ?? promptTokens;
+      completionTokens =
+          (usage['completion_tokens'] as num?)?.toInt() ?? completionTokens;
+    }
+    final choices = decoded['choices'];
+    if (choices is! List || choices.isEmpty || choices.first is! Map) {
+      return const [];
+    }
+    final first = Map<String, dynamic>.from(choices.first as Map);
+    final delta = first['delta'];
+    final message = first['message'];
+    final source = delta is Map
+        ? Map<String, dynamic>.from(delta)
+        : message is Map
+        ? Map<String, dynamic>.from(message)
+        : const <String, dynamic>{};
+    final reasoning = chatContentText(source['reasoning_content']);
+    if (reasoning.isNotEmpty) _reasoning.write(reasoning);
+    final content = chatContentText(source['content']);
+    if (content.isEmpty) return const [];
+    _content.write(content);
+    return [content];
+  }
+
+  /// 流结束后用于气泡的最终文本：优先正文，空正文时退回 reasoning。
+  String get text {
+    final content = _content.toString().trim();
+    if (content.isNotEmpty) return content;
+    return _reasoning.toString().trim();
+  }
+}
+
 /// 可替换的本地推理后端边界，便于 Widget 测试注入假推理器。
 abstract class ChatBackend {
   bool get running;
@@ -64,6 +148,7 @@ abstract class ChatBackend {
     required List<ChatTurn> turns,
     required String systemPrompt,
     int maxTokens = 512,
+    void Function(String delta)? onDelta,
   });
 
   Future<void> stop();
@@ -485,6 +570,7 @@ class LlamaChatBackend implements ChatBackend {
     required List<ChatTurn> turns,
     required String systemPrompt,
     int maxTokens = 512,
+    void Function(String delta)? onDelta,
   }) async {
     final client = _client;
     final port = _port;
@@ -520,7 +606,8 @@ class LlamaChatBackend implements ChatBackend {
       'messages': messages,
       'max_tokens': maxTokens,
       'temperature': 0.7,
-      'stream': false,
+      'stream': true,
+      'stream_options': {'include_usage': true},
       if (modelId.startsWith('gemma4'))
         'chat_template_kwargs': {'enable_thinking': false},
     };
@@ -529,6 +616,7 @@ class LlamaChatBackend implements ChatBackend {
         Uri.parse('http://127.0.0.1:$port/v1/chat/completions'),
       );
       request.headers.contentType = ContentType.json;
+      request.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
       request.add(utf8.encode(jsonEncode(body)));
       final response = await request.close().timeout(
         const Duration(minutes: 8),
@@ -536,55 +624,42 @@ class LlamaChatBackend implements ChatBackend {
           throw const ChatException('模型响应超时，请尝试缩短问题或切换到 Gemma 3 1B。');
         },
       );
-      final raw = await response.transform(utf8.decoder).join();
-      Map<String, dynamic> json;
-      try {
-        final decoded = jsonDecode(raw);
-        if (decoded is! Map) throw const FormatException();
-        json = Map<String, dynamic>.from(decoded);
-      } catch (_) {
-        throw ChatException('模型服务返回了无法解析的内容（HTTP ${response.statusCode}）。');
-      }
       if (response.statusCode != HttpStatus.ok) {
-        final error = json['error'];
-        final message = error is Map ? error['message'] : null;
+        final raw = await response.transform(utf8.decoder).join();
+        String? message;
+        try {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map && decoded['error'] is Map) {
+            final value = (decoded['error'] as Map)['message'];
+            if (value is String) message = value;
+          }
+        } catch (_) {}
         throw ChatException(
           message is String && message.trim().isNotEmpty
               ? '模型推理失败：${message.trim()}'
               : '模型推理失败（HTTP ${response.statusCode}）。',
         );
       }
-      final choices = json['choices'];
-      if (choices is! List || choices.isEmpty || choices.first is! Map) {
-        throw const ChatException('模型没有返回候选回答。');
-      }
-      final first = Map<String, dynamic>.from(choices.first as Map);
-      final message = first['message'];
-      if (message is! Map) {
-        throw const ChatException('模型返回格式不完整。');
-      }
-      var text = _contentText(message['content']).trim();
-      if (text.isEmpty) {
-        // 某些量化模板可能忽略 enable_thinking；避免把空白气泡直接交给用户。
-        final reasoning = _contentText(message['reasoning_content']).trim();
-        if (reasoning.isNotEmpty) {
-          text = reasoning;
+      // llama-server 在 stream=true 时按 SSE 逐块返回；LineSplitter 会处理
+      // 跨网络包被拆开的 JSON 行，每收到一段正文就立即通过 onDelta 刷新气泡。
+      final accumulator = ChatStreamAccumulator();
+      final lines = response
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .timeout(const Duration(minutes: 8));
+      await for (final line in lines) {
+        for (final delta in accumulator.addLine(line)) {
+          onDelta?.call(delta);
         }
       }
+      final text = accumulator.text;
       if (text.isEmpty) {
         throw const ChatException('模型返回了空回答，请重试或把问题说得更具体。');
       }
-      final usage = json['usage'];
-      int? promptTokens;
-      int? completionTokens;
-      if (usage is Map) {
-        promptTokens = (usage['prompt_tokens'] as num?)?.toInt();
-        completionTokens = (usage['completion_tokens'] as num?)?.toInt();
-      }
       return ChatReply(
         text: text,
-        promptTokens: promptTokens,
-        completionTokens: completionTokens,
+        promptTokens: accumulator.promptTokens,
+        completionTokens: accumulator.completionTokens,
         duration: DateTime.now().difference(started),
       );
     } on ChatException {
@@ -596,20 +671,6 @@ class LlamaChatBackend implements ChatBackend {
     } on HttpException catch (error) {
       throw ChatException('本地模型通信失败：${error.message}');
     }
-  }
-
-  String _contentText(Object? content) {
-    if (content is String) return content;
-    if (content is List) {
-      final buffer = StringBuffer();
-      for (final item in content) {
-        if (item is Map && item['type'] == 'text' && item['text'] is String) {
-          buffer.write(item['text']);
-        }
-      }
-      return buffer.toString();
-    }
-    return '';
   }
 
   Future<void> _terminateProcess() async {

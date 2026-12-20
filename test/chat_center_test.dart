@@ -283,4 +283,49 @@ void main() {
     expect(backend.startedPackIds, isEmpty);
     expect(chat.enginePhase, ChatEnginePhase.stopped);
   });
+
+  test('流式回复：首段正文立即显示，随后增量更新并在结束时写入 meta', () async {
+    await chat.loadModel(textPack);
+    final pause = Completer<void>();
+    backend
+      ..streamDeltas = ['你', '好，', '世界']
+      ..streamPause = pause;
+
+    final future = chat.sendMessage(text: '打个招呼');
+    await Future<void>.delayed(Duration.zero);
+    expect(chat.generating, isTrue);
+    expect(chat.messages.length, 2);
+    expect(chat.messages.first.fromUser, isTrue);
+    expect(chat.messages.last.fromUser, isFalse);
+    expect(chat.messages.last.text, '你');
+    expect(chat.messages.last.meta, isNull);
+
+    pause.complete();
+    await future;
+    expect(chat.generating, isFalse);
+    expect(chat.messages.length, 2);
+    expect(chat.messages.last.text, '你好，世界');
+    expect(chat.messages.last.meta, contains('1.2 秒'));
+    expect(chat.messages.last.meta, contains('12 tokens'));
+  });
+
+  test('流式回复中途断开时保留已显示正文并标记回答中断', () async {
+    await chat.loadModel(textPack);
+    final pause = Completer<void>();
+    backend
+      ..streamDeltas = ['一半', '回答']
+      ..streamPause = pause
+      ..streamError = const ChatException('连接中断');
+
+    final future = chat.sendMessage(text: '写长一点');
+    await Future<void>.delayed(Duration.zero);
+    expect(chat.messages.last.text, '一半');
+    pause.complete();
+    await future;
+    expect(chat.generating, isFalse);
+    expect(chat.generationError, contains('连接中断'));
+    expect(chat.messages.length, 2);
+    expect(chat.messages.last.text, '一半回答');
+    expect(chat.messages.last.meta, '回答中断');
+  });
 }

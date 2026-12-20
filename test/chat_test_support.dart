@@ -61,6 +61,9 @@ class FakeChatBackend implements ChatBackend {
   List<ChatTurn> lastTurns = [];
   Completer<ChatReply>? pendingReply;
   String replyText = '你好，我是飞扬娘。';
+  List<String> streamDeltas = const [];
+  Completer<void>? streamPause;
+  Object? streamError;
 
   @override
   Future<void> start(
@@ -85,12 +88,28 @@ class FakeChatBackend implements ChatBackend {
     required List<ChatTurn> turns,
     required String systemPrompt,
     int maxTokens = 512,
+    void Function(String delta)? onDelta,
   }) async {
     lastModelId = modelId;
     lastTurns = List.of(turns);
     lastSystemPrompt = systemPrompt;
     final pending = pendingReply;
     if (pending != null) return pending.future;
+    if (streamDeltas.isNotEmpty) {
+      for (var i = 0; i < streamDeltas.length; i++) {
+        onDelta?.call(streamDeltas[i]);
+        if (i == 0 && streamPause != null) await streamPause!.future;
+      }
+      final error = streamError;
+      if (error != null) throw error;
+      return ChatReply(
+        text: streamDeltas.join().trim(),
+        promptTokens: 42,
+        completionTokens: 12,
+        duration: const Duration(milliseconds: 1200),
+      );
+    }
+    onDelta?.call(replyText);
     return ChatReply(
       text: replyText,
       promptTokens: 42,
