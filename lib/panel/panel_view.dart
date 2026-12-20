@@ -12,6 +12,7 @@ import '../providers/schedule_provider.dart';
 import '../toolbox/toolbox_panel.dart';
 import 'about_tab.dart';
 import 'focus_tab.dart';
+import 'pet_guide_tab.dart';
 import 'schedule_tab.dart';
 import 'settings_tab.dart';
 
@@ -47,6 +48,7 @@ class _PanelViewState extends State<PanelView> {
     FyTabItem(en: 'toolbox', zh: '工具箱'),
     FyTabItem(en: 'focus', zh: '专注'),
     FyTabItem(en: 'settings', zh: '设置'),
+    FyTabItem(en: 'guide', zh: '互动说明'),
     FyTabItem(en: 'about', zh: '关于'),
   ];
 
@@ -57,7 +59,7 @@ class _PanelViewState extends State<PanelView> {
   void initState() {
     super.initState();
     _scheduleClockTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted && (_tab == 0 || _tab == 1)) setState(() {});
+      if (mounted && _tab != 2) setState(() {});
     });
   }
 
@@ -85,7 +87,6 @@ class _PanelViewState extends State<PanelView> {
   @override
   Widget build(BuildContext context) {
     final c = FyColors.of(context);
-    final focus = context.watch<FocusProvider>();
     final config = context.watch<ConfigProvider>();
     final schedule = context.watch<ScheduleProvider>();
     return CallbackShortcuts(
@@ -120,8 +121,31 @@ class _PanelViewState extends State<PanelView> {
                               onTap: widget.onClose,
                             ),
                             actions: [
-                              if (focus.active)
-                                const FyTag('计时中', tone: FyTone.accent),
+                              Selector<FocusProvider,
+                                  ({bool active, bool running, FocusPhase phase})>(
+                                selector: (_, f) => (
+                                  active: f.active,
+                                  running: f.running,
+                                  phase: f.phase,
+                                ),
+                                builder: (_, state, __) {
+                                  if (!state.active) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  if (!state.running) {
+                                    return const FyTag(
+                                      '已暂停',
+                                      tone: FyTone.warn,
+                                    );
+                                  }
+                                  return FyTag(
+                                    state.phase == FocusPhase.rest
+                                        ? '休息中'
+                                        : '专注中',
+                                    tone: FyTone.accent,
+                                  );
+                                },
+                              ),
                             ],
                           ),
                         ),
@@ -129,7 +153,7 @@ class _PanelViewState extends State<PanelView> {
                           child: FyBody(
                             children: _content(
                               context,
-                              focus,
+                              context.read<FocusProvider>(),
                               config,
                               schedule,
                             ),
@@ -248,23 +272,46 @@ class _PanelViewState extends State<PanelView> {
   ) => switch (_tab) {
     0 => const [ScheduleTab()],
     1 => [
-      ToolboxPanel(
-        focus: focus,
-        config: config,
-        schedule: schedule,
-        onReturnToPet: widget.onClose,
-        onShowSchedule: () => setState(() => _tab = 0),
-        openDropHubOnStart: widget.openDropHubOnStart,
+      Consumer<FocusProvider>(
+        builder: (_, f, __) => ToolboxPanel(
+          focus: f,
+          config: config,
+          schedule: schedule,
+          onReturnToPet: widget.onClose,
+          onShowSchedule: () => setState(() => _tab = 0),
+          openDropHubOnStart: widget.openDropHubOnStart,
+        ),
       ),
     ],
-    2 => [FocusTab(focus: focus)],
+    2 => [
+      Consumer<FocusProvider>(
+        builder: (_, f, __) => FocusTab(focus: f),
+      ),
+    ],
     3 => [
-      SettingsTab(
-        config: config,
-        autostart: widget.autostart,
-        onToggleAutostart: widget.onToggleAutostart,
+      Consumer<FocusProvider>(
+        builder: (_, f, __) => SettingsTab(
+          config: config,
+          focus: f,
+          autostart: widget.autostart,
+          onToggleAutostart: widget.onToggleAutostart,
+          onOpenGuide: () => setState(() => _tab = 4),
+        ),
       ),
     ],
-    _ => [AboutTab(config: config)],
+    4 => [
+      Consumer<FocusProvider>(
+        builder: (_, f, __) => PetGuideTab(
+          config: config,
+          focus: f,
+          onOpenSettings: () => setState(() => _tab = 3),
+        ),
+      ),
+    ],
+    _ => [
+      Consumer<FocusProvider>(
+        builder: (_, f, __) => AboutTab(config: config, focus: f),
+      ),
+    ],
   };
 }

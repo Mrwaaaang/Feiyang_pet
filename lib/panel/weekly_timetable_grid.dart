@@ -52,14 +52,37 @@ class WeeklyTimetableGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = FyColors.of(context);
     const dayLabels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    const displayDays = [
+      DateTime.sunday,
+      DateTime.monday,
+      DateTime.tuesday,
+      DateTime.wednesday,
+      DateTime.thursday,
+      DateTime.friday,
+      DateTime.saturday,
+    ];
     const rowHeight = 44.0;
     const totalSections = 12;
     const gridHeight = rowHeight * totalSections;
     const headerHeight = 44.0;
     const sectionColWidth = 28.0;
-    final today = DateTime.now().weekday;
+    final now = DateTime.now();
+
+    bool isTodayColumn(DateTime? date, int day) {
+      if (date != null) {
+        return date.year == now.year &&
+            date.month == now.month &&
+            date.day == now.day;
+      }
+      final autoWeek = schedule.automaticWeek;
+      return autoWeek != null &&
+          schedule.currentWeek == autoWeek &&
+          day == now.weekday;
+    }
 
     Widget buildDayColumn(int day) {
+      final date = activeSemester?.dateForWeekDay(schedule.currentWeek, day);
+      final isToday = isTodayColumn(date, day);
       final entries = <({ScheduledCourse course, CourseMeeting meeting})>[];
       for (final course in _coursesForDay(day)) {
         for (final meeting in schedule.meetingsFor(course, day)) {
@@ -74,6 +97,7 @@ class WeeklyTimetableGrid extends StatelessWidget {
         return a.meeting.endSection.compareTo(b.meeting.endSection);
       });
 
+      // 将相互连通的重叠课程归入同一重叠簇，按贪心分配不冲突的列号并统一列数。
       final positioned =
           <
             ({
@@ -83,34 +107,68 @@ class WeeklyTimetableGrid extends StatelessWidget {
               int laneCount,
             })
           >[];
-      for (var i = 0; i < entries.length; i++) {
-        final cur = entries[i];
-        final curStart = cur.meeting.startSection.clamp(1, totalSections);
-        final curEnd = cur.meeting.endSection.clamp(curStart, totalSections);
-        final overlapping = <int>[];
-        for (var j = 0; j < entries.length; j++) {
-          final other = entries[j];
-          final oStart = other.meeting.startSection.clamp(1, totalSections);
-          final oEnd = other.meeting.endSection.clamp(oStart, totalSections);
-          if (curStart <= oEnd && oStart <= curEnd) {
-            overlapping.add(j);
+      var clusterStart = 0;
+      while (clusterStart < entries.length) {
+        var clusterEnd = clusterStart;
+        var clusterMaxEnd = entries[clusterStart].meeting.endSection
+            .clamp(
+              entries[clusterStart].meeting.startSection.clamp(1, totalSections),
+              totalSections,
+            );
+        while (clusterEnd + 1 < entries.length) {
+          final nextStart = entries[clusterEnd + 1].meeting.startSection.clamp(
+            1,
+            totalSections,
+          );
+          if (nextStart <= clusterMaxEnd) {
+            clusterEnd++;
+            final nextEnd = entries[clusterEnd].meeting.endSection.clamp(
+              nextStart,
+              totalSections,
+            );
+            if (nextEnd > clusterMaxEnd) clusterMaxEnd = nextEnd;
+          } else {
+            break;
           }
         }
-        final laneCount = overlapping.length.clamp(1, 3);
-        final lane = overlapping.indexOf(i).clamp(0, laneCount - 1);
-        positioned.add((
-          course: cur.course,
-          meeting: cur.meeting,
-          lane: lane,
-          laneCount: laneCount,
-        ));
+
+        final laneEndSections = <int>[];
+        final assignedLanes = <int>[];
+        for (var i = clusterStart; i <= clusterEnd; i++) {
+          final start = entries[i].meeting.startSection.clamp(1, totalSections);
+          final end = entries[i].meeting.endSection.clamp(start, totalSections);
+          var lane = -1;
+          for (var l = 0; l < laneEndSections.length; l++) {
+            if (start > laneEndSections[l]) {
+              lane = l;
+              laneEndSections[l] = end;
+              break;
+            }
+          }
+          if (lane == -1) {
+            lane = laneEndSections.length;
+            laneEndSections.add(end);
+          }
+          assignedLanes.add(lane);
+        }
+
+        final laneCount = laneEndSections.length.clamp(1, 3);
+        for (var i = clusterStart; i <= clusterEnd; i++) {
+          positioned.add((
+            course: entries[i].course,
+            meeting: entries[i].meeting,
+            lane: assignedLanes[i - clusterStart].clamp(0, laneCount - 1),
+            laneCount: laneCount,
+          ));
+        }
+        clusterStart = clusterEnd + 1;
       }
 
       return Expanded(
         child: Container(
           height: gridHeight,
           decoration: BoxDecoration(
-            color: day == today ? colors.panel2.withValues(alpha: 0.45) : null,
+            color: isToday ? colors.panel2.withValues(alpha: 0.45) : null,
             border: Border(left: BorderSide(color: colors.rule, width: 1)),
           ),
           child: LayoutBuilder(
@@ -242,7 +300,7 @@ class WeeklyTimetableGrid extends StatelessWidget {
             child: Row(
               children: [
                 const SizedBox(width: sectionColWidth),
-                for (var day = 1; day <= 7; day++)
+                for (final day in displayDays)
                   Expanded(
                     child: Builder(
                       builder: (context) {
@@ -250,6 +308,7 @@ class WeeklyTimetableGrid extends StatelessWidget {
                           schedule.currentWeek,
                           day,
                         );
+                        final isToday = isTodayColumn(date, day);
                         final dayEvents = date == null
                             ? const <AcademicCalendarEvent>[]
                             : activeSemester!.eventsOn(date);
@@ -274,7 +333,7 @@ class WeeklyTimetableGrid extends StatelessWidget {
                                       style: FyType.mono(
                                         11,
                                         weight: 600,
-                                        color: day == today
+                                        color: isToday
                                             ? colors.accentInk
                                             : colors.ink2,
                                       ),
@@ -310,7 +369,7 @@ class WeeklyTimetableGrid extends StatelessWidget {
                                     '${date.month}/${date.day}',
                                     style: FyType.mono(
                                       9,
-                                      color: day == today
+                                      color: isToday
                                           ? colors.accentInk
                                           : colors.dim,
                                     ),
@@ -361,7 +420,7 @@ class WeeklyTimetableGrid extends StatelessWidget {
                   ],
                 ),
               ),
-              for (var day = 1; day <= 7; day++) buildDayColumn(day),
+              for (final day in displayDays) buildDayColumn(day),
             ],
           ),
         ],

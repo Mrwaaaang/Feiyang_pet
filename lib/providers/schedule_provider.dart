@@ -19,6 +19,7 @@ class ScheduleProvider extends ChangeNotifier {
   List<ExamInfo> _exams = [];
   int _currentWeek = 1;
   DateTime? _semesterStartDate;
+  int? _calendarTotalWeeks;
   Timer? _weekRefreshTimer;
 
   List<ScheduledCourse> get courses => List.unmodifiable(_courses);
@@ -33,7 +34,18 @@ class ScheduleProvider extends ChangeNotifier {
 
   int get maxSelectableWeek {
     final automatic = automaticWeek;
-    return automatic != null && automatic > maxWeek ? automatic : maxWeek;
+    var max = maxWeek;
+    if (automatic != null && automatic > max) max = automatic;
+    final calendarWeeks = _calendarTotalWeeks;
+    if (calendarWeeks != null && calendarWeeks > max) max = calendarWeeks;
+    return max;
+  }
+
+  void setCalendarTotalWeeks(int? weeks) {
+    final normalized = (weeks != null && weeks > 0) ? weeks : null;
+    if (_calendarTotalWeeks == normalized) return;
+    _calendarTotalWeeks = normalized;
+    notifyListeners();
   }
 
   int get maxWeek {
@@ -56,14 +68,18 @@ class ScheduleProvider extends ChangeNotifier {
     _semesterStartDate = storedStartDate == null
         ? null
         : _parseDate(storedStartDate);
-    if (stored != null) {
-      final decoded = jsonDecode(stored) as List<Object?>;
-      _courses = decoded
-          .map(
-            (course) =>
-                ScheduledCourse.fromJson(course! as Map<String, Object?>),
-          )
-          .toList();
+    if (stored != null && stored.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(stored) as List<Object?>;
+        _courses = decoded
+            .map(
+              (course) =>
+                  ScheduledCourse.fromJson(course! as Map<String, Object?>),
+            )
+            .toList();
+      } catch (_) {
+        _courses = [];
+      }
     }
     final storedExams = prefs.getString(_kExams);
     if (storedExams != null && storedExams.isNotEmpty) {
@@ -156,12 +172,12 @@ class ScheduleProvider extends ChangeNotifier {
 
   int _clampWeek(int week) => week.clamp(1, maxSelectableWeek).toInt();
 
-  static bool _isBeforeStartDate(DateTime startDate, DateTime date) =>
-      DateTime.utc(
-        date.year,
-        date.month,
-        date.day,
-      ).isBefore(DateTime.utc(startDate.year, startDate.month, startDate.day));
+  static bool _isBeforeStartDate(DateTime startDate, DateTime date) {
+    final start = DateTime.utc(startDate.year, startDate.month, startDate.day);
+    final anchor = start.subtract(Duration(days: start.weekday % 7));
+    final target = DateTime.utc(date.year, date.month, date.day);
+    return target.isBefore(anchor);
+  }
 
   void _scheduleWeekRefresh() {
     _weekRefreshTimer?.cancel();

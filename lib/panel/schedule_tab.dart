@@ -73,11 +73,12 @@ class _ScheduleTabState extends State<ScheduleTab> {
     final now = DateTime.now();
     final upcoming = schedule.nextClassAt(now);
     final startDate = schedule.semesterStartDate;
-    final beforeSemesterStart =
-        startDate != null &&
-        DateTime.utc(now.year, now.month, now.day).isBefore(
-          DateTime.utc(startDate.year, startDate.month, startDate.day),
-        );
+    final beforeSemesterStart = startDate != null && () {
+      final start = DateTime.utc(startDate.year, startDate.month, startDate.day);
+      final anchor = start.subtract(Duration(days: start.weekday % 7));
+      final today = DateTime.utc(now.year, now.month, now.day);
+      return today.isBefore(anchor);
+    }();
     final hasCourses = schedule.courses.isNotEmpty;
     final showImport = !hasCourses || _scheduleImportExpanded;
     final activeSemester =
@@ -87,6 +88,13 @@ class _ScheduleTabState extends State<ScheduleTab> {
         _academicCalendar?.currentOrLatestSemester(now);
     final todayEvents = activeSemester?.eventsOn(now) ?? const [];
     final countdownMode = config.countdownMode;
+    final filteredTodayEvents = switch (countdownMode) {
+      CalendarCountdownMode.off => const <AcademicCalendarEvent>[],
+      CalendarCountdownMode.all => todayEvents,
+      CalendarCountdownMode.examAndVacation => todayEvents
+          .where((e) => e.key == 'exam' || e.isVacation)
+          .toList(),
+    };
     final countdownEvent = activeSemester?.nextCountdownEvent(
       now,
       mode: countdownMode,
@@ -96,8 +104,8 @@ class _ScheduleTabState extends State<ScheduleTab> {
         : AcademicSemester.daysBetween(now, countdownEvent.startDate);
     final activeStatusLabel = countdownMode == CalendarCountdownMode.off
         ? null
-        : todayEvents.isNotEmpty
-        ? '当前：${todayEvents.first.shortLabel}'
+        : filteredTodayEvents.isNotEmpty
+        ? '当前：${filteredTodayEvents.first.shortLabel}'
         : (countdownEvent != null && countdownDays != null)
         ? '距${countdownEvent.shortLabel}还有 $countdownDays 天'
         : null;
@@ -685,11 +693,19 @@ class _ScheduleTabState extends State<ScheduleTab> {
       if (!mounted) return;
       setState(() => _academicCalendar = calendar);
       final schedule = context.read<ScheduleProvider>();
+      final now = DateTime.now();
       if (schedule.courses.isNotEmpty && schedule.semesterStartDate == null) {
-        final matched = calendar.currentOrLatestSemester(DateTime.now());
+        final matched = calendar.currentOrLatestSemester(now);
         if (matched != null) {
+          schedule.setCalendarTotalWeeks(matched.totalWeeks);
           await schedule.setSemesterStartDate(matched.startDate);
         }
+      } else {
+        final active = (schedule.semesterStartDate != null
+                ? calendar.matchByStartDate(schedule.semesterStartDate!)
+                : null) ??
+            calendar.currentOrLatestSemester(now);
+        schedule.setCalendarTotalWeeks(active?.totalWeeks);
       }
     } catch (_) {
       // Calendar asset is optional; manual date picker remains available.
