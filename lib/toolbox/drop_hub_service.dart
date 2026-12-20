@@ -323,12 +323,15 @@ class DropHubService extends ChangeNotifier {
       final process = await Process.start(cmd.executable, args);
       final stderrBuffer = StringBuffer();
       unawaited(
-        process.stderr.transform(utf8.decoder).forEach(stderrBuffer.write),
+        process.stderr
+            .transform(const Utf8Decoder(allowMalformed: true))
+            .forEach(stderrBuffer.write)
+            .catchError((_) {}),
       );
 
       await for (final line
           in process.stdout
-              .transform(utf8.decoder)
+              .transform(const Utf8Decoder(allowMalformed: true))
               .transform(const LineSplitter())) {
         final trimmed = line.trim();
         if (trimmed.isEmpty) continue;

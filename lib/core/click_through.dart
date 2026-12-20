@@ -16,6 +16,8 @@ abstract final class ClickThrough {
   static const int _wsExLayered = 0x00080000;
   static const int _wsExTransparent = 0x00000020;
 
+  static const String _flutterWindowClass = 'FLUTTER_RUNNER_WIN32_WINDOW';
+
   static int _hwnd = 0;
   static int _hit = 0;
 
@@ -25,6 +27,14 @@ abstract final class ClickThrough {
     final sameProcess = pid.value == lParam;
     calloc.free(pid);
     if (!sameProcess) return 1;
+
+    // 过滤同进程内的托盘消息窗、IME 等隐藏辅助窗口，仅命中 Flutter 主窗口。
+    final classBuf = wsalloc(256);
+    final len = GetClassName(hwnd, classBuf, 256);
+    final className = len > 0 ? classBuf.toDartString() : '';
+    free(classBuf);
+    if (className != _flutterWindowClass) return 1;
+
     _hit = hwnd;
     return 0;
   }

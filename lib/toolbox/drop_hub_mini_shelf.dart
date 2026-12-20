@@ -116,7 +116,10 @@ class _DropHubMiniShelfState extends State<DropHubMiniShelf> {
           // Top grip bar: the only area that drags the whole window.
           GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onPanStart: (_) => windowManager.startDragging(),
+            onPanStart: (_) {
+              widget.onFeedback('临时移动中转站，收起后回到原位');
+              windowManager.startDragging();
+            },
             child: Container(
               height: 44,
               padding: const EdgeInsets.only(left: 10, right: 2),
@@ -355,7 +358,7 @@ class _DropHubMiniShelfState extends State<DropHubMiniShelf> {
                                 size: 18,
                               ),
                             ),
-                            onDismissed: (_) => hub.removeStashAt(index),
+                            onDismissed: (_) => hub.removePaths([item.path]),
                             child: InkWell(
                               onTap: _multiSelect
                                   ? () => setState(() {

@@ -36,6 +36,7 @@ class FocusProvider extends ChangeNotifier {
   FocusPhase _phase = FocusPhase.idle;
   bool _running = false;
   int _remaining = 0;
+  DateTime? _phaseEndAt;
   Timer? _timer;
 
   String _statsDate = '';
@@ -50,8 +51,8 @@ class FocusProvider extends ChangeNotifier {
   bool get running => _running;
   bool get active => _phase != FocusPhase.idle;
   int get remaining => _remaining;
-  int get rounds => _rounds;
-  int get todayMinutes => _todayMinutes;
+  int get rounds => _statsDate == _todayKey() ? _rounds : 0;
+  int get todayMinutes => _statsDate == _todayKey() ? _todayMinutes : 0;
 
   /// 取出并清空待处理事件，避免重复播报。
   FocusEvent? consumeEvent() {
@@ -126,6 +127,7 @@ class FocusProvider extends ChangeNotifier {
     }
     _phase = FocusPhase.focus;
     _remaining = _focusMinutes * 60;
+    _phaseEndAt = DateTime.now().add(Duration(seconds: _remaining));
     _running = true;
     _pendingEvent = FocusEvent.focusStarted;
     _startTimer();
@@ -134,12 +136,18 @@ class FocusProvider extends ChangeNotifier {
 
   void pause() {
     if (!_running) return;
+    final endAt = _phaseEndAt;
+    if (endAt != null) {
+      _remaining = endAt.difference(DateTime.now()).inSeconds.clamp(0, 1 << 30);
+    }
+    _phaseEndAt = null;
     _running = false;
     _timer?.cancel();
     notifyListeners();
   }
 
   void _resume() {
+    _phaseEndAt = DateTime.now().add(Duration(seconds: _remaining));
     _running = true;
     _startTimer();
     notifyListeners();
@@ -157,6 +165,7 @@ class FocusProvider extends ChangeNotifier {
 
   void stop() {
     _timer?.cancel();
+    _phaseEndAt = null;
     _running = false;
     _phase = FocusPhase.idle;
     _remaining = 0;
@@ -170,8 +179,14 @@ class FocusProvider extends ChangeNotifier {
   }
 
   void _tick() {
-    if (_remaining <= 0) return;
-    _remaining--;
+    if (!_running) return;
+    final endAt = _phaseEndAt;
+    final next = endAt == null
+        ? (_remaining - 1).clamp(0, 1 << 30)
+        : (endAt.difference(DateTime.now()).inMilliseconds / 1000)
+              .ceil()
+              .clamp(0, 1 << 30);
+    _remaining = next;
     if (_remaining > 0) {
       notifyListeners();
       return;
@@ -185,12 +200,14 @@ class FocusProvider extends ChangeNotifier {
       _recordRound();
       _phase = FocusPhase.rest;
       _remaining = _restMinutes * 60;
+      _phaseEndAt = DateTime.now().add(Duration(seconds: _remaining));
       _running = true;
       _pendingEvent = FocusEvent.focusFinished;
       _startTimer();
     } else if (_phase == FocusPhase.rest) {
       _phase = FocusPhase.idle;
       _remaining = 0;
+      _phaseEndAt = null;
       _running = false;
       _pendingEvent = FocusEvent.restFinished;
     }
