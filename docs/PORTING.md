@@ -28,7 +28,7 @@
        → 正则 <option>，value 即 planCode（如 2025-2026-2-1）
   POST http://zhjw.scu.edu.cn/student/courseSelect/thisSemesterCurriculum/ajaxStudentSchedule/callback
        body: planCode=...  → JSON，根字段 xkxx
-  GET  http://zhjw.scu.edu.cn/  → 正则 第(\d+)周（假期返回"当前处于假期时间"）
+  GET  http://zhjw.scu.edu.cn/  → 正则 第(\d+)周（假期返回「当前处于假期时间」）
 ```
 
 注意：`zhjw.scu.edu.cn` 是 **HTTP 明文**，仅校园网/VPN 可用，界面要写清楚。

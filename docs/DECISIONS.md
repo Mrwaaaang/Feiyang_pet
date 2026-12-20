@@ -2,7 +2,7 @@
 
 ## ADR-001 使用 Flutter 桌面，而不是 Tauri / Electron
 
-**背景**：最初按"纯粹独立应用"考虑过 Tauri。
+**背景**：最初按「纯粹独立应用」考虑过 Tauri。
 
 **决定**：Flutter。
 
@@ -51,7 +51,7 @@
 ## ADR-006 凭据策略：系统凭据库 + OCR 续期
 
 **决定**：
-- 仅在用户勾选"记住密码"且登录成功后，学号与密码通过现有 `win32` 依赖写入 Windows 凭据管理器；取消勾选会删除已保存凭据
+- 仅在用户勾选「记住密码」且登录成功后，学号与密码通过现有 `win32` 依赖写入 Windows 凭据管理器；取消勾选会删除已保存凭据
 - access token 只放内存，TTL 1 小时
 - 仅在会话失效证据明确时，才用保存的凭据 + 本机验证码 OCR 自动续期；每次只重登录并重试请求一次
 - 仅服务端明确返回 `invalid_captcha` 时重试验证码，最多 5 次；凭据错误不触发验证码重试
@@ -143,4 +143,13 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 - **强制复制语义**：`DragEnter` / `DragOver` / `Drop` 与 `DoDragDrop` 严格只返回/允许 `DROPEFFECT_COPY`；写入剪贴板 `CF_HDROP` 时同时写入 `CFSTR_PREFERREDDROPEFFECT = DROPEFFECT_COPY`。
 - **触屏与免拖拽闭环**：`DropHubMiniShelf` 按钮热区 ≥44×44，窗口拖动仅限顶部 Grip 条；提供原生 `IFileOpenDialog` 添加、剪贴板 `CF_HDROP` 读取粘贴、全部复制、左滑移出与失效路径检测。
 
-**验证**：release 版已由用户实机验证通过，三形态切换、拖入即时展开、跨应用拖出与强制复制语义均正常（2026-12-19）。
+## ADR-014 桌宠导演层、行为开关、点击仲裁与说明页
+
+**背景**：早期桌宠外壳直接拼装台词和姿态，缺少统一优先级仲裁、部位互动、连戳生气、行为开关与面向用户的说明页；同时快速连戳 3 下容易在第 2 下被双击识别器抢先打开面板，深夜犯困等覆盖态也缺少跨界面统一提示。
+
+**决定**：
+- **导演层与 4 层状态栈**：在 `lib/pet/director/` 落地黑板快照（`PetWorldState`）、声明式规则引擎（`PetRule` / `PetCatalog`）、分拍编排器与 4 层状态栈（`Reaction > Activity > Ambient > Base`），通过 `PetPoseOverride` 统一对外输出锁定与覆盖原因，供右键菜单、设置、工具箱、关于与互动说明页共享。
+- **可插拔渲染后端**：在 `lib/pet/renderer/` 抽取 `PetAvatarRenderer` 与 `PetAvatarState`（预留 `lookTarget`、`isSpeaking`、`motionRevision`），默认以 `SpriteAvatarRenderer` 投影 WebP 并拆离呼吸/微动效与内层 `FloatingMascot` 浮动，避免双重叠加。
+- **点击仲裁与行为开关**：`PetTapArbiter` 仲裁单击、双击开面板与 3+ 连戳生气；`ConfigProvider` 持久化 11 项行为开关（含 `silentCourseReminderEnabled` 与 `doubleTapPanelEnabled`）；面板新增独立「互动说明」Tab（索引 `4`），`README.md` 与 `docs/ARCHITECTURE.md` 同步维护技术与用户双视角说明。
+
+**验证**：单元测试与组件测试全量通过，`flutter analyze` 0 error/warning，Windows Release 构建并实机复验。

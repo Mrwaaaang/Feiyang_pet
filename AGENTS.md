@@ -45,20 +45,24 @@ lib/
   fy/                  飞扬设计系统（从 foc_app 原样复制，尽量不改）
   mascot/              角色资产清单、配色、台词、交互组件
   providers/
-    config_provider.dart  外观 / 台词风格 / 姿态 / 缩放 / 窗口位置
-    focus_provider.dart   番茄钟纯状态机（idle → focus → rest）
-  core/                系统集成层，UI 不直接调 win32
-    window_service.dart    窗口尺寸、置顶、透明、显隐、桌宠 ↔ 面板切换
-    click_through.dart     点击穿透（按 PID 找窗口）
+    config_provider.dart    外观 / 台词风格 / 姿态 / 缩放 / 窗口位置 / 11 项互动与提醒开关
+    focus_provider.dart     番茄钟纯状态机（idle → focus → rest）
+    schedule_provider.dart  本地课表、教学周与下一节课计算
+  schedule/                 校历、考表 HTML 解析、教务认证与课表解析、节次时间表
+  toolbox/                  Drop Hub 抽屉/视图、工具目录、网络诊断、文本微工具
+  core/                     系统集成层，UI 不直接调 win32
+    window_service.dart     窗口尺寸、置顶、透明、显隐、桌宠 ↔ 抽屉 ↔ 面板三形态切换
+    click_through.dart      点击穿透（按 PID 找窗口）
     fullscreen_watcher.dart 前台全屏检测
-    tray_service.dart      托盘图标与菜单
-    hotkey_service.dart    全局热键
-    autostart_service.dart 开机自启（写 HKCU Run）
+    tray_service.dart       托盘图标与菜单
+    hotkey_service.dart     全局热键
+    autostart_service.dart  开机自启（写 HKCU Run）
   pet/
-    pet_shell.dart     桌宠窗：角色、气泡、手势、右键菜单、托盘/热键接入
-    pet_lines.dart     桌宠语境台词库（冷面 / 元气各 61 句，9 个场景）
-  panel/
-    panel_view.dart    面板形态：专注 / 设置 / 关于
+    pet_shell.dart          桌宠外壳：系统事件转发、手势、8 行右键菜单、气泡与三形态切换
+    pet_lines.dart          基础台词池（冷面 / 元气各 65 句，10 个场景）
+    director/               导演核心：黑板事实、规则引擎、18 条内置规则、分拍播放器与 4 层状态栈
+    renderer/               可插拔渲染后端：PetAvatarRenderer 抽象与 SpriteAvatarRenderer 实现
+  panel/                    面板壳层与 6 个 Tab（0=课表 / 1=工具箱 / 2=专注 / 3=设置 / 4=互动说明 / 5=关于）
   views/common/        入场与浮动动效
 assets/                角色 webp（深浅双版）、字体、托盘 ico
 design/                美术源图（PSD 不入库）
@@ -68,13 +72,21 @@ tool/                  bootstrap.ps1、gen_mascot.py
 
 ## 架构要点
 
-- **单窗口双形态**：同一个无边框窗口，桌宠态 240×320（透明、置顶、不进任务栏），
-  面板态 760×620（不透明、取消置顶、进任务栏、居中）。切换逻辑在
-  `WindowService.enterPanel / restorePet`，界面分支在 `PetShell.build` 的 `_panelMode`。
-- **状态共享**：桌宠和面板在同一棵 Provider 树下，直接 `context.watch`，不需要跨窗口同步。
-- **纯状态机**：`FocusProvider` 只算时间与事件，不碰 UI；用 `consumeEvent()` 让桌宠决定说什么话。
-- **数据本地化**：配置在 `%APPDATA%\feiyang\Feiyang Pet\shared_preferences.json`（键带 `flutter.` 前缀）；
-  课表阶段会存本地 JSON。除教务登录外不联网，不上报任何数据。
+- **单窗口三形态**：同一个无边框窗口，桌宠态 `240×320`（透明、置顶、不进任务栏）、
+  侧边中转抽屉态 `520×320`（桌宠 `240` + 中转站 `280`，透明、置顶、朝屏幕内侧展开）、
+  完整面板态 `1040×740`（不透明、取消置顶、进任务栏、居中，按屏幕工作区收敛）。切换逻辑在
+  `WindowService.enterPanel / enterDropShelf / restorePet`，界面分支在 `PetShell.build` 的
+  `_panelMode` 与 `_shelfMode`。
+- **桌宠触发架构（壳脑分离）**：`PetShell` 不再直接拼装台词或维护姿态覆盖逻辑，而是向
+  `PetDirector` 同步黑板状态 `PetWorldState` 并派发 `PetEvent`。规则表在
+  `lib/pet/director/pet_catalog.dart`（按特异性评分、频次策略与优先级仲裁，支持多拍演出），
+  最终通过 4 层状态栈（`Reaction > Activity > Ambient > Base`）合成语义快照 `PetAvatarState`
+  交给 `PetAvatarRenderer`（默认 `SpriteAvatarRenderer`，预留 Live2D 替换边界）。完整规则表与
+  边界见 `docs/ARCHITECTURE.md`「桌宠触发逻辑与演出架构」。
+- **状态共享**：桌宠、抽屉和面板在同一棵 Provider 树下，直接 `context.watch`，不需要跨窗口同步。
+- **纯状态机**：`FocusProvider` 只算时间与事件，不碰 UI；用 `consumeEvent()` 让桌宠交由 `PetDirector` 演出。
+- **数据本地化**：配置在 `%APPDATA%\feiyang\Feiyang Pet\shared_preferences.json`（键带 `flutter.` 前缀，
+  含 11 项 `pet.*Enabled` 行为开关与 `oncePerDay` 规则触发记忆键前缀 `pet.ruleDate.`）；课表与暂存路径存本地 JSON。除教务登录外不联网，不上报任何数据。
 
 ## 硬约定（改代码前先读）
 
@@ -87,9 +99,11 @@ tool/                  bootstrap.ps1、gen_mascot.py
    应用类名相同，实测会抓到机器上的 FlClash。
 4. **热键注册是静默失败**：`hotkey_manager` 忽略 `RegisterHotKey` 返回值。换键位必须实机
    按一次验证，不能只看代码。
-5. **右键菜单最多 8 行**（每行 36 高）：菜单画在 240×320 的窗口里，超了会被裁掉。
-6. **位置保存要判断 `_panelMode`**：面板和桌宠是同一个窗口，面板的移动事件不能写成桌宠坐标；
-   切面板前先 `_savePosition()`。
+5. **右键菜单最多 8 行**（每行 36 高）：菜单画在 240×320 的窗口里，超了会被裁掉。当前 8 行为
+   `换姿态`（子菜单；由 `PetPoseOverride` 统一决定锁定与原因提示，如专注/休息/深夜犯困/拖入/打盹；子菜单勾选标 `默认`）、`换台词`（子菜单）、`开始专注/暂停/继续`、`专注时长/结束本轮`、
+   `打开中转站`、`打开面板`、`隐藏到托盘`、`退出`。
+6. **位置保存要同时判断 `_panelMode` 与 `_shelfMode`**：面板、抽屉和桌宠是同一个窗口，非纯桌宠态的移动事件不能写成桌宠坐标；
+   切面板或展开抽屉前先 `_savePosition()`。
 7. **仅桌宠态透明**：不要给桌宠铺底色、方格或大面积不透明容器；`WindowService.transparencyKeyColor`
    是 Win32 色键透明所需的唯一例外，fy 的 40px 方格底纹只属于面板。桌宠态使用
    `WS_EX_LAYERED`、`SetLayeredWindowAttributes(LWA_COLORKEY)` 与 DWM 全客户区扩展；
@@ -98,8 +112,9 @@ tool/                  bootstrap.ps1、gen_mascot.py
    必须保留桌宠态的 `WS_EX_LAYERED`。
 8. **角色资产由脚本生成**：`design/png/chibi|normal` → `tool/gen_mascot.py` → `assets/mascot/`
    + `lib/mascot/mascot_assets.dart`。不要手改生成物；新差分先放源图再跑脚本。
-9. **文案范围**：台词写桌宠语境（问候、专注、摸鱼、被拖动），不要出现工单、值班、校园业务；
-   每种人格每个场景至少 20 句。
+9. **文案范围**：日常闲聊台词写桌宠语境（问候、专注、摸鱼、被拖动），不要出现工单、值班等运维业务；
+   `PetLines` 每种人格每个场景保留充足语料，新增或调整规则优先修改 `lib/pet/director/pet_catalog.dart`，并同步更新
+   `docs/ARCHITECTURE.md`、`lib/panel/pet_guide_tab.dart`、`README.md` 与 `test/pet_director_test.dart`。
 10. **依赖克制**：新增依赖前先确认现有插件做不到，并在 `docs/DECISIONS.md` 记一笔。
 
 ## 完成标准
@@ -116,4 +131,4 @@ tool/                  bootstrap.ps1、gen_mascot.py
 - 不要顺手重构 `lib/fy`；它原样复用于 foc_app，改样式请在调用处覆盖。
 - 不要把临时脚本、截图、日志留在仓库里（`build/` 与 `*.log` 已被忽略，但仍别提交）。
 - 不要新增说明性 `.md` 文档，除非用户明确要求。
-- 不要为了「将来可能需要」加抽象层、配置项或兼容分支。
+- 除 `lib/pet/director/` 与 `lib/pet/renderer/` 已明确预留的屏幕感知与 Live2D 边界外，不要为了「将来可能需要」额外加抽象层、配置项或兼容分支。
