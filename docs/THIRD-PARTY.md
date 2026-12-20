@@ -59,3 +59,15 @@ SIL OFL 1.1 许可全文及版权声明已随仓库存放于 `assets/fonts/OFL.t
 | `scu_ocr_lite` | Apache-2.0 | 本机验证码 OCR |
 
 `scu_ocr_lite` 固定到上游 Git commit `6fa09e88676505e2e55376456c1b7716f07a6112`。其 README 标注 MIT，但仓库内 LICENSE 文件标注 Apache-2.0；以上按 LICENSE 文件记录，分发前应再次核验。
+
+## 安装包构建工具
+
+- **Inno Setup 6**：<https://jrsoftware.org/isinfo.php>（Inno Setup License）
+  - 用途：`tool/installer/feiyang_pet.iss` 编译为 Windows 安装程序；仅构建期使用，安装界面保留 Inno Setup 版本标识。
+- **简体中文语言文件**：`tool/installer/ChineseSimplified.isl` 取自 Inno Setup 官方仓库 `is-6_7_3` 的社区翻译（`Files/Languages/Unofficial`，维护者 Zhenghan Yang），随仓库原样分发。
+
+## Microsoft Visual C++ 运行库
+
+- 来源：Visual Studio 2022 生成工具附带的可再发行目录 `VC\Redist\MSVC\<版本>\x64\Microsoft.VC143.CRT`
+- 文件：`msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`
+- 复用范围：`feiyang_pet.exe` 与插件 DLL 动态链接的 C++ 运行库。以应用本地部署方式随绿色包与安装包分发（`tool/copy_vc_runtime.ps1`），使未安装 VC++ 2015-2022 x64 运行库的机器也能直接运行。

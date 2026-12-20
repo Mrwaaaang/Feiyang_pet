@@ -106,6 +106,7 @@
 - Visual Studio 2022 生成工具（「使用 C++ 的桌面开发」）
 - Windows SDK `10.0.26100`（或 `10.0.22621`）
 - Windows 已开启「开发人员模式」
+- Inno Setup 6（仅构建安装包需要）：`winget install JRSoftware.InnoSetup`
 
 ### 跑起来
 
@@ -126,6 +127,11 @@ flutter build windows --release    # Release 产物：build\windows\x64\runner\R
 
 # 构建 PDF 去水印 worker（发布时将 build\worker_dist\csmark_remover 复制到应用目录 tools\）
 powershell -ExecutionPolicy Bypass -File tool\csmark_remover\build_worker.ps1
+
+# 一键发布打包：检查 → 测试 → Release 构建 → 绿色 ZIP → 安装包，并生成 SHA256SUMS.txt
+powershell -ExecutionPolicy Bypass -File tool\package_release.ps1
+# 只重编安装包（需要已暂存的绿色包）
+powershell -ExecutionPolicy Bypass -File tool\build_installer.ps1
 ```
 
 > 国内拉依赖慢时，可先设置 `PUB_HOSTED_URL=https://pub.flutter-io.cn` 与 `FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`。
@@ -144,7 +150,7 @@ lib/
   toolbox/     Drop Hub 抽屉、工具目录、网络诊断与文本微工具
 assets/        角色 WebP（深浅双版）、字体、托盘图标、校历 JSON、README 头图
 docs/          架构、路线图、技术决策与验证手册
-tool/          环境引导、角色资产生成与 PDF worker 构建脚本
+  tool/          环境引导、角色资产生成、PDF worker 构建与安装包脚本
 ```
 
 ## 隐私与安全说明
@@ -152,6 +158,7 @@ tool/          环境引导、角色资产生成与 PDF worker 构建脚本
 - 课表、考表、暂存路径与应用设置均**仅保存在本机**，无自有服务器，不收集数据上传。
 - 统一认证密码经 HTTPS + SM2 提交，仅在勾选「记住密码」并登录成功后存入 Windows 凭据管理器；Access Token 仅驻留内存。
 - 教务处接口本身使用 HTTP 明文，请尽量在校园网或可靠 VPN 下使用；不希望在线登录可随时改用备选 JSON 导入。
+- 安装版卸载时会询问是否一并删除本地课表、设置和已记住的教务账号；卸载后不留下程序文件、快捷方式与注册表残留。
 
 ## 文档索引
 

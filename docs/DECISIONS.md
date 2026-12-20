@@ -165,3 +165,24 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 - **Worker 与打包合规**：`csmark_worker.py` 收紧批注匹配规则避免误删，`build_worker.ps1` 改 `--noconsole`，`DropHubService` 持有进程句柄支持取消与退出清理；补齐 `assets/fonts/OFL.txt`、`AboutTab` 的 `--dart-define=APP_VERSION` 注入与开源致谢，并新增 `tool/package_release.ps1` 一键产出便携 ZIP 与 `SHA256SUMS.txt`。
 
 **权衡**：零字节单遍覆写主要针对机械盘/基础文件粉碎，在 SSD 损耗均衡与日志型文件系统下不能保证物理介质绝对不可恢复；重启后删除需要管理员权限，界面已给出明确提示。
+
+## ADR-016 安装版用 Inno Setup 6，卸载以「Geek / HiBit 扫不出残留」为目标
+
+**背景**：此前只有绿色 ZIP。实机检查发现，一个早期安装包卸载后，Windows 自己记的账（「记住我的应用」备份、开始菜单快捷方式历史、跳转列表等）仍留在注册表里，会被卸载工具扫成残留。
+
+**决定**：
+- **安装器**：Inno Setup 6（`tool/installer/feiyang_pet.iss`，由 `tool/build_installer.ps1` 调用，`package_release.ps1` 默认多出安装包并重写 `SHA256SUMS.txt`）。仅当前用户安装、不申请管理员权限，装到 `%LOCALAPPDATA%\Programs\Feiyang Pet`；允许 x64 与支持 x64 模拟的 Windows 11 on ARM。
+- **安装目录内不做通配符清空**：程序文件、快捷方式与卸载键交给 Inno 安装日志精确删除。官方文档明确反对清空 `{app}`，用户误装到系统目录时会造成灾难。
+- **运行期痕迹由脚本精确清理**：开机自启值（仅在确实指向本次安装时删，避免误伤便携版）；`%APPDATA%\feiyang`、兜底路径 `%TEMP%\feiyang_tray.ico` 与凭据 `FeiyangPet.SCU.Schedule`（交互卸载询问、默认删，静默卸载用 `/KEEPDATA=1` 保留）；系统按 exe 路径记的账（`MuiCache`、兼容性助手、`FeatureUsage`、`JumplistData`、托盘设置，按安装目录前缀匹配）；开始菜单快捷方式历史 `UFH\SHC` 与「记住我的应用」备份列表 `AppListBackup`（JSON 文本，按内容挑出本应用的条目）。
+- **关闭进程按安装目录圈定**：先 `WM_CLOSE` 让应用走正常退出流程（保存位置、移除托盘图标、释放热键），面板态补发一次，仍不退出才强制结束；不碰从别处运行的便携版或调试版。
+- **随包带 VC++ 运行库**：`msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll` 以应用本地部署方式随绿色包与安装包分发（`tool/copy_vc_runtime.ps1`），未装过 VC++ 2015-2022 x64 运行库的机器也能直接启动。
+
+**踩到的坑**：
+- 官方安装包不再附带简体中文，`ChineseSimplified.isl` 需随仓库带上。
+- Inno 写卸载键前会先删掉同名旧键，`[Registry]` 段放不住自定义值，只能在 `ssPostInstall` 补写。
+- 开始菜单在快捷方式消失后 2–4 秒才异步补写「磁贴已移除」备份，卸载器一开始就删快捷方式，再轮询等它出现后删除（上限 5 秒）。
+- Inno 6.7 的卸载器分两阶段：外部看到的启动进程约 4 秒即返回，真正的清理在隐藏的第二阶段完成，所以清理主体放在 `usUninstall`；调用方必须等全部卸载进程退出再判定结果。
+
+**验证**：本机（Windows 11 ARM64）保留数据与删除数据两种模式共 9 轮静默安装 / 卸载，证据见 `docs/ROADMAP.md`「安装版与零残留卸载」。
+
+**残留的已知项**：Inno 会在 `%TEMP%` 留下 `is-XXXXXXXXXX-uninstall.tmp\_unins.tmp`（卸载器自己的副本，运行中无法自删，Inno 设计为下次运行时清理），目录名不含产品名，卸载工具不会归到本应用；应用本地运行库不随 Windows Update 更新，换工具链版本时需重新打包。

@@ -1,13 +1,15 @@
-# Builds a reproducible Windows Release portable ZIP package for Feiyang Pet.
+# Builds a reproducible Windows Release for Feiyang Pet: the portable ZIP, then the
+# installer (tool\build_installer.ps1). SHA256SUMS.txt covers both.
 # Usage (PowerShell 5+):
 #   powershell -ExecutionPolicy Bypass -File tool\package_release.ps1
 #   powershell -ExecutionPolicy Bypass -File tool\package_release.ps1 -Version 0.1.0
-#   powershell -ExecutionPolicy Bypass -File tool\package_release.ps1 -SkipWorker -SkipChecks
+#   powershell -ExecutionPolicy Bypass -File tool\package_release.ps1 -SkipWorker -SkipChecks -SkipInstaller
 
 param(
   [string]$Version = "",
   [switch]$SkipWorker,
-  [switch]$SkipChecks
+  [switch]$SkipChecks,
+  [switch]$SkipInstaller
 )
 
 $ErrorActionPreference = "Stop"
@@ -59,7 +61,7 @@ if ($PlusIdx -ge 0) {
 Write-Host "Packaging version: v$CleanVersion"
 
 if (-not $SkipChecks) {
-  Write-Host "=== Step 1/5: Static analysis (fail on errors only) ==="
+  Write-Host "=== Step 1/6: Static analysis (fail on errors only) ==="
   $prevEAP = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
   $analyzeOutput = & $Flutter analyze --no-pub 2>&1 | ForEach-Object { "$_" }
@@ -70,11 +72,11 @@ if (-not $SkipChecks) {
     throw "flutter analyze reported error-level issues."
   }
 
-  Write-Host "=== Step 2/5: Flutter unit & widget tests ==="
+  Write-Host "=== Step 2/6: Flutter unit & widget tests ==="
   & $Flutter test --no-pub
   if ($LASTEXITCODE -ne 0) { throw "flutter test failed." }
 
-  Write-Host "=== Step 3/5: Mascot asset & PDF worker checks ==="
+  Write-Host "=== Step 3/6: Mascot asset & PDF worker checks ==="
   python (Join-Path $RepoRoot "tool\gen_mascot.py") --check
   if ($LASTEXITCODE -ne 0) { throw "gen_mascot.py --check failed." }
 
@@ -89,7 +91,7 @@ if (-not $SkipChecks) {
   if ($workerTestExit -ne 0) { throw "test_csmark_worker.py failed." }
 }
 
-Write-Host "=== Step 4/5: Building Flutter Windows Release ==="
+Write-Host "=== Step 4/6: Building Flutter Windows Release ==="
 & $Flutter build windows --release --dart-define="APP_VERSION=$CleanVersion"
 if ($LASTEXITCODE -ne 0) { throw "flutter build windows --release failed." }
 
@@ -100,7 +102,7 @@ if (-not $SkipWorker) {
   if ($LASTEXITCODE -ne 0) { throw "build_worker.ps1 failed." }
 }
 
-Write-Host "=== Step 5/5: Staging release bundle & ZIP ==="
+Write-Host "=== Step 5/6: Staging release bundle & ZIP ==="
 $ReleaseBuildDir = Join-Path $RepoRoot "build\windows\x64\runner\Release"
 if (-not (Test-Path (Join-Path $ReleaseBuildDir "feiyang_pet.exe"))) {
   throw "Release executable not found at $ReleaseBuildDir\feiyang_pet.exe"
@@ -121,6 +123,9 @@ if (Test-Path $ZipPath) {
 New-Item -ItemType Directory -Path $StageDir -Force | Out-Null
 
 Copy-Item -Path (Join-Path $ReleaseBuildDir "*") -Destination $StageDir -Recurse -Force
+
+# App-local VC++ runtime so the build starts without the system-wide redistributable.
+& (Join-Path $ScriptDir "copy_vc_runtime.ps1") -Destination $StageDir
 
 # Bundle standalone PDF watermark worker if available.
 $WorkerExe = Join-Path $WorkerDist "csmark_remover.exe"
@@ -153,3 +158,9 @@ Write-Host "  ZIP:    $ZipPath ($ZipSizeMb MB)"
 Write-Host "  SHA256: $Hash"
 Write-Host "  Sums:   $ChecksumPath"
 Write-Host "Note: verify on a clean x64 Windows machine (VC++ Redistributable, transparency, click-through, Drop Hub)."
+
+if (-not $SkipInstaller) {
+  Write-Host "=== Step 6/6: Building installer ==="
+  # Rewrites SHA256SUMS.txt so it covers both the ZIP and the Setup EXE.
+  & (Join-Path $ScriptDir "build_installer.ps1") -Version $CleanVersion
+}
