@@ -66,6 +66,52 @@ class LockingProcessInfo {
   final int pid;
   final String name;
   final int appType;
+
+  /// Windows Restart Manager `RmCritical` (6) 为系统关键进程，不建议自动结束。
+  bool get isCritical => appType == 6;
+
+  /// Windows Restart Manager `RmExplorer` (4) 为资源管理器外壳。
+  bool get isExplorer => appType == 4;
+}
+
+class ForceDeleteResult {
+  const ForceDeleteResult({
+    required this.ok,
+    required this.status,
+    this.killedProcesses = const [],
+    this.remainingLocks = const [],
+    this.scheduledOnReboot = false,
+    this.error,
+  });
+
+  final bool ok;
+  final String status;
+  final List<String> killedProcesses;
+  final List<LockingProcessInfo> remainingLocks;
+  final bool scheduledOnReboot;
+  final String? error;
+
+  String get displayMessage {
+    if (ok) {
+      if (scheduledOnReboot || status == 'scheduled_reboot') {
+        return '已加入系统重启后删除计划（下次开机生效）';
+      }
+      if (killedProcesses.isNotEmpty) {
+        return '已解除 ${killedProcesses.length} 个进程占用并彻底粉碎';
+      }
+      return '已彻底粉碎';
+    }
+    return switch (status) {
+      'protected' => '受保护的系统目录或用户根目录不允许粉碎删除',
+      'not_found' => '文件或目录不存在',
+      'need_admin' => '计划重启后删除需要管理员权限，请以管理员身份运行后重试',
+      'locked' =>
+        remainingLocks.isNotEmpty
+            ? '仍有 ${remainingLocks.length} 个进程占用（系统关键进程、资源管理器或高权限程序），可手动处理或计划重启后删除'
+            : '仍无法粉碎（可能被系统/高权限进程占用，可尝试以管理员身份运行或计划重启后删除）',
+      _ => error ?? '强删粉碎失败',
+    };
+  }
 }
 
 class PdfCleanProgress {

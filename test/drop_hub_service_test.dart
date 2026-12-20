@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:feiyang_pet/core/window_service.dart';
+import 'package:feiyang_pet/toolbox/drop_hub_models.dart';
 import 'package:feiyang_pet/toolbox/drop_hub_service.dart';
 
 void main() {
@@ -135,5 +136,108 @@ void main() {
     expect(leftSide.side, ShelfSide.left);
     expect(leftSide.originX, 700);
     expect(leftSide.width, 520);
+  });
+
+  test('structured forceDelete handles unlocked delete, locked, reboot, and protected states', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'forceDelete') return null;
+      final args = call.arguments as Map<Object?, Object?>;
+      final path = args['path'] as String;
+      if (path.contains('unlocked')) {
+        return <String, Object?>{
+          'ok': true,
+          'status': 'deleted',
+          'killedProcesses': <String>['notepad.exe (PID: 1234)'],
+          'remainingLocks': <Map<String, Object?>>[],
+          'scheduledOnReboot': false,
+        };
+      }
+      if (path.contains('locked')) {
+        return <String, Object?>{
+          'ok': false,
+          'status': 'locked',
+          'killedProcesses': <String>[],
+          'remainingLocks': <Map<String, Object?>>[
+            <String, Object?>{'pid': 4, 'name': 'System', 'appType': 6},
+            <String, Object?>{'pid': 500, 'name': 'explorer.exe', 'appType': 4},
+          ],
+          'scheduledOnReboot': false,
+        };
+      }
+      if (path.contains('reboot')) {
+        return <String, Object?>{
+          'ok': true,
+          'status': 'scheduled_reboot',
+          'killedProcesses': <String>[],
+          'remainingLocks': <Map<String, Object?>>[],
+          'scheduledOnReboot': true,
+        };
+      }
+      return <String, Object?>{
+        'ok': false,
+        'status': 'protected',
+        'error': 'Protected path',
+      };
+    });
+
+    final service = DropHubService();
+    await service.init();
+    service.handleIncomingPaths(<String>[
+      r'C:\tmp\unlocked.txt',
+      r'C:\tmp\locked.txt',
+      r'C:\tmp\reboot.txt',
+    ]);
+
+    final deleted = await service.forceDelete(r'C:\tmp\unlocked.txt');
+    expect(deleted.ok, isTrue);
+    expect(deleted.killedProcesses, hasLength(1));
+    expect(deleted.displayMessage, contains('已解除 1 个进程占用'));
+    expect(service.stash.map((e) => e.path), isNot(contains(r'C:\tmp\unlocked.txt')));
+
+    final locked = await service.forceDelete(r'C:\tmp\locked.txt');
+    expect(locked.ok, isFalse);
+    expect(locked.status, 'locked');
+    expect(locked.remainingLocks[0].isCritical, isTrue);
+    expect(locked.remainingLocks[1].isExplorer, isTrue);
+    expect(locked.displayMessage, contains('仍有 2 个进程占用'));
+    expect(service.stash.map((e) => e.path), contains(r'C:\tmp\locked.txt'));
+
+    final reboot = await service.forceDelete(
+      r'C:\tmp\reboot.txt',
+      unlockProcesses: false,
+      shredContent: false,
+      scheduleOnReboot: true,
+    );
+    expect(reboot.ok, isTrue);
+    expect(reboot.scheduledOnReboot, isTrue);
+    expect(reboot.displayMessage, contains('重启后删除计划'));
+    // Scheduled items still exist on disk until reboot, so keep in stash.
+    expect(service.stash.map((e) => e.path), contains(r'C:\tmp\reboot.txt'));
+
+    final protectedRes = await service.forceDelete(r'C:\Windows');
+    expect(protectedRes.ok, isFalse);
+    expect(protectedRes.displayMessage, contains('受保护的系统目录'));
+
+    const needAdmin = ForceDeleteResult(ok: false, status: 'need_admin');
+    expect(needAdmin.displayMessage, contains('管理员权限'));
+    const notFound = ForceDeleteResult(ok: false, status: 'not_found');
+    expect(notFound.displayMessage, contains('不存在'));
+  });
+
+  test('second-instance notification increments activateSignal', () async {
+    final service = DropHubService();
+    await service.init();
+    expect(service.activateSignal, 0);
+
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(
+          channel.name,
+          const StandardMethodCodec().encodeMethodCall(
+            const MethodCall('onSecondInstanceLaunched'),
+          ),
+          (_) {},
+        );
+    expect(service.activateSignal, 1);
   });
 }

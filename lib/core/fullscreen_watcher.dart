@@ -15,7 +15,12 @@ class FullscreenWatcher {
   final void Function(bool fullscreen) onChanged;
 
   static const _interval = Duration(seconds: 2);
-  static const _ignoredClasses = <String>{'Progman', 'WorkerW', 'Shell_TrayWnd'};
+  static const _ignoredClasses = <String>{
+    'Progman',
+    'WorkerW',
+    'Shell_TrayWnd',
+    'Shell_SecondaryTrayWnd',
+  };
 
   bool _last = false;
   Timer? _timer;
@@ -43,6 +48,7 @@ class FullscreenWatcher {
     final hwnd = GetForegroundWindow();
     if (hwnd == 0) return false;
     if (hwnd == ClickThrough.handle) return false;
+    if (IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0) return false;
 
     final classBuf = wsalloc(256);
     final len = GetClassName(hwnd, classBuf, 256);

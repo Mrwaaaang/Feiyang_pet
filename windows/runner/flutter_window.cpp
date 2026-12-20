@@ -7,7 +7,9 @@
 #include "flutter/generated_plugin_registrant.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+    : project_(project),
+      activate_message_(
+          ::RegisterWindowMessageW(L"FeiyangPet_ActivateInstance")) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -61,6 +63,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               LPARAM const lparam) noexcept {
   if (message == WM_ERASEBKGND) {
     return 1;
+  }
+
+  if (activate_message_ != 0 && message == activate_message_) {
+    if (drop_hub_channel_) {
+      drop_hub_channel_->NotifySecondInstance();
+    }
+    return 0;
   }
 
   if (message == WM_DROPFILES) {

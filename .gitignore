@@ -26,3 +26,7 @@ windows/flutter/ephemeral/
 /pet_*.png
 /p_*.png
 /screen*.png
+
+# Python 缓存
+__pycache__/
+

@@ -8,8 +8,9 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cwctype>
 #include <cstring>
+#include <cwctype>
+#include <unordered_set>
 
 namespace {
 
@@ -42,14 +43,38 @@ std::wstring ToLowerWide(std::wstring s) {
   return s;
 }
 
-bool IsProtectedSystemPath(const std::wstring& raw_path) {
-  if (raw_path.empty()) return true;
+std::wstring StripExtendedPathPrefix(const std::wstring& path) {
+  if (path.size() >= 8 &&
+      (path.compare(0, 8, L"\\\\?\\UNC\\") == 0 ||
+       path.compare(0, 8, L"\\\\?\\unc\\") == 0)) {
+    return L"\\\\" + path.substr(8);
+  }
+  if (path.size() >= 4 &&
+      (path.compare(0, 4, L"\\\\?\\") == 0 ||
+       path.compare(0, 4, L"\\\\.\\") == 0)) {
+    return path.substr(4);
+  }
+  return path;
+}
+
+std::wstring NormalizePathForCompare(const std::wstring& raw_path) {
+  std::wstring stripped = StripExtendedPathPrefix(raw_path);
   wchar_t full_buf[MAX_PATH * 4] = {0};
-  DWORD len = ::GetFullPathNameW(raw_path.c_str(), MAX_PATH * 4, full_buf, nullptr);
-  std::wstring lower = ToLowerWide(len > 0 ? std::wstring(full_buf) : raw_path);
+  DWORD len =
+      ::GetFullPathNameW(stripped.c_str(), MAX_PATH * 4, full_buf, nullptr);
+  std::wstring lower =
+      ToLowerWide(len > 0 ? std::wstring(full_buf) : stripped);
+  lower = StripExtendedPathPrefix(lower);
   while (lower.size() > 2 && (lower.back() == L'\\' || lower.back() == L'/')) {
     lower.pop_back();
   }
+  return lower;
+}
+
+bool IsProtectedSystemPath(const std::wstring& raw_path) {
+  if (raw_path.empty()) return true;
+  std::wstring lower = NormalizePathForCompare(raw_path);
+  if (lower.empty()) return true;
   // Reject drive roots like "c:" or "c:\" regardless of the system drive.
   if (lower.size() >= 2 && lower[1] == L':' &&
       (lower.size() == 2 || (lower.size() == 3 && lower[2] == L'\\'))) {
@@ -59,33 +84,43 @@ bool IsProtectedSystemPath(const std::wstring& raw_path) {
   std::vector<std::wstring> protected_roots;
   wchar_t dir_buf[MAX_PATH] = {0};
   if (::GetWindowsDirectoryW(dir_buf, MAX_PATH) > 0) {
-    protected_roots.push_back(ToLowerWide(dir_buf));
+    protected_roots.push_back(NormalizePathForCompare(dir_buf));
   }
   if (::GetSystemDirectoryW(dir_buf, MAX_PATH) > 0) {
-    protected_roots.push_back(ToLowerWide(dir_buf));
+    protected_roots.push_back(NormalizePathForCompare(dir_buf));
   }
-  const int csidl_ids[] = {
+  const int csidl_prefix_ids[] = {
       CSIDL_PROGRAM_FILES, CSIDL_PROGRAM_FILESX86, CSIDL_COMMON_APPDATA};
-  for (int csidl : csidl_ids) {
+  for (int csidl : csidl_prefix_ids) {
     wchar_t folder[MAX_PATH] = {0};
     if (SUCCEEDED(::SHGetFolderPathW(
             nullptr, csidl, nullptr, SHGFP_TYPE_CURRENT, folder))) {
-      protected_roots.push_back(ToLowerWide(folder));
+      protected_roots.push_back(NormalizePathForCompare(folder));
     }
   }
 
-  for (const auto& root : protected_roots) {
-    std::wstring prefix = root;
-    while (prefix.size() > 2 &&
-           (prefix.back() == L'\\' || prefix.back() == L'/')) {
-      prefix.pop_back();
-    }
+  for (const auto& prefix : protected_roots) {
     if (prefix.empty()) continue;
     if (lower == prefix ||
         (lower.size() > prefix.size() &&
          lower.compare(0, prefix.size(), prefix) == 0 &&
          lower[prefix.size()] == L'\\')) {
       return true;
+    }
+  }
+
+  // Reject deleting the user profile / desktop / documents root directories
+  // themselves, while still allowing files or subfolders inside them.
+  const int csidl_exact_ids[] = {
+      CSIDL_PROFILE, CSIDL_DESKTOPDIRECTORY, CSIDL_PERSONAL};
+  for (int csidl : csidl_exact_ids) {
+    wchar_t folder[MAX_PATH] = {0};
+    if (SUCCEEDED(::SHGetFolderPathW(
+            nullptr, csidl, nullptr, SHGFP_TYPE_CURRENT, folder))) {
+      std::wstring exact = NormalizePathForCompare(folder);
+      if (!exact.empty() && lower == exact) {
+        return true;
+      }
     }
   }
   return false;
@@ -258,37 +293,199 @@ class FileDataObject final : public IDataObject {
   FORMATETC format_{};
 };
 
-bool DeleteDirectoryRecursive(const std::wstring& dir) {
-  std::wstring pattern = dir + L"\\*";
-  WIN32_FIND_DATAW fd{};
-  HANDLE find = ::FindFirstFileW(pattern.c_str(), &fd);
-  if (find != INVALID_HANDLE_VALUE) {
+struct LockingProcessEntry {
+  DWORD pid = 0;
+  std::wstring name;
+  int32_t app_type = 0;
+};
+
+void CollectFilesForLockCheck(const std::wstring& root,
+                              std::vector<std::wstring>* out,
+                              size_t limit) {
+  if (!out || out->size() >= limit) return;
+  DWORD attrs = ::GetFileAttributesW(root.c_str());
+  if (attrs == INVALID_FILE_ATTRIBUTES ||
+      (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+    return;
+  }
+  if ((attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+    out->push_back(root);
+    return;
+  }
+  std::vector<std::wstring> stack;
+  stack.push_back(root);
+  while (!stack.empty() && out->size() < limit) {
+    std::wstring dir = std::move(stack.back());
+    stack.pop_back();
+    std::wstring pattern = dir + L"\\*";
+    WIN32_FIND_DATAW fd{};
+    HANDLE find = ::FindFirstFileW(pattern.c_str(), &fd);
+    if (find == INVALID_HANDLE_VALUE) continue;
     do {
       if (::wcscmp(fd.cFileName, L".") == 0 ||
           ::wcscmp(fd.cFileName, L"..") == 0) {
         continue;
       }
-      std::wstring child = dir + L"\\" + fd.cFileName;
-      DWORD attrs = ::GetFileAttributesW(child.c_str());
-      if (attrs != INVALID_FILE_ATTRIBUTES &&
-          (attrs & FILE_ATTRIBUTE_READONLY) != 0) {
-        ::SetFileAttributesW(child.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY);
+      if ((fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+        continue;
       }
+      std::wstring child = dir + L"\\" + fd.cFileName;
       if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
-        if (!DeleteDirectoryRecursive(child)) {
-          ::FindClose(find);
-          return false;
-        }
+        stack.push_back(std::move(child));
       } else {
-        if (!::DeleteFileW(child.c_str())) {
-          ::FindClose(find);
-          return false;
-        }
+        out->push_back(std::move(child));
+        if (out->size() >= limit) break;
       }
     } while (::FindNextFileW(find, &fd));
     ::FindClose(find);
   }
-  return ::RemoveDirectoryW(dir.c_str()) != FALSE;
+}
+
+std::vector<LockingProcessEntry> QueryLockingProcessesInternal(
+    const std::wstring& path) {
+  std::vector<LockingProcessEntry> entries;
+  if (path.empty()) return entries;
+
+  std::vector<std::wstring> files;
+  CollectFilesForLockCheck(path, &files, 256);
+  if (files.empty()) return entries;
+
+  DWORD session_handle = 0;
+  WCHAR session_key[CCH_RM_SESSION_KEY + 1] = {0};
+  if (::RmStartSession(&session_handle, 0, session_key) != ERROR_SUCCESS) {
+    return entries;
+  }
+
+  std::vector<LPCWSTR> raw_files;
+  raw_files.reserve(files.size());
+  for (const auto& f : files) {
+    raw_files.push_back(f.c_str());
+  }
+
+  if (::RmRegisterResources(session_handle,
+                            static_cast<UINT>(raw_files.size()),
+                            raw_files.data(), 0, nullptr, 0, nullptr) ==
+      ERROR_SUCCESS) {
+    UINT needed = 0;
+    UINT affected = 0;
+    DWORD reason = 0;
+    DWORD status =
+        ::RmGetList(session_handle, &needed, &affected, nullptr, &reason);
+    if (status == ERROR_MORE_DATA && needed > 0) {
+      std::vector<RM_PROCESS_INFO> procs(needed);
+      affected = needed;
+      if (::RmGetList(session_handle, &needed, &affected, procs.data(),
+                      &reason) == ERROR_SUCCESS) {
+        std::unordered_set<DWORD> seen_pids;
+        for (UINT i = 0; i < affected; ++i) {
+          DWORD pid = procs[i].Process.dwProcessId;
+          if (!seen_pids.insert(pid).second) continue;
+          LockingProcessEntry item;
+          item.pid = pid;
+          item.name = procs[i].strAppName;
+          item.app_type = static_cast<int32_t>(procs[i].ApplicationType);
+          entries.push_back(std::move(item));
+        }
+      }
+    }
+  }
+
+  ::RmEndSession(session_handle);
+  return entries;
+}
+
+flutter::EncodableList EncodeLockingProcesses(
+    const std::vector<LockingProcessEntry>& entries) {
+  flutter::EncodableList list;
+  list.reserve(entries.size());
+  for (const auto& proc : entries) {
+    flutter::EncodableMap entry;
+    entry[flutter::EncodableValue("pid")] = static_cast<int64_t>(proc.pid);
+    entry[flutter::EncodableValue("name")] = WideToUtf8(proc.name);
+    entry[flutter::EncodableValue("appType")] = proc.app_type;
+    list.emplace_back(std::move(entry));
+  }
+  return list;
+}
+
+void BestEffortZeroWipeFile(const std::wstring& path) {
+  constexpr LONGLONG kMaxWipeBytes = 64LL * 1024 * 1024;
+  HANDLE h = ::CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return;
+
+  LARGE_INTEGER file_size{};
+  if (::GetFileSizeEx(h, &file_size) && file_size.QuadPart > 0 &&
+      file_size.QuadPart <= kMaxWipeBytes) {
+    std::vector<BYTE> zeros(64 * 1024, 0);
+    LONGLONG remaining = file_size.QuadPart;
+    while (remaining > 0) {
+      DWORD to_write = static_cast<DWORD>(
+          std::min<LONGLONG>(remaining, static_cast<LONGLONG>(zeros.size())));
+      DWORD written = 0;
+      if (!::WriteFile(h, zeros.data(), to_write, &written, nullptr) ||
+          written == 0) {
+        break;
+      }
+      remaining -= written;
+    }
+    ::FlushFileBuffers(h);
+  }
+  LARGE_INTEGER zero_pos{};
+  if (::SetFilePointerEx(h, zero_pos, nullptr, FILE_BEGIN)) {
+    ::SetEndOfFile(h);
+  }
+  ::CloseHandle(h);
+}
+
+bool DeletePathNoFollow(const std::wstring& path, bool shred_content) {
+  DWORD attrs = ::GetFileAttributesW(path.c_str());
+  if (attrs == INVALID_FILE_ATTRIBUTES) {
+    return true;
+  }
+
+  // Never traverse into symlinks / directory junctions (reparse points).
+  if ((attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+    if ((attrs & FILE_ATTRIBUTE_READONLY) != 0) {
+      ::SetFileAttributesW(path.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY);
+    }
+    if ((attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+      return ::RemoveDirectoryW(path.c_str()) != FALSE;
+    }
+    return ::DeleteFileW(path.c_str()) != FALSE;
+  }
+
+  constexpr DWORD kRestrictiveAttrs =
+      FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM;
+  if ((attrs & kRestrictiveAttrs) != 0) {
+    ::SetFileAttributesW(path.c_str(), attrs & ~kRestrictiveAttrs);
+  }
+
+  if ((attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+    std::wstring pattern = path + L"\\*";
+    WIN32_FIND_DATAW fd{};
+    HANDLE find = ::FindFirstFileW(pattern.c_str(), &fd);
+    if (find != INVALID_HANDLE_VALUE) {
+      do {
+        if (::wcscmp(fd.cFileName, L".") == 0 ||
+            ::wcscmp(fd.cFileName, L"..") == 0) {
+          continue;
+        }
+        std::wstring child = path + L"\\" + fd.cFileName;
+        if (!DeletePathNoFollow(child, shred_content)) {
+          ::FindClose(find);
+          return false;
+        }
+      } while (::FindNextFileW(find, &fd));
+      ::FindClose(find);
+    }
+    return ::RemoveDirectoryW(path.c_str()) != FALSE;
+  }
+
+  if (shred_content) {
+    BestEffortZeroWipeFile(path);
+  }
+  return ::DeleteFileW(path.c_str()) != FALSE;
 }
 
 std::vector<std::wstring> ExtractHDropPaths(HDROP hdrop) {
@@ -485,6 +682,11 @@ void DropHubChannel::NotifyFilesDropped(
       std::make_unique<flutter::EncodableValue>(std::move(paths)));
 }
 
+void DropHubChannel::NotifySecondInstance() {
+  if (!channel_) return;
+  channel_->InvokeMethod("onSecondInstanceLaunched", nullptr);
+}
+
 void DropHubChannel::HandleDropFiles(HDROP hdrop) {
   if (!hdrop || !channel_) return;
   auto raw_paths = ExtractHDropPaths(hdrop);
@@ -578,6 +780,9 @@ void DropHubChannel::HandleMethodCall(
 
   if (call.method_name() == "forceDelete") {
     std::wstring path;
+    bool unlock_processes = true;
+    bool shred_content = true;
+    bool schedule_on_reboot = false;
     if (args) {
       auto it = args->find(flutter::EncodableValue("path"));
       if (it != args->end()) {
@@ -585,14 +790,27 @@ void DropHubChannel::HandleMethodCall(
           path = Utf8ToWide(*s);
         }
       }
+      auto it_unlock = args->find(flutter::EncodableValue("unlockProcesses"));
+      if (it_unlock != args->end()) {
+        if (const auto* b = std::get_if<bool>(&it_unlock->second)) {
+          unlock_processes = *b;
+        }
+      }
+      auto it_shred = args->find(flutter::EncodableValue("shredContent"));
+      if (it_shred != args->end()) {
+        if (const auto* b = std::get_if<bool>(&it_shred->second)) {
+          shred_content = *b;
+        }
+      }
+      auto it_reboot = args->find(flutter::EncodableValue("scheduleOnReboot"));
+      if (it_reboot != args->end()) {
+        if (const auto* b = std::get_if<bool>(&it_reboot->second)) {
+          schedule_on_reboot = *b;
+        }
+      }
     }
-    std::string error;
-    bool ok = ForceDeletePath(path, &error);
-    if (ok) {
-      result->Success(flutter::EncodableValue(true));
-    } else {
-      result->Error("FORCE_DELETE_FAILED", error);
-    }
+    result->Success(flutter::EncodableValue(ForceDeletePath(
+        path, unlock_processes, shred_content, schedule_on_reboot)));
     return;
   }
 
@@ -727,81 +945,138 @@ flutter::EncodableList DropHubChannel::PickFiles() {
 
 flutter::EncodableList DropHubChannel::GetLockingProcesses(
     const std::wstring& path) {
-  flutter::EncodableList list;
-  if (path.empty()) return list;
-
-  DWORD session_handle = 0;
-  WCHAR session_key[CCH_RM_SESSION_KEY + 1] = {0};
-  if (::RmStartSession(&session_handle, 0, session_key) != ERROR_SUCCESS) {
-    return list;
-  }
-
-  LPCWSTR files[] = {path.c_str()};
-  if (::RmRegisterResources(session_handle, 1, files, 0, nullptr, 0, nullptr) ==
-      ERROR_SUCCESS) {
-    UINT needed = 0;
-    UINT affected = 0;
-    DWORD reason = 0;
-    DWORD status =
-        ::RmGetList(session_handle, &needed, &affected, nullptr, &reason);
-    if (status == ERROR_MORE_DATA && needed > 0) {
-      std::vector<RM_PROCESS_INFO> procs(needed);
-      affected = needed;
-      if (::RmGetList(session_handle, &needed, &affected, procs.data(),
-                      &reason) == ERROR_SUCCESS) {
-        for (UINT i = 0; i < affected; ++i) {
-          flutter::EncodableMap entry;
-          entry[flutter::EncodableValue("pid")] =
-              static_cast<int64_t>(procs[i].Process.dwProcessId);
-          entry[flutter::EncodableValue("name")] =
-              WideToUtf8(procs[i].strAppName);
-          entry[flutter::EncodableValue("appType")] =
-              static_cast<int32_t>(procs[i].ApplicationType);
-          list.emplace_back(std::move(entry));
-        }
-      }
-    }
-  }
-
-  ::RmEndSession(session_handle);
-  return list;
+  return EncodeLockingProcesses(QueryLockingProcessesInternal(path));
 }
 
 bool DropHubChannel::TerminateTargetProcess(DWORD pid) {
-  if (pid == 0 || pid == ::GetCurrentProcessId()) return false;
-  HANDLE proc = ::OpenProcess(PROCESS_TERMINATE, FALSE, pid);
+  if (pid == 0 || pid == 4 || pid == ::GetCurrentProcessId()) return false;
+  HANDLE proc = ::OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
   if (!proc) return false;
   BOOL ok = ::TerminateProcess(proc, 1);
+  if (ok != FALSE) {
+    ::WaitForSingleObject(proc, 600);
+  }
   ::CloseHandle(proc);
   return ok != FALSE;
 }
 
-bool DropHubChannel::ForceDeletePath(const std::wstring& path,
-                                     std::string* error_out) {
+flutter::EncodableMap DropHubChannel::ForceDeletePath(
+    const std::wstring& path,
+    bool unlock_processes,
+    bool shred_content,
+    bool schedule_on_reboot) {
+  flutter::EncodableMap resp;
+  flutter::EncodableList killed_list;
+  flutter::EncodableList remaining_list;
+
   if (IsProtectedSystemPath(path)) {
-    if (error_out) *error_out = "Protected system path cannot be deleted";
-    return false;
+    resp[flutter::EncodableValue("ok")] = flutter::EncodableValue(false);
+    resp[flutter::EncodableValue("status")] =
+        flutter::EncodableValue("protected");
+    resp[flutter::EncodableValue("error")] =
+        flutter::EncodableValue("Protected system or user root path cannot be shredded");
+    resp[flutter::EncodableValue("killedProcesses")] = killed_list;
+    resp[flutter::EncodableValue("remainingLocks")] = remaining_list;
+    return resp;
   }
+
   DWORD attrs = ::GetFileAttributesW(path.c_str());
   if (attrs == INVALID_FILE_ATTRIBUTES) {
-    if (error_out) *error_out = "File or directory does not exist";
-    return false;
+    resp[flutter::EncodableValue("ok")] = flutter::EncodableValue(false);
+    resp[flutter::EncodableValue("status")] =
+        flutter::EncodableValue("not_found");
+    resp[flutter::EncodableValue("error")] =
+        flutter::EncodableValue("File or directory does not exist");
+    resp[flutter::EncodableValue("killedProcesses")] = killed_list;
+    resp[flutter::EncodableValue("remainingLocks")] = remaining_list;
+    return resp;
   }
-  if ((attrs & FILE_ATTRIBUTE_READONLY) != 0) {
-    ::SetFileAttributesW(path.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY);
-  }
-  if ((attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
-    if (!DeleteDirectoryRecursive(path)) {
-      if (error_out) *error_out = "Failed to delete directory (may still be locked)";
-      return false;
+
+  // Fast path: attempt direct non-following shred/delete first.
+  bool deleted = DeletePathNoFollow(path, shred_content);
+
+  // If still present and unlocking is enabled, detect and terminate safe
+  // user-space locking processes, wait for handle release, then retry.
+  if (!deleted && unlock_processes &&
+      (attrs & FILE_ATTRIBUTE_REPARSE_POINT) == 0) {
+    auto locks = QueryLockingProcessesInternal(path);
+    DWORD current_pid = ::GetCurrentProcessId();
+    for (const auto& proc : locks) {
+      if (proc.pid == 0 || proc.pid == 4 || proc.pid == current_pid) {
+        continue;
+      }
+      // Never auto-terminate critical OS processes or the Windows Explorer shell.
+      if (proc.app_type == static_cast<int32_t>(RmCritical) ||
+          proc.app_type == static_cast<int32_t>(RmExplorer)) {
+        continue;
+      }
+      if (TerminateTargetProcess(proc.pid)) {
+        std::string label =
+            WideToUtf8(proc.name) + " (PID: " + std::to_string(proc.pid) + ")";
+        killed_list.emplace_back(std::move(label));
+      }
     }
-    return true;
+
+    for (int attempt = 0; attempt < 4 && !deleted; ++attempt) {
+      ::Sleep(100);
+      deleted = DeletePathNoFollow(path, shred_content);
+    }
   }
-  if (!::DeleteFileW(path.c_str())) {
-    if (error_out) *error_out = "Failed to delete file (unlock locking processes first)";
-    return false;
+
+  if (deleted) {
+    resp[flutter::EncodableValue("ok")] = flutter::EncodableValue(true);
+    resp[flutter::EncodableValue("status")] =
+        flutter::EncodableValue("deleted");
+    resp[flutter::EncodableValue("scheduledOnReboot")] =
+        flutter::EncodableValue(false);
+    resp[flutter::EncodableValue("killedProcesses")] = killed_list;
+    resp[flutter::EncodableValue("remainingLocks")] = remaining_list;
+    return resp;
   }
-  return true;
+
+  auto remaining = QueryLockingProcessesInternal(path);
+  remaining_list = EncodeLockingProcesses(remaining);
+
+  if (schedule_on_reboot) {
+    if (::MoveFileExW(path.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT) !=
+        FALSE) {
+      resp[flutter::EncodableValue("ok")] = flutter::EncodableValue(true);
+      resp[flutter::EncodableValue("status")] =
+          flutter::EncodableValue("scheduled_reboot");
+      resp[flutter::EncodableValue("scheduledOnReboot")] =
+          flutter::EncodableValue(true);
+      resp[flutter::EncodableValue("killedProcesses")] = killed_list;
+      resp[flutter::EncodableValue("remainingLocks")] = remaining_list;
+      return resp;
+    }
+    DWORD err = ::GetLastError();
+    std::string err_msg =
+        err == ERROR_ACCESS_DENIED
+            ? "Scheduling delete on reboot requires administrator privileges"
+            : "Failed to schedule delete on reboot";
+    resp[flutter::EncodableValue("ok")] = flutter::EncodableValue(false);
+    resp[flutter::EncodableValue("status")] =
+        flutter::EncodableValue(err == ERROR_ACCESS_DENIED ? "need_admin" : "locked");
+    resp[flutter::EncodableValue("scheduledOnReboot")] =
+        flutter::EncodableValue(false);
+    resp[flutter::EncodableValue("error")] = flutter::EncodableValue(err_msg);
+    resp[flutter::EncodableValue("killedProcesses")] = killed_list;
+    resp[flutter::EncodableValue("remainingLocks")] = remaining_list;
+    return resp;
+  }
+
+  std::string err_msg =
+      remaining.empty()
+          ? "Failed to delete (may be locked by elevated/system process)"
+          : "Path is still locked by remaining processes";
+  resp[flutter::EncodableValue("ok")] = flutter::EncodableValue(false);
+  resp[flutter::EncodableValue("status")] = flutter::EncodableValue("locked");
+  resp[flutter::EncodableValue("scheduledOnReboot")] =
+      flutter::EncodableValue(false);
+  resp[flutter::EncodableValue("error")] = flutter::EncodableValue(err_msg);
+  resp[flutter::EncodableValue("killedProcesses")] = killed_list;
+  resp[flutter::EncodableValue("remainingLocks")] = remaining_list;
+  return resp;
 }
 
 bool DropHubChannel::OpenInExplorer(const std::wstring& path) {

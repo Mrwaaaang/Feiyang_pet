@@ -24,7 +24,7 @@ if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
   --onedir `
   --noconfirm `
   --clean `
-  --console `
+  --noconsole `
   --name csmark_remover `
   --distpath $DistDir `
   --workpath $WorkDir `

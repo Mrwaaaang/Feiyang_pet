@@ -14,17 +14,21 @@ class DropHubService extends ChangeNotifier {
 
   final List<DropStashItem> _stash = [];
   int _dropSignal = 0;
+  int _activateSignal = 0;
   List<DropStashItem> _lastDroppedBatch = const [];
   bool _isDraggingOver = false;
   int _draggingFileCount = 0;
 
   bool _pdfCleaning = false;
+  bool _pdfCancelled = false;
+  Process? _pdfProcess;
   PdfCleanProgress? _pdfProgress;
   PdfCleanSummary? _lastPdfSummary;
   String? _lastPdfError;
 
   List<DropStashItem> get stash => List.unmodifiable(_stash);
   int get dropSignal => _dropSignal;
+  int get activateSignal => _activateSignal;
   List<DropStashItem> get lastDroppedBatch => _lastDroppedBatch;
   bool get isDraggingOver => _isDraggingOver;
   int get draggingFileCount => _draggingFileCount;
@@ -55,6 +59,9 @@ class DropHubService extends ChangeNotifier {
               : int.tryParse('$rawCount') ?? 0;
           setDragState(entering: entering, fileCount: count);
         }
+      } else if (call.method == 'onSecondInstanceLaunched') {
+        _activateSignal++;
+        notifyListeners();
       }
       return null;
     });
@@ -223,19 +230,70 @@ class DropHubService extends ChangeNotifier {
     }
   }
 
-  Future<({bool ok, String? error})> forceDelete(String path) async {
+  Future<ForceDeleteResult> forceDelete(
+    String path, {
+    bool unlockProcesses = true,
+    bool shredContent = true,
+    bool scheduleOnReboot = false,
+  }) async {
     try {
-      final ok = await _channel.invokeMethod<bool>('forceDelete', {
+      final raw = await _channel.invokeMethod<Object?>('forceDelete', {
         'path': path,
+        'unlockProcesses': unlockProcesses,
+        'shredContent': shredContent,
+        'scheduleOnReboot': scheduleOnReboot,
       });
-      if (ok == true) {
+
+      ForceDeleteResult result;
+      if (raw is bool) {
+        result = ForceDeleteResult(
+          ok: raw,
+          status: raw ? 'deleted' : 'failed',
+          error: raw ? null : '强删粉碎失败',
+        );
+      } else if (raw is Map<Object?, Object?>) {
+        final ok = raw['ok'] == true;
+        final status = (raw['status'] as String?) ?? (ok ? 'deleted' : 'failed');
+        final killedRaw = raw['killedProcesses'];
+        final killed = killedRaw is List<Object?>
+            ? killedRaw.whereType<String>().toList()
+            : const <String>[];
+        final locksRaw = raw['remainingLocks'];
+        final remainingLocks = locksRaw is List<Object?>
+            ? locksRaw
+                  .whereType<Map<Object?, Object?>>()
+                  .map(LockingProcessInfo.fromMap)
+                  .toList()
+            : const <LockingProcessInfo>[];
+        result = ForceDeleteResult(
+          ok: ok,
+          status: status,
+          killedProcesses: killed,
+          remainingLocks: remainingLocks,
+          scheduledOnReboot:
+              raw['scheduledOnReboot'] == true || status == 'scheduled_reboot',
+          error: raw['error'] as String?,
+        );
+      } else {
+        result = const ForceDeleteResult(
+          ok: false,
+          status: 'failed',
+          error: '强删粉碎返回异常',
+        );
+      }
+
+      if (result.ok && !result.scheduledOnReboot) {
         _stash.removeWhere((item) => item.path == path);
         notifyListeners();
         unawaited(_persistStash());
       }
-      return (ok: ok ?? false, error: null);
+      return result;
     } on PlatformException catch (e) {
-      return (ok: false, error: e.message ?? '强制删除失败');
+      return ForceDeleteResult(
+        ok: false,
+        status: 'failed',
+        error: e.message ?? '强删粉碎失败',
+      );
     }
   }
 
@@ -309,6 +367,7 @@ class DropHubService extends ChangeNotifier {
     }
 
     _pdfCleaning = true;
+    _pdfCancelled = false;
     _pdfProgress = null;
     _lastPdfSummary = null;
     _lastPdfError = null;
@@ -321,6 +380,7 @@ class DropHubService extends ChangeNotifier {
 
     try {
       final process = await Process.start(cmd.executable, args);
+      _pdfProcess = process;
       final stderrBuffer = StringBuffer();
       unawaited(
         process.stderr
@@ -374,6 +434,10 @@ class DropHubService extends ChangeNotifier {
       }
 
       final exitCode = await process.exitCode;
+      if (_pdfCancelled) {
+        _lastPdfError = '已取消 PDF 去水印任务';
+        return null;
+      }
       if (_lastPdfSummary == null && exitCode != 0) {
         _lastPdfError = stderrBuffer.isEmpty
             ? '去水印进程异常退出（code=$exitCode）'
@@ -381,11 +445,32 @@ class DropHubService extends ChangeNotifier {
       }
       return _lastPdfSummary;
     } catch (e) {
-      _lastPdfError = '启动去水印工具失败: $e';
+      if (_pdfCancelled) {
+        _lastPdfError = '已取消 PDF 去水印任务';
+      } else {
+        _lastPdfError = '启动去水印工具失败: $e';
+      }
       return null;
     } finally {
+      _pdfProcess = null;
       _pdfCleaning = false;
       notifyListeners();
     }
+  }
+
+  /// 取消当前正在运行的 PDF 去水印 worker，避免应用退出或用户中止时留下孤儿进程。
+  void cancelPdfWatermarkRemoval() {
+    final proc = _pdfProcess;
+    if (proc == null) return;
+    _pdfCancelled = true;
+    proc.kill();
+    _pdfProcess = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    cancelPdfWatermarkRemoval();
+    super.dispose();
   }
 }

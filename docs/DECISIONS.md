@@ -153,3 +153,15 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 - **点击仲裁与行为开关**：`PetTapArbiter` 仲裁单击、双击开面板与 3+ 连戳生气；`ConfigProvider` 持久化 11 项行为开关（含 `silentCourseReminderEnabled` 与 `doubleTapPanelEnabled`）；面板新增独立「互动说明」Tab（索引 `4`），`README.md` 与 `docs/ARCHITECTURE.md` 同步维护技术与用户双视角说明。
 
 **验证**：单元测试与组件测试全量通过，`flutter analyze` 0 error/warning，Windows Release 构建并实机复验。
+
+## ADR-015 发布加固：单实例保护、真正解除占用粉碎与异常兜底
+
+**背景**：首次公开 Release 前的质量审计发现多项隐患：缺乏单实例互斥导致双开互抢热键与配置；`main.cpp` 首帧抢先 `Show()` 产生大窗闪烁；无全局异常日志与透明降级；`DeleteDirectoryRecursive` 未拦截符号链接/目录联接且强删只是简单删除而非解除占用粉碎；`csmark_worker.py` 宽泛匹配 `"cs"` 可能误删批注且 `--console` 弹黑框；开机自启调用 `reg` 子进程且未校验便携版路径变化；多屏与任务栏工作区未按显示器 DPI 独立折算。
+
+**决定**：
+- **单实例与防闪烁**：`windows/runner/main.cpp` 使用 `Local\FeiyangPet_SingleInstance_Mutex` 保证单实例，二次启动通过自定义消息 `FeiyangPet_ActivateInstance` 唤起已有窗口；移除 `flutter_window.cpp` 中 `SetNextFrameCallback` 的抢先 `Show()`，完全交由 `window_manager.waitUntilReadyToShow` 控制首次显身。
+- **真正解除占用并粉碎**：`windows/runner/drop_hub_channel.cpp` 对路径剥离 `\\?\` / `\\?\UNC\` 前缀后保护系统目录与用户根目录（profile/desktop/documents 根本身），递归操作全面拦截 `FILE_ATTRIBUTE_REPARSE_POINT`（仅移除链接节点本身）；`GetLockingProcesses` 扩展支持目录枚举；`ForceDeletePath` 按「直接粉碎（≤64MB 普通文件单遍零覆写 + 截断）→ 自动结束非系统/非 Explorer 占用进程并等待句柄释放重试 → 可选 `MOVEFILE_DELAY_UNTIL_REBOOT` 重启后删除兜底」执行，返回结构化结果给 Dart 层展示。
+- **异常兜底、多屏与系统集成**：新增 `lib/core/app_logger.dart` 并接入 `runZonedGuarded` / `FlutterError.onError` / `PlatformDispatcher.instance.onError` 落盘 `crash.log`（256KB 限容）；透明合成失败降级记录日志而不崩溃；`WindowService` 改为按 `MonitorFromPoint` + `rcWork` + `GetDpiForMonitor` 计算多屏工作区；`AutostartService` 改用 Win32 注册表 API 并校验 exe 路径一致性；`PetShell` 开启 `setPreventClose(true)` 处理面板/桌宠关闭清理。
+- **Worker 与打包合规**：`csmark_worker.py` 收紧批注匹配规则避免误删，`build_worker.ps1` 改 `--noconsole`，`DropHubService` 持有进程句柄支持取消与退出清理；补齐 `assets/fonts/OFL.txt`、`AboutTab` 的 `--dart-define=APP_VERSION` 注入与开源致谢，并新增 `tool/package_release.ps1` 一键产出便携 ZIP 与 `SHA256SUMS.txt`。
+
+**权衡**：零字节单遍覆写主要针对机械盘/基础文件粉碎，在 SSD 损耗均衡与日志型文件系统下不能保证物理介质绝对不可恢复；重启后删除需要管理员权限，界面已给出明确提示。

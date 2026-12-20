@@ -32,6 +32,9 @@ class FlutterWindow : public Win32Window {
 
   // Native drop-hub bridge for WM_DROPFILES, DoDragDrop, and file tools.
   std::unique_ptr<DropHubChannel> drop_hub_channel_;
+
+  // Registered window message for activating an already-running instance.
+  UINT activate_message_ = 0;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

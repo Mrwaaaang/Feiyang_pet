@@ -1,0 +1,155 @@
+# Builds a reproducible Windows Release portable ZIP package for Feiyang Pet.
+# Usage (PowerShell 5+):
+#   powershell -ExecutionPolicy Bypass -File tool\package_release.ps1
+#   powershell -ExecutionPolicy Bypass -File tool\package_release.ps1 -Version 0.1.0
+#   powershell -ExecutionPolicy Bypass -File tool\package_release.ps1 -SkipWorker -SkipChecks
+
+param(
+  [string]$Version = "",
+  [switch]$SkipWorker,
+  [switch]$SkipChecks
+)
+
+$ErrorActionPreference = "Stop"
+
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RepoRoot = (Resolve-Path (Join-Path $ScriptDir "..")).Path
+Set-Location $RepoRoot
+
+function Resolve-FlutterBat {
+  $cmd = Get-Command flutter.bat -ErrorAction SilentlyContinue
+  if ($cmd) { return $cmd.Source }
+  $cmd2 = Get-Command flutter -ErrorAction SilentlyContinue
+  if ($cmd2) { return $cmd2.Source }
+  $candidates = @(
+    "C:\flutter\bin\flutter.bat",
+    "D:\flutter\bin\flutter.bat"
+  )
+  foreach ($candidate in $candidates) {
+    if (Test-Path $candidate) { return $candidate }
+  }
+  throw "Could not find Flutter SDK. Add flutter to PATH or install to C:\flutter or D:\flutter."
+}
+
+$Flutter = Resolve-FlutterBat
+Write-Host "Using Flutter: $Flutter"
+
+# Read version from pubspec.yaml if not explicitly provided.
+if ([string]::IsNullOrWhiteSpace($Version)) {
+  $pubspecLines = Get-Content (Join-Path $RepoRoot "pubspec.yaml")
+  foreach ($line in $pubspecLines) {
+    if ($line -match '^\s*version:\s*([0-9A-Za-z.\-+]+)\s*$') {
+      $Version = $Matches[1]
+      break
+    }
+  }
+}
+if ([string]::IsNullOrWhiteSpace($Version)) {
+  throw "Failed to determine app version from pubspec.yaml."
+}
+
+$CleanVersion = $Version.Trim()
+if ($CleanVersion.StartsWith("v")) {
+  $CleanVersion = $CleanVersion.Substring(1)
+}
+$PlusIdx = $CleanVersion.IndexOf("+")
+if ($PlusIdx -ge 0) {
+  $CleanVersion = $CleanVersion.Substring(0, $PlusIdx)
+}
+Write-Host "Packaging version: v$CleanVersion"
+
+if (-not $SkipChecks) {
+  Write-Host "=== Step 1/5: Static analysis (fail on errors only) ==="
+  $prevEAP = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  $analyzeOutput = & $Flutter analyze --no-pub 2>&1 | ForEach-Object { "$_" }
+  $ErrorActionPreference = $prevEAP
+  $analyzeOutput | ForEach-Object { Write-Host $_ }
+  $analyzeErrors = $analyzeOutput | Where-Object { $_ -match '^\s*error\s+-' }
+  if ($analyzeErrors) {
+    throw "flutter analyze reported error-level issues."
+  }
+
+  Write-Host "=== Step 2/5: Flutter unit & widget tests ==="
+  & $Flutter test --no-pub
+  if ($LASTEXITCODE -ne 0) { throw "flutter test failed." }
+
+  Write-Host "=== Step 3/5: Mascot asset & PDF worker checks ==="
+  python (Join-Path $RepoRoot "tool\gen_mascot.py") --check
+  if ($LASTEXITCODE -ne 0) { throw "gen_mascot.py --check failed." }
+
+  python (Join-Path $RepoRoot "tool\gen_icon.py") --check
+  if ($LASTEXITCODE -ne 0) { throw "gen_icon.py --check failed." }
+
+  $prevEAP = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  python (Join-Path $RepoRoot "tool\csmark_remover\test_csmark_worker.py")
+  $workerTestExit = $LASTEXITCODE
+  $ErrorActionPreference = $prevEAP
+  if ($workerTestExit -ne 0) { throw "test_csmark_worker.py failed." }
+}
+
+Write-Host "=== Step 4/5: Building Flutter Windows Release ==="
+& $Flutter build windows --release --dart-define="APP_VERSION=$CleanVersion"
+if ($LASTEXITCODE -ne 0) { throw "flutter build windows --release failed." }
+
+$WorkerDist = Join-Path $RepoRoot "build\worker_dist\csmark_remover"
+if (-not $SkipWorker) {
+  Write-Host "=== Building csmark_remover worker (--noconsole) ==="
+  powershell -ExecutionPolicy Bypass -File (Join-Path $RepoRoot "tool\csmark_remover\build_worker.ps1")
+  if ($LASTEXITCODE -ne 0) { throw "build_worker.ps1 failed." }
+}
+
+Write-Host "=== Step 5/5: Staging release bundle & ZIP ==="
+$ReleaseBuildDir = Join-Path $RepoRoot "build\windows\x64\runner\Release"
+if (-not (Test-Path (Join-Path $ReleaseBuildDir "feiyang_pet.exe"))) {
+  throw "Release executable not found at $ReleaseBuildDir\feiyang_pet.exe"
+}
+
+$ReleaseRoot = Join-Path $RepoRoot "build\release"
+$BundleName = "FeiyangPet-v$CleanVersion-windows-x64"
+$StageDir = Join-Path $ReleaseRoot $BundleName
+$ZipPath = Join-Path $ReleaseRoot "$BundleName.zip"
+$ChecksumPath = Join-Path $ReleaseRoot "SHA256SUMS.txt"
+
+if (Test-Path $StageDir) {
+  Remove-Item -Path $StageDir -Recurse -Force
+}
+if (Test-Path $ZipPath) {
+  Remove-Item -Path $ZipPath -Force
+}
+New-Item -ItemType Directory -Path $StageDir -Force | Out-Null
+
+Copy-Item -Path (Join-Path $ReleaseBuildDir "*") -Destination $StageDir -Recurse -Force
+
+# Bundle standalone PDF watermark worker if available.
+$WorkerExe = Join-Path $WorkerDist "csmark_remover.exe"
+if (Test-Path $WorkerExe) {
+  $TargetWorkerDir = Join-Path $StageDir "tools\csmark_remover"
+  New-Item -ItemType Directory -Path $TargetWorkerDir -Force | Out-Null
+  Copy-Item -Path (Join-Path $WorkerDist "*") -Destination $TargetWorkerDir -Recurse -Force
+} else {
+  Write-Warning "csmark_remover.exe not found at $WorkerExe. PDF watermark removal will require Python + PyMuPDF."
+}
+
+# Bundle open-source & font license notices.
+Copy-Item -Path (Join-Path $RepoRoot "LICENSE") -Destination (Join-Path $StageDir "LICENSE") -Force
+Copy-Item -Path (Join-Path $RepoRoot "docs\THIRD-PARTY.md") -Destination (Join-Path $StageDir "THIRD-PARTY.md") -Force
+$LicensesDir = Join-Path $StageDir "licenses"
+New-Item -ItemType Directory -Path $LicensesDir -Force | Out-Null
+Copy-Item -Path (Join-Path $RepoRoot "assets\fonts\OFL.txt") -Destination (Join-Path $LicensesDir "OFL.txt") -Force
+
+Compress-Archive -Path $StageDir -DestinationPath $ZipPath -Force
+
+$Hash = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$ZipFileName = Split-Path -Leaf $ZipPath
+$ChecksumLine = "$Hash  $ZipFileName"
+Set-Content -Path $ChecksumPath -Value $ChecksumLine -Encoding ascii
+
+$ZipSizeMb = [Math]::Round(((Get-Item $ZipPath).Length / 1MB), 2)
+Write-Host ""
+Write-Host "Release bundle ready:"
+Write-Host "  ZIP:    $ZipPath ($ZipSizeMb MB)"
+Write-Host "  SHA256: $Hash"
+Write-Host "  Sums:   $ChecksumPath"
+Write-Host "Note: verify on a clean x64 Windows machine (VC++ Redistributable, transparency, click-through, Drop Hub)."

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../fy/fy.dart';
 import '../mascot/mascot_config.dart';
@@ -16,6 +16,16 @@ class AboutTab extends StatelessWidget {
   final DateTime? now;
 
   static const _repoUrl = 'https://github.com/gkxqh/Feiyang_pet';
+  static const _rawVersion = String.fromEnvironment(
+    'APP_VERSION',
+    defaultValue: '0.1.0',
+  );
+
+  static String get _displayVersion {
+    final trimmed = _rawVersion.trim();
+    if (trimmed.isEmpty) return 'v0.1.0';
+    return trimmed.startsWith('v') ? trimmed : 'v$trimmed';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,7 +85,8 @@ class AboutTab extends StatelessWidget {
                         spacing: 8,
                         runSpacing: 6,
                         children: [
-                          const FyTag('v0.1.0'),
+                          FyTag(_displayVersion),
+                          const FyTag('AGPL-3.0'),
                           if (override != null && override.isActive)
                             FyTag(
                               '默认：${config.pose.label} · 桌宠：${override.displayPose.label}（${override.shortLabel}）',
@@ -111,6 +122,26 @@ class AboutTab extends StatelessWidget {
             cn: '仓库',
             children: [
               FyKV('GitHub', _repoUrl, last: true),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        const FyIn(
+          index: 3,
+          child: FySection(
+            en: 'license',
+            cn: '开源与致谢',
+            children: [
+              FyKV('形象初稿', 'MisakaMikotoOmO (misakamikoto.com.cn)'),
+              FyKV('本项目协议', 'AGPL-3.0'),
+              FyKV('课表与认证', 'Bugaoshan · AGPL-3.0'),
+              FyKV('PDF 去水印', 'CSMarkRemover (MIT) · PyMuPDF (AGPL-3.0)'),
+              FyKV('字体', 'Chakra Petch · IBM Plex Mono (SIL OFL 1.1)'),
+              FyKV(
+                '其他依赖',
+                'dart_sm · scu_ocr_lite (Apache-2.0)',
+                last: true,
+              ),
             ],
           ),
         ),

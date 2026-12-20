@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../fy/fy.dart';
-import '../mascot/mascot_assets.dart';
 import '../mascot/mascot_config.dart';
 import '../mascot/mascot_widget.dart';
 import '../pet/director/pet_facts.dart';

@@ -79,6 +79,8 @@ class _PetShellState extends State<PetShell> with WindowListener {
   int _panelInitialTab = 0;
   bool _openDropHubOnPanel = false;
   int _lastDropSignal = 0;
+  int _lastActivateSignal = 0;
+  bool _quitting = false;
 
   @override
   void initState() {
@@ -140,9 +142,15 @@ class _PetShellState extends State<PetShell> with WindowListener {
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      unawaited(_revealInitialPetWindow());
       unawaited(_bootDirector());
       _setupSystem();
     });
+  }
+
+  Future<void> _revealInitialPetWindow() async {
+    if (_panelMode || _userHidden || _autoHidden) return;
+    await WindowService.instance.showPetWindow();
   }
 
   void _onDirectorChanged() {
@@ -279,6 +287,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
       toggleLabel: _toggleLabel,
     );
     await _tray!.init();
+    await windowManager.setPreventClose(true);
     if (!mounted) return;
     _lastTrayMenuKey =
         '${_focusLabel(context.read<FocusProvider>())}|${_toggleLabel()}';
@@ -318,6 +327,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
     if (!mounted) return;
     _director.clearActivePerformance();
     // 先置位再改窗口几何，避免中间的移动事件被当成桌宠拖动落盘
+    final anchorPos = context.read<ConfigProvider>().position;
     setState(() {
       _shelfMode = false;
       _shelfAutoOpened = false;
@@ -325,7 +335,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
       _openDropHubOnPanel = openDropHub;
       _panelMode = true;
     });
-    await WindowService.instance.enterPanel();
+    await WindowService.instance.enterPanel(anchorPosition: anchorPos);
   }
 
   /// 桌宠 → 侧边中转抽屉：自动朝屏幕内侧展开，不打断当前桌面工作流。
@@ -392,9 +402,11 @@ class _PetShellState extends State<PetShell> with WindowListener {
       await windowManager.hide();
       return;
     }
-    await windowManager.show();
-    // 面板不是悬浮物，不抢置顶
-    if (!_panelMode) await windowManager.setAlwaysOnTop(true);
+    if (_panelMode) {
+      await windowManager.show();
+    } else {
+      await WindowService.instance.showPetWindow();
+    }
     _checkCourseReminder();
   }
 
@@ -421,11 +433,50 @@ class _PetShellState extends State<PetShell> with WindowListener {
     }
   }
 
+  @override
+  void onWindowClose() {
+    if (_quitting) return;
+    if (_panelMode) {
+      unawaited(_closePanel());
+      return;
+    }
+    unawaited(_quit());
+  }
+
   Future<void> _quit() async {
-    await _savePosition();
+    if (_quitting) return;
+    _quitting = true;
+    _saveTimer?.cancel();
+    _shelfRetractTimer?.cancel();
+    _scheduleReminderTimer?.cancel();
     _watcher?.stop();
-    await _hotkeys?.dispose();
-    await _tray?.dispose();
+    _dropHub.cancelPdfWatermarkRemoval();
+
+    // 先保存位置并立刻隐藏窗口，让用户点击「退出」后视觉上立即响应。
+    try {
+      await _savePosition().timeout(const Duration(milliseconds: 300));
+    } catch (_) {}
+    try {
+      await windowManager.hide().timeout(const Duration(milliseconds: 200));
+    } catch (_) {}
+
+    // 并行清理热键、托盘与关闭拦截，且加超时兜底，避免单个系统插件阻塞退出。
+    await Future.wait([
+      if (_hotkeys != null)
+        _hotkeys!
+            .dispose()
+            .timeout(const Duration(milliseconds: 500))
+            .catchError((_) {}),
+      if (_tray != null)
+        _tray!
+            .dispose()
+            .timeout(const Duration(milliseconds: 500))
+            .catchError((_) {}),
+      windowManager
+          .setPreventClose(false)
+          .timeout(const Duration(milliseconds: 300))
+          .catchError((_) {}),
+    ]);
     await WindowService.instance.quit();
   }
 
@@ -452,6 +503,23 @@ class _PetShellState extends State<PetShell> with WindowListener {
   void _onDropHubChanged() {
     if (!mounted) return;
     final hub = context.read<DropHubService>();
+    if (hub.activateSignal != _lastActivateSignal) {
+      _lastActivateSignal = hub.activateSignal;
+      _userHidden = false;
+      _autoHidden = false;
+      _suppressAutoHide = false;
+      unawaited(_syncVisibility());
+      _refreshTrayMenuIfNeeded();
+      if (!_panelMode) {
+        unawaited(
+          _director.sayNotice(
+            '我在这里哦~',
+            priority: PetPriority.system,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    }
     _director.updateWorld(isDraggingFileOver: hub.isDraggingOver);
 
     final dragging = hub.isDraggingOver;

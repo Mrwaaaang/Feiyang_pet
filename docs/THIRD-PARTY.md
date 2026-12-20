@@ -1,4 +1,4 @@
-# 第三方与许可
+﻿# 第三方与许可
 
 ## 本项目的许可
 
@@ -20,6 +20,14 @@ Copyright (c) The-Brotherhood-of-SCU 及贡献者。
 - `PyMuPDF`（`fitz`）：<https://github.com/pymupdf/PyMuPDF>（AGPL-3.0 许可）
   - 复用范围：作为本地 PDF 处理 Worker 的底层解析与保存引擎，与本项目同为 AGPL-3.0 开源发布。
 
+## 飞扬娘形象初稿致谢
+
+- 画手：**MisakaMikotoOmO**
+- GitHub：<https://github.com/Mrwaaaang>
+- 个人网站：<http://misakamikoto.com.cn/>
+- 抖音：MisakaMikotoOmO
+- 说明：飞扬娘形象初稿贡献者；仅限本项目开源语境使用，不构成额外商业授权。
+
 ## 云上飞扬（foc_app）自有资产
 
 以下内容为本项目作者的原创作品，随本项目一同以 AGPL-3.0 发布：
@@ -31,12 +39,12 @@ Copyright (c) The-Brotherhood-of-SCU 及贡献者。
 
 ## 字体
 
-| 字体 | 许可 | 文件 |
-|---|---|---|
-| Chakra Petch | SIL Open Font License 1.1 | `assets/fonts/chakra-petch-*.ttf` |
-| IBM Plex Mono | SIL Open Font License 1.1 | `assets/fonts/ibm-plex-mono-*.ttf` |
+| 字体 | 许可 | 文件 | 版权声明 |
+|---|---|---|---|
+| Chakra Petch | SIL Open Font License 1.1 | `assets/fonts/chakra-petch-*.ttf` | Copyright 2018 The Chakra Petch Project Authors |
+| IBM Plex Mono | SIL Open Font License 1.1 | `assets/fonts/ibm-plex-mono-*.ttf` | Copyright 2017 IBM Corp. All rights reserved. |
 
-分发时需要随包附带 OFL 文本。当前尚未加入，列在阶段 8 的收尾项中。
+SIL OFL 1.1 许可全文及版权声明已随仓库存放于 `assets/fonts/OFL.txt`；运行 `tool/package_release.ps1` 打包 Release 时会自动将 `LICENSE`、`THIRD-PARTY.md` 与 `licenses/OFL.txt` 一并放入发布包。
 
 ## 在线导入使用的依赖
 

@@ -72,17 +72,56 @@ class _DropHubViewState extends State<DropHubView> {
     DropHubService hub,
     DropStashItem item,
   ) async {
+    _setStatus('正在检测占用进程：${item.name}…');
+    final locks = await hub.getLockingProcesses(item.path);
+    if (!context.mounted) return;
+
+    final autoKillable = locks
+        .where((p) => !p.isCritical && !p.isExplorer)
+        .toList();
+    final protectedLocks = locks
+        .where((p) => p.isCritical || p.isExplorer)
+        .toList();
+
+    final bodyBuf = StringBuffer()
+      ..writeln('将解除占用并彻底粉碎（覆写后永久删除，不经回收站；符号链接仅移除链接本身）：')
+      ..writeln(item.path);
+    if (autoKillable.isNotEmpty) {
+      bodyBuf.writeln('\n检测到以下占用进程，确认后将自动结束以解除占用：');
+      for (final p in autoKillable.take(5)) {
+        bodyBuf.writeln('• ${p.name} (PID: ${p.pid})');
+      }
+      if (autoKillable.length > 5) {
+        bodyBuf.writeln('• 等共 ${autoKillable.length} 个进程');
+      }
+    }
+    if (protectedLocks.isNotEmpty) {
+      bodyBuf.writeln('\n以下系统/资源管理器进程不会被自动结束，若仍被锁定可在下方手动处理：');
+      for (final p in protectedLocks.take(3)) {
+        bodyBuf.writeln('• ${p.name} (PID: ${p.pid})');
+      }
+    }
+    if (locks.isEmpty) {
+      bodyBuf.writeln('\n当前未检测到常规用户进程占用。请确认不是重要文件。');
+    }
+
     final confirmed = await showFyConfirm(
       context,
-      en: 'force delete',
-      title: '确认强制删除？',
-      body: '将永久删除（不经过回收站）：\n${item.path}\n\n请确认不是重要文件或系统目录。',
-      confirmText: '确认强删',
+      en: 'file shredder',
+      title: '确认解除占用并粉碎？',
+      body: bodyBuf.toString().trim(),
+      confirmText: '解除占用并粉碎',
       cancelText: '取消',
       danger: true,
     );
     if (!confirmed || !mounted) return;
-    final res = await hub.forceDelete(item.path);
+
+    final res = await hub.forceDelete(
+      item.path,
+      unlockProcesses: true,
+      shredContent: true,
+    );
+    if (!mounted) return;
     if (res.ok) {
       if (_inspectingPath == item.path) {
         setState(() {
@@ -90,10 +129,41 @@ class _DropHubViewState extends State<DropHubView> {
           _lockingProcesses = const [];
         });
       }
-      _setStatus('已强制删除：${item.name}');
+      _setStatus('${res.displayMessage}：${item.name}');
     } else {
-      _setStatus(res.error ?? '强制删除失败');
+      if (res.status == 'locked') {
+        setState(() {
+          _inspectingPath = item.path;
+          _lockingProcesses = res.remainingLocks;
+        });
+      }
+      _setStatus(res.displayMessage);
     }
+  }
+
+  Future<void> _scheduleDeleteOnReboot(
+    BuildContext context,
+    DropHubService hub,
+    String path,
+  ) async {
+    final confirmed = await showFyConfirm(
+      context,
+      en: 'reboot delete',
+      title: '计划重启后删除？',
+      body: '将请求 Windows 在下次重启时自动删除（需管理员权限，不经过回收站）：\n$path',
+      confirmText: '加入重启删除',
+      cancelText: '取消',
+      danger: true,
+    );
+    if (!confirmed || !mounted) return;
+    final res = await hub.forceDelete(
+      path,
+      unlockProcesses: false,
+      shredContent: false,
+      scheduleOnReboot: true,
+    );
+    if (!mounted) return;
+    _setStatus(res.displayMessage);
   }
 
   @override
@@ -188,6 +258,13 @@ class _DropHubViewState extends State<DropHubView> {
                               }
                             },
                     ),
+                  if (hub.pdfCleaning)
+                    FyButton(
+                      '取消去水印',
+                      kind: FyButtonKind.danger,
+                      icon: Icons.stop_circle_outlined,
+                      onPressed: hub.cancelPdfWatermarkRemoval,
+                    ),
                   FyButton(
                     '清空中转站',
                     kind: FyButtonKind.danger,
@@ -280,28 +357,60 @@ class _DropHubViewState extends State<DropHubView> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  '${proc.name} (PID: ${proc.pid})',
+                                  '${proc.name} (PID: ${proc.pid})'
+                                  '${proc.isCritical ? ' [系统关键]' : proc.isExplorer ? ' [资源管理器]' : ''}',
                                   style: FyType.mono(12, color: colors.ink),
                                 ),
                               ),
                               FyButton(
                                 '结束进程',
                                 kind: FyButtonKind.danger,
-                                onPressed: () async {
-                                  final ok = await hub.terminateProcess(proc.pid);
-                                  _setStatus(
-                                    ok
-                                        ? '已结束进程 ${proc.name}'
-                                        : '结束失败（可能需要管理员权限）',
-                                  );
-                                  if (ok && _inspectingPath != null) {
-                                    await _inspectLocks(_inspectingPath!, hub);
-                                  }
-                                },
+                                onPressed: proc.isCritical
+                                    ? null
+                                    : () async {
+                                        final ok = await hub.terminateProcess(
+                                          proc.pid,
+                                        );
+                                        _setStatus(
+                                          ok
+                                              ? '已结束进程 ${proc.name}'
+                                              : '结束失败（可能需要管理员权限）',
+                                        );
+                                        if (ok && _inspectingPath != null) {
+                                          await _inspectLocks(
+                                            _inspectingPath!,
+                                            hub,
+                                          );
+                                        }
+                                      },
                               ),
                             ],
                           ),
                         ),
+                    if (!_checkingLocks && _inspectingPath != null) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          FyButton(
+                            '刷新占用',
+                            kind: FyButtonKind.ghost,
+                            onPressed: () =>
+                                _inspectLocks(_inspectingPath!, hub),
+                          ),
+                          FyButton(
+                            '计划重启后删除',
+                            kind: FyButtonKind.danger,
+                            onPressed: () => _scheduleDeleteOnReboot(
+                              context,
+                              hub,
+                              _inspectingPath!,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -467,7 +576,7 @@ class _DropHubViewState extends State<DropHubView> {
           ),
           const SizedBox(width: 6),
           FyButton(
-            '强删',
+            '粉碎强删',
             kind: FyButtonKind.danger,
             onPressed: () => _confirmForceDelete(context, hub, item),
           ),

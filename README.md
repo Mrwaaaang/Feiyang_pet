@@ -15,7 +15,7 @@
 # 飞扬娘桌面助手
 
 > [!NOTE]
-> 项目还在开发中，部分功能尚未完善，暂不提供 Release 版本。
+> 项目还在开发中，部分功能尚未完善，欢迎共建！
 
 一只蹲在你桌面角落、偶尔探头催你去上课的飞扬娘。
 
@@ -162,8 +162,11 @@ tool/          环境引导、角色资产生成与 PDF worker 构建脚本
 - [美术资产](docs/ASSETS.md)
 - [第三方与许可](docs/THIRD-PARTY.md)
 
-## 开源许可
+## 开源许可与致谢
 
 本项目以 **AGPL-3.0** 协议开源。
 
-其中课表解析、考表解析、校历数据与统一认证相关实现复用自 [Bugaoshan](https://github.com/The-Brotherhood-of-SCU/Bugaoshan)，详见 [THIRD-PARTY.md](docs/THIRD-PARTY.md)。
+- **飞扬娘形象初稿** · **MisakaMikotoOmO** ： [`GitHub`](https://github.com/Mrwaaaang) ， [`Web`](http://misakamikoto.com.cn/) 
+
+- **课表解析与统一认证** ： [Bugaoshan](https://github.com/The-Brotherhood-of-SCU/Bugaoshan)（AGPL-3.0）
+- **PDF 去水印思路与引擎** ：[CSMarkRemover](https://github.com/crabfeather/CSMarkRemover)（MIT）， [PyMuPDF](https://github.com/pymupdf/PyMuPDF)（AGPL-3.0）

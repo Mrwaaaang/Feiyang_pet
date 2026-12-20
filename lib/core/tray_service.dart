@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:tray_manager/tray_manager.dart';
 
+import 'app_logger.dart';
+
 /// 系统托盘。
 ///
 /// 桌宠窗口不进任务栏，托盘是唯一的常驻入口：
@@ -31,31 +33,48 @@ class TrayService with TrayListener {
   final String Function()? toggleLabel;
 
   Future<void> init() async {
-    final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}${Platform.pathSeparator}feiyang_tray.ico');
-    final data = await rootBundle.load('assets/icon/tray.ico');
-    await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
+    try {
+      Directory dir;
+      try {
+        dir = await getApplicationSupportDirectory();
+      } catch (_) {
+        dir = await getTemporaryDirectory();
+      }
+      if (!dir.existsSync()) {
+        await dir.create(recursive: true);
+      }
+      final file = File('${dir.path}${Platform.pathSeparator}feiyang_tray.ico');
+      final data = await rootBundle.load('assets/icon/tray.ico');
+      await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
 
-    await trayManager.setIcon(file.path);
-    trayManager.addListener(this);
-    await refreshMenu();
+      await trayManager.setIcon(file.path);
+      await trayManager.setToolTip('飞扬娘桌面助手');
+      trayManager.addListener(this);
+      await refreshMenu();
+    } catch (e, st) {
+      AppLogger.logError('TrayService.init', e, st);
+    }
   }
 
   Future<void> refreshMenu() async {
-    await trayManager.setContextMenu(
-      Menu(
-        items: [
-          MenuItem(
-            key: 'toggle',
-            label: toggleLabel?.call() ?? '显示 / 隐藏',
-          ),
-          MenuItem(key: 'focus', label: focusLabel()),
-          MenuItem(key: 'panel', label: '打开面板'),
-          MenuItem.separator(),
-          MenuItem(key: 'quit', label: '退出'),
-        ],
-      ),
-    );
+    try {
+      await trayManager.setContextMenu(
+        Menu(
+          items: [
+            MenuItem(
+              key: 'toggle',
+              label: toggleLabel?.call() ?? '显示 / 隐藏',
+            ),
+            MenuItem(key: 'focus', label: focusLabel()),
+            MenuItem(key: 'panel', label: '打开面板'),
+            MenuItem.separator(),
+            MenuItem(key: 'quit', label: '退出'),
+          ],
+        ),
+      );
+    } catch (e, st) {
+      AppLogger.logError('TrayService.refreshMenu', e, st);
+    }
   }
 
   @override

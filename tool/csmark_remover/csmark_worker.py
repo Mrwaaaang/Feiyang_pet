@@ -12,9 +12,23 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Iterable
+
+
+_CS_STANDALONE_RE = re.compile(r"(?:^|[\s_\-/])cs(?:$|[\s_\-/])", re.IGNORECASE)
+
+
+def is_camscanner_annotation(content: str, title: str = "") -> bool:
+    """Strictly match CamScanner watermark annotations without false positives."""
+    combined = f"{content} {title}".strip().lower()
+    if not combined:
+        return False
+    if "camscanner" in combined or "扫描全能王" in combined or "intsig" in combined:
+        return True
+    return _CS_STANDALONE_RE.search(combined) is not None
 
 
 def emit(payload: dict) -> None:
@@ -83,8 +97,10 @@ def remove_camscanner_watermark(src: Path, dst: Path) -> tuple[bool, str]:
             # 1. Remove annotations / links commonly injected by CamScanner.
             for annot in list(page.annots() or []):
                 info = annot.info or {}
-                content = f"{info.get('content', '')} {info.get('title', '')}".lower()
-                if "camscanner" in content or "扫描全能王" in content or "cs" in content:
+                if is_camscanner_annotation(
+                    str(info.get("content", "")),
+                    str(info.get("title", "")),
+                ):
                     page.delete_annot(annot)
                     removed_count += 1
 
