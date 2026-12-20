@@ -290,7 +290,8 @@ class _ChatTabState extends State<ChatTab> {
                               ? '正在生成回复，可以先输入下一条…'
                               : '问飞扬娘一个问题…（Enter 换行，连按两次 Enter 发送）')
                         : '请先在下方加载一个聊天模型',
-                    maxLines: 3,
+                    minLines: 2,
+                    maxLines: 6,
                     enabled: canType,
                   ),
                 ),

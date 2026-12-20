@@ -281,3 +281,11 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 **验证**：`test/chat_stream_test.dart`（SSE 正文/usage/`[DONE]`、reasoning 兜底、错误事件/坏行）；`chat_center_test.dart` 新增增量更新、结束写 meta、中断保留正文标记；`chat_ui_widget_test.dart` 新增单回车只换行、快速双回车发送并立即清空无空行、流式首段未完成时可见、生成中可预输入；真实 `llama-server` Gemma 3 1B 收到 17 段增量（首段 597 ms、整段 649 ms），文本一致。合并后全量 `flutter test --no-pub` 129 项通过 + 1 项按环境跳过的服务器联调，`flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings` 无 error/warning。
 
 **权衡**：Gemma 4 请求 `enable_thinking=false`，当前直接显示正文流；reasoning-only 解答在流结束后兜底显示。暂不支持中途取消当前回答（仍可停止模型），后续可在 ChatCenter 增加取消令牌并中断 HTTP 流。
+
+## ADR-023 聊天输入框增高
+
+**背景**：聊天输入框此前空着时只有单行高度、最多显示三行，输入长问题时可用空间偏小。
+
+**决定**：`FyField` 增加可选的 `minLines` 参数（默认保持所有既有表单行为不变）；聊天输入框设为 `minLines: 2`、`maxLines: 6`，空输入时保留两行高度，内容增多时自动增大到最多六行。单/双回车发送、生成中可预输入、发送后立即清空与失败恢复逻辑保持不变。
+
+**验证**：`test/chat_layout_test.dart` 在 1040×740、900×780、720×720 下无溢出且输入区可见；`test/chat_ui_widget_test.dart` 全部流式/双回车/多模态测试通过；全量 `flutter test --no-pub` 129 项通过 + 1 项环境跳过，`flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings` 无 error/warning。

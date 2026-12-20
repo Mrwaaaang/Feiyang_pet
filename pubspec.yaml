@@ -1,7 +1,7 @@
 name: feiyang_pet
 description: 飞扬娘桌面助手 —— 独立桌面应用，不依赖云上飞扬业务接口
 publish_to: 'none'
-version: 0.5.3+8
+version: 0.5.4+9
 
 environment:
   sdk: '>=3.8.0 <4.0.0'

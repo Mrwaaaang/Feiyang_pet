@@ -289,7 +289,7 @@ class _PanelViewState extends State<PanelView> {
             style: FyType.disp(17, weight: 700, color: c.ink, height: 1.15),
           ),
           const SizedBox(height: 2),
-          const FyMono('PANEL · v0.5.3', size: 9, spacing: 0.6),
+          const FyMono('PANEL · v0.5.4', size: 9, spacing: 0.6),
         ],
       ),
     );

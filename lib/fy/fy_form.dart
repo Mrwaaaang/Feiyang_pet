@@ -70,6 +70,7 @@ class FyField extends StatefulWidget {
     this.error,
     this.keyboardType,
     this.inputFormatters,
+    this.minLines,
     this.maxLines = 1,
     this.maxLength,
     this.onChanged,
@@ -85,6 +86,7 @@ class FyField extends StatefulWidget {
   final String? error;
   final TextInputType? keyboardType;
   final List<TextInputFormatter>? inputFormatters;
+  final int? minLines;
   final int maxLines;
   final int? maxLength;
   final ValueChanged<String>? onChanged;
@@ -164,6 +166,7 @@ class _FyFieldState extends State<FyField> {
                       widget.textInputAction ??
                       (multi ? TextInputAction.newline : TextInputAction.done),
                   inputFormatters: widget.inputFormatters,
+                  minLines: widget.minLines,
                   maxLines: widget.maxLines,
                   maxLength: widget.maxLength,
                   onChanged: widget.onChanged,
