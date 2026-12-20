@@ -41,13 +41,21 @@ class FocusTab extends StatelessWidget {
         FySection(
           en: 'duration',
           cn: '专注时长',
+          trailing: focus.active ? const FyTag('计时中锁定') : null,
           children: [
-            FySegmented(
-              options: [for (final m in presets) '$m 分'],
-              current: current < 0 ? 0 : current,
-              onChanged: focus.active
-                  ? (_) {}
-                  : (i) => focus.setFocusMinutes(presets[i]),
+            Semantics(
+              enabled: !focus.active,
+              child: IgnorePointer(
+                ignoring: focus.active,
+                child: Opacity(
+                  opacity: focus.active ? 0.45 : 1.0,
+                  child: FySegmented(
+                    options: [for (final m in presets) '$m 分'],
+                    current: current < 0 ? 0 : current,
+                    onChanged: (i) => focus.setFocusMinutes(presets[i]),
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: 10),
             FyMono(

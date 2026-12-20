@@ -28,6 +28,7 @@ class MascotWidget extends StatelessWidget {
     this.semanticLabel,
     this.onTap,
     this.forceDark = false,
+    this.floating = true,
     this.fallbackIcon = Icons.smart_toy_rounded,
   }) : expr = null,
        figure = null;
@@ -41,6 +42,7 @@ class MascotWidget extends StatelessWidget {
     this.semanticLabel,
     this.onTap,
     this.forceDark = false,
+    this.floating = true,
     this.fallbackIcon = Icons.face_rounded,
   }) : pose = null,
        figure = null;
@@ -54,6 +56,7 @@ class MascotWidget extends StatelessWidget {
     this.semanticLabel,
     this.onTap,
     this.forceDark = false,
+    this.floating = true,
     this.fallbackIcon = Icons.badge_rounded,
   }) : pose = null,
        expr = null;
@@ -70,6 +73,9 @@ class MascotWidget extends StatelessWidget {
 
   /// 卡面等固定深色容器：即使 App 是浅色主题也用描边变体。
   final bool forceDark;
+
+  /// 是否允许持续上下浮动（图鉴缩略图或外层已自管呼吸动效的容器应设为 false）。
+  final bool floating;
 
   final IconData fallbackIcon;
 
@@ -94,9 +100,13 @@ class MascotWidget extends StatelessWidget {
     // 全局开关：关闭时整个组件不占位。用 try/catch 兼容单测里
     // 没有 ConfigProvider 祖先的场景（默认按开启处理）。
     bool visible = true;
+    bool animationsEnabled = true;
+    bool floatingEnabled = true;
     try {
       final config = context.watch<ConfigProvider>();
       visible = slot == null ? config.showMascot : config.mascotVisible(slot!);
+      animationsEnabled = config.petAnimationsEnabled;
+      floatingEnabled = config.petFloatingEnabled;
     } on ProviderNotFoundException {
       // 无 Provider 时保持默认显示
     }
@@ -104,7 +114,9 @@ class MascotWidget extends StatelessWidget {
 
     final asset = _asset(context);
     final Widget mascot = AnimatedSwitcher(
-      duration: Fy.d(context, const Duration(milliseconds: 200)),
+      duration: animationsEnabled
+          ? Fy.d(context, const Duration(milliseconds: 200))
+          : Duration.zero,
       switchInCurve: Fy.snap,
       switchOutCurve: Fy.snap,
       transitionBuilder: (child, animation) =>
@@ -115,6 +127,8 @@ class MascotWidget extends StatelessWidget {
         asset: asset,
         fallbackIcon: fallbackIcon,
         height: height ?? _defaultHeight,
+        animationsEnabled: animationsEnabled,
+        floatingEnabled: floating && floatingEnabled,
       ),
     );
     final Widget body = Semantics(

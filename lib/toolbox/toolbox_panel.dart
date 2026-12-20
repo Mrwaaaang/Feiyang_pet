@@ -8,6 +8,7 @@ import '../fy/fy.dart';
 import '../mascot/mascot_assets.dart';
 import '../mascot/mascot_config.dart';
 import '../mascot/mascot_widget.dart';
+import '../pet/director/pet_facts.dart';
 import '../providers/config_provider.dart';
 import '../providers/focus_provider.dart';
 import '../providers/schedule_provider.dart';
@@ -26,6 +27,7 @@ class ToolboxPanel extends StatefulWidget {
     required this.onReturnToPet,
     required this.onShowSchedule,
     this.openDropHubOnStart = false,
+    this.now,
   });
 
   final FocusProvider focus;
@@ -34,6 +36,7 @@ class ToolboxPanel extends StatefulWidget {
   final VoidCallback onReturnToPet;
   final VoidCallback onShowSchedule;
   final bool openDropHubOnStart;
+  final DateTime? now;
 
   @override
   State<ToolboxPanel> createState() => _ToolboxPanelState();
@@ -100,8 +103,17 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
     final query = _searchController.text;
     final results = ToolboxService.searchItems(query);
     final colors = FyColors.of(context);
-    final upcoming = widget.schedule.nextClassAt(DateTime.now());
+    final now = widget.now ?? DateTime.now();
+    final upcoming = widget.schedule.nextClassAt(now);
     final focus = widget.focus;
+    final poseOverride = PetPoseOverride.resolve(
+      now: now,
+      basePose: widget.config.pose,
+      focusPhase: focus.phase,
+      focusRunning: focus.running,
+      focusPoseOverrideEnabled: widget.config.focusPoseOverrideEnabled,
+      lateNightSleepyEnabled: widget.config.lateNightSleepyEnabled,
+    );
     final focusLabel = !focus.active
         ? '开始专注'
         : focus.running
@@ -116,7 +128,9 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
             child: Row(
               children: [
                 MascotWidget.pose(
-                  widget.config.pose,
+                  poseOverride.isActive
+                      ? poseOverride.displayPose
+                      : widget.config.pose,
                   slot: MascotSlot.toolbox,
                   height: 82,
                   onTap: _cyclePose,
@@ -128,12 +142,33 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
                     children: [
                       const FyEyebrow('desktop companion', slash: true),
                       const SizedBox(height: 4),
-                      Text(
-                        '桌面搭档',
-                        style: FyType.disp(17, weight: 700, color: colors.ink),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            '桌面搭档',
+                            style: FyType.disp(
+                              17,
+                              weight: 700,
+                              color: colors.ink,
+                            ),
+                          ),
+                          if (poseOverride.isActive)
+                            FyTag(
+                              '桌宠：${poseOverride.displayPose.label}（${poseOverride.shortLabel}）',
+                              tone: FyTone.warn,
+                            ),
+                        ],
                       ),
                       const SizedBox(height: 3),
-                      const FyMono('点击飞扬娘可切换姿态', size: 10),
+                      FyMono(
+                        poseOverride.isActive
+                            ? '桌宠正处于「${poseOverride.shortLabel}」，当前显示「${poseOverride.displayPose.label}」；点击只改默认姿态（${widget.config.pose.label}）'
+                            : '点击飞扬娘切换默认姿态（当前：${widget.config.pose.label}）',
+                        size: 10,
+                      ),
                     ],
                   ),
                 ),
@@ -699,9 +734,26 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
   }
 
   Future<void> _cyclePose() async {
-    final poses = MascotPose.values;
+    const poses = MascotPose.values;
     final next = poses[(widget.config.pose.index + 1) % poses.length];
     await widget.config.setPose(next);
+    if (!mounted) return;
+    final override = PetPoseOverride.resolve(
+      now: widget.now ?? DateTime.now(),
+      basePose: next,
+      focusPhase: widget.focus.phase,
+      focusRunning: widget.focus.running,
+      focusPoseOverrideEnabled: widget.config.focusPoseOverrideEnabled,
+      lateNightSleepyEnabled: widget.config.lateNightSleepyEnabled,
+    );
+    if (override.isActive) {
+      _showMessage(
+        '已设为默认姿态「${next.label}」，当前桌宠因${override.shortLabel}仍显示「${override.displayPose.label}」',
+        tone: FyTone.warn,
+      );
+    } else {
+      _showMessage('默认姿态已切换为「${next.label}」');
+    }
   }
 
   int _minutesUntil(DateTime time) {

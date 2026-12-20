@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -13,7 +12,6 @@ import '../core/window_service.dart';
 import '../fy/fy.dart';
 import '../mascot/mascot_assets.dart';
 import '../mascot/mascot_config.dart';
-import '../mascot/mascot_widget.dart';
 import '../panel/panel_view.dart';
 import '../providers/config_provider.dart';
 import '../providers/focus_provider.dart';
@@ -22,25 +20,39 @@ import '../schedule/academic_calendar.dart';
 import '../schedule/course_timetable.dart';
 import '../toolbox/drop_hub_mini_shelf.dart';
 import '../toolbox/drop_hub_service.dart';
-import 'pet_lines.dart';
+import 'director/pet_director.dart';
+import 'director/pet_facts.dart';
+import 'director/pet_performance.dart';
+import 'renderer/pet_avatar_renderer.dart';
+import 'renderer/sprite_avatar_renderer.dart';
 
-/// 桌宠窗口内容：角色 + 气泡 + 手势。
+/// 桌宠窗口外壳：负责系统事件转发、手势采集、右键菜单、气泡展示与单窗口三形态切换。
 ///
 /// 交互约定：
-/// - 单击：说一句话，4 秒收起
+/// - 单击（按部位区分头/脸/身）：由 [PetDirector] 挑选对应台词与表情动作（不顶掉重要提醒）
+/// - 3 秒内连戳 ≥ 3 次（含快速连点）：触发连戳生气演出，不再被双击开面板抢先截获
 /// - 拖动：移动窗口，停止后保存位置
-/// - 双击：点击穿透测试，8 秒后自动恢复
+/// - 双击（间隔 ≤ 300ms 且无第 3 次连点）：打开完整面板
 /// - 右键或触屏长按：打开菜单
 class PetShell extends StatefulWidget {
-  const PetShell({super.key});
+  const PetShell({
+    super.key,
+    this.avatarRenderer = const SpriteAvatarRenderer(),
+  });
+
+  /// 可插拔渲染后端：默认静态多姿态 WebP，未来可直接替换为 Live2D 渲染器。
+  final PetAvatarRenderer avatarRenderer;
 
   @override
   State<PetShell> createState() => _PetShellState();
 }
 
 class _PetShellState extends State<PetShell> with WindowListener {
-  String? _line;
-  Timer? _lineTimer;
+  late final PetDirector _director;
+  late final PetTapArbiter _tapArbiter;
+  late final ConfigProvider _config;
+  late final FocusProvider _focus;
+  late final DropHubService _dropHub;
   Timer? _saveTimer;
   Timer? _scheduleReminderTimer;
   String? _lastScheduleReminderKey;
@@ -48,9 +60,13 @@ class _PetShellState extends State<PetShell> with WindowListener {
   TrayService? _tray;
   HotkeyService? _hotkeys;
   FullscreenWatcher? _watcher;
+  AcademicCalendar? _academicCalendar;
+  String? _lastCalendarDateKey;
+  String? _lastTrayMenuKey;
 
   bool _userHidden = false;
   bool _autoHidden = false;
+  bool _suppressAutoHide = false;
   bool _autostart = false;
 
   /// 单窗口三形态：桌宠 / 桌宠+侧边中转抽屉 / 完整面板。
@@ -67,40 +83,164 @@ class _PetShellState extends State<PetShell> with WindowListener {
   @override
   void initState() {
     super.initState();
+    _config = context.read<ConfigProvider>();
+    _focus = context.read<FocusProvider>();
+    _dropHub = context.read<DropHubService>();
+    final config = _config;
+    final focus = _focus;
+    _director = PetDirector(
+      initialWorld: PetWorldState(
+        now: DateTime.now(),
+        tone: config.tone,
+        basePose: config.pose,
+        focusPhase: focus.phase,
+        focusRunning: focus.running,
+        bootGreetingEnabled: config.bootGreetingEnabled,
+        courseReminderEnabled: config.courseReminderEnabled,
+        focusPoseOverrideEnabled: config.focusPoseOverrideEnabled,
+        lateNightSleepyEnabled: config.lateNightSleepyEnabled,
+        hitZoneReactionsEnabled: config.hitZoneReactionsEnabled,
+        rapidTapAngryEnabled: config.rapidTapAngryEnabled,
+        dragReactionEnabled: config.dragReactionEnabled,
+        animationsEnabled: config.petAnimationsEnabled,
+        floatingEnabled: config.petFloatingEnabled,
+        silentCourseReminderEnabled: config.silentCourseReminderEnabled,
+      ),
+    )..addListener(_onDirectorChanged);
+    _tapArbiter = PetTapArbiter(
+      onSingleTap: (zone) {
+        if (!mounted) return;
+        unawaited(_director.dispatch(PetEvent(PetEventType.tap, hitZone: zone)));
+      },
+      onDoubleTap: () {
+        if (!mounted) return;
+        unawaited(_openPanel());
+      },
+      onRapidTap: (zone, streak) {
+        if (!mounted) return;
+        unawaited(
+          _director.dispatch(
+            PetEvent(
+              PetEventType.rapidTap,
+              hitZone: zone,
+              tapStreak: streak,
+            ),
+          ),
+        );
+      },
+    );
+
     windowManager.addListener(this);
-    context.read<FocusProvider>().addListener(_onFocusChanged);
-    context.read<DropHubService>().addListener(_onDropHubChanged);
+    _config.addListener(_syncWorldFromProviders);
+    _focus.addListener(_onFocusChanged);
+    _dropHub.addListener(_onDropHubChanged);
     _scheduleReminderTimer = Timer.periodic(
       const Duration(minutes: 1),
-      (_) => _checkCourseReminder(),
+      (_) => _onMinuteTick(),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(_showStartupGreeting());
+      unawaited(_bootDirector());
       _setupSystem();
     });
   }
 
-  Future<void> _showStartupGreeting() async {
-    final tone = context.read<ConfigProvider>().tone;
-    if (tone == MascotTone.silent) return;
-    String? calendarLine;
-    try {
-      final calendar = await AcademicCalendar.loadBundled();
+  void _onDirectorChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _syncWorldFromProviders() {
+    if (!mounted) return;
+    final config = context.read<ConfigProvider>();
+    final focus = context.read<FocusProvider>();
+    final hub = context.read<DropHubService>();
+    final now = DateTime.now();
+    String? holidayGreeting;
+    var updateGreeting = false;
+    final calendar = _academicCalendar;
+    if (calendar != null && config.tone != _director.world.tone) {
       final energetic =
-          tone == MascotTone.lively ||
-          (tone == MascotTone.mixed && DateTime.now().second.isEven);
-      calendarLine = calendar.greetingForDate(
-        DateTime.now(),
-        energetic: energetic,
-      );
+          config.tone == MascotTone.lively ||
+          (config.tone == MascotTone.mixed && now.second.isEven);
+      holidayGreeting = calendar.greetingForDate(now, energetic: energetic);
+      updateGreeting = true;
+    }
+    _director.updateWorld(
+      tone: config.tone,
+      basePose: config.pose,
+      focusPhase: focus.phase,
+      focusRunning: focus.running,
+      isDraggingFileOver: hub.isDraggingOver,
+      holidayGreeting: updateGreeting ? holidayGreeting : null,
+      clearHolidayGreeting: updateGreeting && holidayGreeting == null,
+      bootGreetingEnabled: config.bootGreetingEnabled,
+      courseReminderEnabled: config.courseReminderEnabled,
+      focusPoseOverrideEnabled: config.focusPoseOverrideEnabled,
+      lateNightSleepyEnabled: config.lateNightSleepyEnabled,
+      hitZoneReactionsEnabled: config.hitZoneReactionsEnabled,
+      rapidTapAngryEnabled: config.rapidTapAngryEnabled,
+      dragReactionEnabled: config.dragReactionEnabled,
+      animationsEnabled: config.petAnimationsEnabled,
+      floatingEnabled: config.petFloatingEnabled,
+      silentCourseReminderEnabled: config.silentCourseReminderEnabled,
+    );
+  }
+
+  Future<void> _syncCalendarForDate(DateTime now) async {
+    final config = context.read<ConfigProvider>();
+    final dateKey =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}'
+        '-${now.day.toString().padLeft(2, '0')}';
+    _lastCalendarDateKey = dateKey;
+    bool isExamWeek = false;
+    String? holidayKey;
+    String? holidayGreeting;
+
+    try {
+      final calendar =
+          _academicCalendar ?? await AcademicCalendar.loadBundled();
+      _academicCalendar = calendar;
+      final todayEvents = calendar.eventsOn(now);
+      isExamWeek = todayEvents.any((e) => e.isExam);
+      if (todayEvents.isNotEmpty) {
+        holidayKey = todayEvents.first.key;
+      }
+      final energetic =
+          config.tone == MascotTone.lively ||
+          (config.tone == MascotTone.mixed && now.second.isEven);
+      holidayGreeting = calendar.greetingForDate(now, energetic: energetic);
     } catch (_) {
       // Optional asset: fall back to standard time-of-day greeting.
     }
     if (!mounted) return;
-    final moment = PetLines.greetingForHour(DateTime.now().hour);
-    final line = calendarLine ?? PetLines.pick(moment, tone);
-    if (line != null) _say(line);
+    final focus = context.read<FocusProvider>();
+    _director.updateWorld(
+      tone: config.tone,
+      basePose: config.pose,
+      focusPhase: focus.phase,
+      focusRunning: focus.running,
+      isExamWeek: isExamWeek,
+      holidayKey: holidayKey,
+      clearHolidayKey: holidayKey == null,
+      holidayGreeting: holidayGreeting,
+      clearHolidayGreeting: holidayGreeting == null,
+      bootGreetingEnabled: config.bootGreetingEnabled,
+      courseReminderEnabled: config.courseReminderEnabled,
+      focusPoseOverrideEnabled: config.focusPoseOverrideEnabled,
+      lateNightSleepyEnabled: config.lateNightSleepyEnabled,
+      hitZoneReactionsEnabled: config.hitZoneReactionsEnabled,
+      rapidTapAngryEnabled: config.rapidTapAngryEnabled,
+      dragReactionEnabled: config.dragReactionEnabled,
+      animationsEnabled: config.petAnimationsEnabled,
+      floatingEnabled: config.petFloatingEnabled,
+      silentCourseReminderEnabled: config.silentCourseReminderEnabled,
+    );
+  }
+
+  Future<void> _bootDirector() async {
+    await _syncCalendarForDate(DateTime.now());
+    if (!mounted) return;
+    await _director.dispatch(const PetEvent(PetEventType.appBoot));
   }
 
   /// 托盘、热键、全屏检测。
@@ -110,10 +250,18 @@ class _PetShellState extends State<PetShell> with WindowListener {
     setState(() {});
 
     _watcher = FullscreenWatcher((fullscreen) {
+      if (!fullscreen) {
+        _suppressAutoHide = false;
+      }
       // 面板是用户主动打开的工作界面，不跟着前台窗口收起
-      if (_panelMode) return;
-      _autoHidden = fullscreen;
+      if (_panelMode) {
+        _autoHidden = false;
+        _refreshTrayMenuIfNeeded();
+        return;
+      }
+      _autoHidden = fullscreen && !_suppressAutoHide;
       _syncVisibility();
+      _refreshTrayMenuIfNeeded();
     })..start();
 
     _hotkeys = HotkeyService();
@@ -128,8 +276,12 @@ class _PetShellState extends State<PetShell> with WindowListener {
       onOpenPanel: _openPanel,
       onQuit: _quit,
       focusLabel: () => _focusLabel(context.read<FocusProvider>()),
+      toggleLabel: _toggleLabel,
     );
     await _tray!.init();
+    if (!mounted) return;
+    _lastTrayMenuKey =
+        '${_focusLabel(context.read<FocusProvider>())}|${_toggleLabel()}';
   }
 
   String _focusLabel(FocusProvider focus) {
@@ -137,19 +289,36 @@ class _PetShellState extends State<PetShell> with WindowListener {
     return focus.running ? '暂停专注' : '继续专注';
   }
 
+  String _toggleLabel() {
+    if (_userHidden) return '显示桌宠';
+    if (_autoHidden) return '显示桌宠（全屏暂隐）';
+    return '隐藏到托盘';
+  }
+
+  void _refreshTrayMenuIfNeeded() {
+    final tray = _tray;
+    if (tray == null || !mounted) return;
+    final key =
+        '${_focusLabel(context.read<FocusProvider>())}|${_toggleLabel()}';
+    if (key == _lastTrayMenuKey) return;
+    _lastTrayMenuKey = key;
+    unawaited(tray.refreshMenu());
+  }
+
   // ── 面板形态 ──
 
   /// 桌宠/抽屉 → 面板：先记住桌宠位置（仅纯桌宠态下更新），再把窗口原地放大。
   Future<void> _openPanel({int initialTab = 0, bool openDropHub = false}) async {
     if (_panelMode) return;
+    _tapArbiter.cancel();
     _shelfRetractTimer?.cancel();
     if (!_shelfMode) {
       await _savePosition();
     }
     if (!mounted) return;
+    _director.clearActivePerformance();
     // 先置位再改窗口几何，避免中间的移动事件被当成桌宠拖动落盘
     setState(() {
-      _line = null;
       _shelfMode = false;
       _shelfAutoOpened = false;
       _panelInitialTab = initialTab;
@@ -162,6 +331,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
   /// 桌宠 → 侧边中转抽屉：自动朝屏幕内侧展开，不打断当前桌面工作流。
   Future<void> _openShelf({bool autoOpened = false}) async {
     if (_panelMode) return;
+    _tapArbiter.cancel();
     _shelfRetractTimer?.cancel();
     if (_shelfMode) {
       _shelfAutoOpened = autoOpened;
@@ -203,8 +373,10 @@ class _PetShellState extends State<PetShell> with WindowListener {
       _panelInitialTab = 0;
       _openDropHubOnPanel = false;
     });
+    _director.refreshClock();
     // 从托盘打开面板时桌宠可能还是隐藏状态，收回后按原状态处理
     await _syncVisibility();
+    _onMinuteTick();
   }
 
   Future<void> _setAutostart(bool enabled) async {
@@ -223,11 +395,21 @@ class _PetShellState extends State<PetShell> with WindowListener {
     await windowManager.show();
     // 面板不是悬浮物，不抢置顶
     if (!_panelMode) await windowManager.setAlwaysOnTop(true);
+    _checkCourseReminder();
   }
 
   void _toggleUserHidden() {
-    _userHidden = !_userHidden;
+    if (_userHidden) {
+      _userHidden = false;
+    } else if (_autoHidden) {
+      // 全屏暂隐期间点击托盘/热键：立即显身而不是悄悄埋下 _userHidden 陷阱。
+      _autoHidden = false;
+      _suppressAutoHide = true;
+    } else {
+      _userHidden = true;
+    }
     _syncVisibility();
+    _refreshTrayMenuIfNeeded();
   }
 
   void _toggleFocusHotkey() {
@@ -250,12 +432,15 @@ class _PetShellState extends State<PetShell> with WindowListener {
   @override
   void dispose() {
     windowManager.removeListener(this);
-    context.read<FocusProvider>().removeListener(_onFocusChanged);
-    context.read<DropHubService>().removeListener(_onDropHubChanged);
+    _config.removeListener(_syncWorldFromProviders);
+    _focus.removeListener(_onFocusChanged);
+    _dropHub.removeListener(_onDropHubChanged);
+    _director.removeListener(_onDirectorChanged);
+    _director.dispose();
+    _tapArbiter.dispose();
     _watcher?.stop();
     _hotkeys?.dispose();
     _tray?.dispose();
-    _lineTimer?.cancel();
     _saveTimer?.cancel();
     _shelfRetractTimer?.cancel();
     _scheduleReminderTimer?.cancel();
@@ -267,14 +452,21 @@ class _PetShellState extends State<PetShell> with WindowListener {
   void _onDropHubChanged() {
     if (!mounted) return;
     final hub = context.read<DropHubService>();
+    _director.updateWorld(isDraggingFileOver: hub.isDraggingOver);
 
     final dragging = hub.isDraggingOver;
     if (dragging != _lastDraggingOver) {
       _lastDraggingOver = dragging;
       if (!_panelMode) {
         if (dragging) {
-          final count = hub.draggingFileCount;
-          _say(count > 0 ? '丢进来喵~ 松手即可复制暂存 $count 个文件！' : '丢进来喵~ 松手即可复制暂存！');
+          unawaited(
+            _director.dispatch(
+              PetEvent(
+                PetEventType.fileDragEnter,
+                payload: {'count': hub.draggingFileCount},
+              ),
+            ),
+          );
           unawaited(_openShelf(autoOpened: true));
         } else if (_shelfMode && _shelfAutoOpened && hub.stash.isEmpty) {
           _shelfRetractTimer?.cancel();
@@ -295,32 +487,59 @@ class _PetShellState extends State<PetShell> with WindowListener {
     if (!_panelMode) {
       final count = hub.lastDroppedBatch.length;
       _shelfAutoOpened = false;
-      _say('已复制暂存 $count 个文件~');
+      unawaited(
+        _director.dispatch(
+          PetEvent(PetEventType.fileDropped, payload: {'count': count}),
+        ),
+      );
       unawaited(_openShelf(autoOpened: false));
     }
   }
 
   void _onFocusChanged() {
     if (!mounted) return;
-    final event = context.read<FocusProvider>().consumeEvent();
+    final focus = _focus;
+    if (_director.world.focusPhase != focus.phase ||
+        _director.world.focusRunning != focus.running) {
+      _director.updateWorld(
+        focusPhase: focus.phase,
+        focusRunning: focus.running,
+      );
+    }
+    _refreshTrayMenuIfNeeded();
+    final event = focus.consumeEvent();
     if (event == null) return;
-    final moment = switch (event) {
-      FocusEvent.focusStarted => PetMoment.focusStart,
-      FocusEvent.focusFinished => PetMoment.focusDone,
-      FocusEvent.restFinished => PetMoment.breakTime,
-      FocusEvent.stopped => PetMoment.tap,
+    final eventType = switch (event) {
+      FocusEvent.focusStarted => PetEventType.focusStarted,
+      FocusEvent.focusFinished => PetEventType.focusFinished,
+      FocusEvent.restFinished => PetEventType.restFinished,
+      FocusEvent.stopped => PetEventType.focusStopped,
     };
-    final line = PetLines.pick(moment, context.read<ConfigProvider>().tone);
-    if (line != null) _say(line);
-    _tray?.refreshMenu();
+    unawaited(_director.dispatch(PetEvent(eventType)));
+  }
+
+  void _onMinuteTick() {
+    if (!mounted) return;
+    _director.refreshClock();
+    final now = DateTime.now();
+    final dateKey =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}'
+        '-${now.day.toString().padLeft(2, '0')}';
+    if (_lastCalendarDateKey != null && dateKey != _lastCalendarDateKey) {
+      unawaited(_syncCalendarForDate(now));
+    }
+    _checkCourseReminder();
   }
 
   void _checkCourseReminder() {
-    if (!mounted || _panelMode || _userHidden || _autoHidden || _line != null) {
+    if (!mounted || _panelMode || _userHidden || _autoHidden) return;
+    final config = context.read<ConfigProvider>();
+    final allowInSilent =
+        config.tone == MascotTone.silent && config.silentCourseReminderEnabled;
+    if (!config.courseReminderEnabled ||
+        (config.tone == MascotTone.silent && !allowInSilent)) {
       return;
     }
-    final config = context.read<ConfigProvider>();
-    if (config.tone == MascotTone.silent) return;
 
     final now = DateTime.now();
     final upcoming = context.read<ScheduleProvider>().nextClassAt(now);
@@ -331,10 +550,22 @@ class _PetShellState extends State<PetShell> with WindowListener {
     }
 
     _lastScheduleReminderKey = upcoming.reminderKey;
-    _say(
-      '${CampusCourseTimetable.reminderLeadTime.inMinutes} 分钟后有课：'
-      '${upcoming.course.name} · '
-      '${CampusCourseTimetable.formatTime(upcoming.startsAt)}',
+    final diff = upcoming.startsAt.difference(now);
+    final remainingMinutes = (diff.inSeconds / 60).ceil().clamp(1, 999);
+    final leadText = diff.inSeconds <= 60
+        ? '马上要上课了：'
+        : '$remainingMinutes 分钟后有课：';
+    final reminderText =
+        '$leadText'
+        '${upcoming.course.name} · '
+        '${CampusCourseTimetable.formatTime(upcoming.startsAt)}';
+    unawaited(
+      _director.dispatch(
+        PetEvent(
+          PetEventType.courseReminder,
+          payload: {'text': reminderText},
+        ),
+      ),
     );
   }
 
@@ -354,44 +585,35 @@ class _PetShellState extends State<PetShell> with WindowListener {
     await context.read<ConfigProvider>().setPosition(position);
   }
 
-  void _say(String text) {
-    _lineTimer?.cancel();
-    setState(() => _line = text);
-    _lineTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted) setState(() => _line = null);
-    });
-  }
-
-  void _poke() {
-    final line = PetLines.pick(
-      PetMoment.tap,
-      context.read<ConfigProvider>().tone,
-    );
-    if (line != null) _say(line);
-  }
-
-  /// 拖动开始时说一句，只在没有其它气泡时插话，避免打断。
-  void _onDragStart() {
-    windowManager.startDragging();
-    if (_line != null) return;
-    final line = PetLines.pick(
-      PetMoment.drag,
-      context.read<ConfigProvider>().tone,
-    );
-    if (line != null) _say(line);
-  }
-
-  /// 穿透开启后窗口不再接收鼠标事件，所以这里限时 8 秒自动恢复，
-  /// 等阶段 3 有了全局热键再改成手动开关。
-  Future<void> _testClickThrough() async {
+  void _onTapUp(TapUpDetails details) {
+    final box = context.findRenderObject() as RenderBox?;
+    final zone = box == null
+        ? PetHitZone.unknown
+        : widget.avatarRenderer.hitTest(details.localPosition, box.size);
     final config = context.read<ConfigProvider>();
-    await config.setClickThrough(true);
-    await WindowService.instance.applyClickThrough(true);
-    _say('穿透测试：8 秒后恢复');
-    await Future<void>.delayed(const Duration(seconds: 8));
-    if (!mounted) return;
-    await config.setClickThrough(false);
-    await WindowService.instance.applyClickThrough(false);
+    _tapArbiter.registerTap(
+      zone,
+      rapidTapEnabled:
+          config.rapidTapAngryEnabled && config.tone != MascotTone.silent,
+      doubleTapEnabled: config.doubleTapPanelEnabled,
+    );
+  }
+
+  /// 拖动开始时说一句，避免打断高优先级提醒；中转站展开时禁止从桌宠侧拖动以免位置回弹。
+  void _onDragStart() {
+    _tapArbiter.cancel();
+    if (_shelfMode) {
+      unawaited(
+        _director.sayNotice(
+          '收起中转站后可调整桌宠位置',
+          priority: PetPriority.system,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+    windowManager.startDragging();
+    unawaited(_director.dispatch(const PetEvent(PetEventType.dragStart)));
   }
 
   List<PopupMenuEntry<String>> _menuItems(
@@ -413,12 +635,19 @@ class _PetShellState extends State<PetShell> with WindowListener {
         child: Row(
           children: [
             Expanded(
-              child: Text(label, style: FyType.text(13, color: colors.ink)),
+              child: Text(
+                label,
+                style: FyType.text(13, color: enabled ? colors.ink : colors.dim),
+              ),
             ),
             const SizedBox(width: 8),
             Text(
               current,
-              style: FyType.mono(10, color: colors.dim, spacing: 0.5),
+              style: FyType.mono(
+                10,
+                color: enabled ? colors.dim : colors.gray,
+                spacing: 0.5,
+              ),
             ),
           ],
         ),
@@ -432,34 +661,145 @@ class _PetShellState extends State<PetShell> with WindowListener {
     final secondary = focus.active
         ? row('focusStop', '结束本轮', focus.phaseLabel)
         : row('duration', '专注时长', '${focus.focusMinutes} 分');
+    final poseOverride = _director.poseOverride;
+    final poseLocked = poseOverride.isActive;
+    final poseHint = poseOverride.menuHint;
 
     return [
-      row('pose', '换姿态', config.pose.label),
-      row('tone', '换台词', config.tone.label),
+      row('pose', '换姿态', poseHint, enabled: !poseLocked),
+      row('tone', '换台词', '${config.tone.label} ▸'),
       row(focusValue, focusLabel, focusCurrent),
       secondary,
+      row('shelf', '打开中转站', ''),
       row('panel', '打开面板', ''),
-      row('autostart', '开机自启', _autostart ? '开' : '关'),
-      row('theme', '切换主题', config.themeMode.name),
+      row('hide', '隐藏到托盘', ''),
       row('quit', '退出', ''),
     ];
   }
 
-  Future<void> _cyclePose(ConfigProvider config) async {
-    final values = MascotPose.values;
-    final next = values[(config.pose.index + 1) % values.length];
-    await config.setPose(next);
-    _say('姿态：${next.label}');
+  Future<void> _showPoseMenu(
+    ConfigProvider config,
+    RelativeRect position,
+  ) async {
+    final colors = FyColors.of(context);
+    final currentOverride = _director.poseOverride;
+    final selected = await showMenu<MascotPose>(
+      context: context,
+      position: position,
+      items: [
+        if (currentOverride.isActive)
+          PopupMenuItem<MascotPose>(
+            enabled: false,
+            height: 28,
+            child: Text(
+              '当前正处于${currentOverride.shortLabel}，下面改的是默认姿态',
+              style: FyType.mono(9.5, color: colors.gray),
+            ),
+          ),
+        for (final pose in MascotPose.values)
+          PopupMenuItem<MascotPose>(
+            value: pose,
+            height: 30,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    pose.label,
+                    style: FyType.text(
+                      12.5,
+                      weight: pose == config.pose ? 600 : 400,
+                      color: pose == config.pose
+                          ? colors.accentInk
+                          : colors.ink,
+                    ),
+                  ),
+                ),
+                if (pose == config.pose) ...[
+                  Text(
+                    '默认',
+                    style: FyType.mono(9, color: colors.accentInk),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(Icons.check, size: 14, color: colors.accentInk),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+    if (!mounted || selected == null) return;
+    await config.setPose(selected);
+    _director.updateWorld(basePose: selected);
+    final override = _director.poseOverride;
+    if (override.isActive) {
+      await _director.sayNotice(
+        '默认姿态：${selected.label}（${override.shortLabel}中暂显示${override.displayPose.label}）',
+        priority: PetPriority.system,
+        allowWhenSilent: false,
+        forceOverride: true,
+      );
+    } else {
+      await _director.sayNotice(
+        '姿态：${selected.label}',
+        priority: PetPriority.system,
+        allowWhenSilent: false,
+        forceOverride: true,
+      );
+    }
   }
 
-  Future<void> _cycleTone(ConfigProvider config) async {
-    final values = MascotTone.values;
-    final next = values[(config.tone.index + 1) % values.length];
-    await config.setTone(next);
-    _say('台词：${next.label}');
+  Future<void> _showToneMenu(
+    ConfigProvider config,
+    RelativeRect position,
+  ) async {
+    final colors = FyColors.of(context);
+    final selected = await showMenu<MascotTone>(
+      context: context,
+      position: position,
+      items: [
+        for (final tone in MascotTone.values)
+          PopupMenuItem<MascotTone>(
+            value: tone,
+            height: 34,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tone.label,
+                    style: FyType.text(
+                      13,
+                      weight: tone == config.tone ? 600 : 400,
+                      color: tone == config.tone
+                          ? colors.accentInk
+                          : colors.ink,
+                    ),
+                  ),
+                ),
+                if (tone == config.tone)
+                  Icon(Icons.check, size: 14, color: colors.accentInk),
+              ],
+            ),
+          ),
+      ],
+    );
+    if (!mounted || selected == null) return;
+    await config.setTone(selected);
+    await _director.sayNotice(
+      selected == MascotTone.silent
+          ? '已关闭说话（文件/操作仍提示）'
+          : '台词：${selected.label}',
+      priority: PetPriority.system,
+      duration: selected == MascotTone.silent
+          ? const Duration(seconds: 3)
+          : const Duration(seconds: 4),
+      allowWhenSilent: selected == MascotTone.silent,
+      forceOverride: true,
+    );
   }
 
   Future<void> _showMenu() async {
+    _tapArbiter.cancel();
+    _director.refreshClock();
     final config = context.read<ConfigProvider>();
     final focus = context.read<FocusProvider>();
     final box = context.findRenderObject() as RenderBox?;
@@ -482,10 +822,10 @@ class _PetShellState extends State<PetShell> with WindowListener {
 
     switch (value) {
       case 'pose':
-        await _cyclePose(config);
+        await _showPoseMenu(config, position);
         break;
       case 'tone':
-        await _cycleTone(config);
+        await _showToneMenu(config, position);
         break;
       case 'focusStart':
         focus.start();
@@ -499,38 +839,19 @@ class _PetShellState extends State<PetShell> with WindowListener {
       case 'duration':
         await focus.cycleFocusMinutes();
         break;
+      case 'shelf':
+        await _openShelf(autoOpened: false);
+        break;
       case 'panel':
         await _openPanel();
         break;
-      case 'through':
-        await _testClickThrough();
-        break;
-      case 'autostart':
-        await _setAutostart(!_autostart);
-        _say(_autostart ? '已设为开机自启' : '已取消开机自启');
-        break;
-      case 'theme':
-        final next = switch (config.themeMode) {
-          ThemeMode.dark => ThemeMode.light,
-          ThemeMode.light => ThemeMode.system,
-          ThemeMode.system => ThemeMode.dark,
-        };
-        await config.setThemeMode(next);
-        _say('主题：${next.name}');
+      case 'hide':
+        _toggleUserHidden();
         break;
       case 'quit':
         await _quit();
         break;
     }
-  }
-
-  /// 专注时强制工作态，休息时强制咖啡态，其余跟随用户选择。
-  MascotPose _effectivePose(ConfigProvider config, FocusProvider focus) {
-    return switch (focus.phase) {
-      FocusPhase.focus => MascotPose.cool,
-      FocusPhase.rest => MascotPose.coffee,
-      FocusPhase.idle => config.pose,
-    };
   }
 
   Widget _buildPetArea(
@@ -540,11 +861,14 @@ class _PetShellState extends State<PetShell> with WindowListener {
     FyColors colors,
     int stashCount,
   ) {
+    final avatarState = _director.resolveAvatarState(scale: config.scale);
+    final activeLine = _director.activeLine;
+    final lineHighlighted = _director.isLineHighlighted;
+
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onTap: _poke,
+      onTapUp: _onTapUp,
       onLongPress: _showMenu,
-      onDoubleTap: _testClickThrough,
       onPanStart: (_) => _onDragStart(),
       onSecondaryTap: _showMenu,
       child: Stack(
@@ -552,13 +876,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
           Align(
             alignment: Alignment.bottomCenter,
             child: IgnorePointer(
-              child: _Breathe(
-                child: MascotWidget.pose(
-                  _effectivePose(config, focus),
-                  slot: MascotSlot.home,
-                  height: 240 * config.scale,
-                ),
-              ),
+              child: widget.avatarRenderer.build(context, avatarState),
             ),
           ),
           if (!_shelfMode && stashCount > 0)
@@ -600,80 +918,79 @@ class _PetShellState extends State<PetShell> with WindowListener {
               left: 6,
               right: 6,
               top: 6,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.panel,
-                  border: Border.all(color: colors.rule),
-                ),
-                child: Row(
-                  children: [
-                    Text(
-                      focus.running
-                          ? (focus.phase == FocusPhase.focus
-                                ? '// FOCUS'
-                                : '// REST')
-                          : '// PAUSED',
-                      style: FyType.mono(
-                        9,
-                        color: focus.running ? colors.accentInk : colors.dim,
-                        spacing: 1,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {},
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.panel,
+                    border: Border.all(color: colors.rule),
+                  ),
+                  child: Row(
+                    children: [
+                      Text(
+                        focus.running
+                            ? (focus.phase == FocusPhase.focus
+                                  ? '// FOCUS'
+                                  : '// REST')
+                            : '// PAUSED',
+                        style: FyType.mono(
+                          9,
+                          color: focus.running ? colors.accentInk : colors.dim,
+                          spacing: 1,
+                        ),
                       ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      focus.clock,
-                      style: FyType.mono(13, color: colors.ink, spacing: 0.5),
-                    ),
-                  ],
+                      const Spacer(),
+                      Text(
+                        focus.clock,
+                        style: FyType.mono(13, color: colors.ink, spacing: 0.5),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           Positioned(
             left: 6,
             right: 6,
-            top: focus.active ? 50 : 6,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 160),
-              child: _line == null
-                  ? const SizedBox.shrink()
-                  : Container(
-                      key: ValueKey<String>(_line!),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.panel,
-                        border: Border.all(color: colors.rule),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '// PET',
-                            style: FyType.mono(
-                              9,
-                              color: colors.dim,
-                              spacing: 1,
-                            ),
+            top: focus.active ? 44 : 6,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {},
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 160),
+                child: activeLine == null
+                    ? const SizedBox.shrink()
+                    : Container(
+                        key: ValueKey<String>(
+                          '${_director.beatRevision}:$activeLine',
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.panel,
+                          border: Border.all(
+                            color: lineHighlighted
+                                ? colors.accent
+                                : colors.rule,
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            _line!,
-                            style: FyType.text(
-                              13,
-                              color: colors.ink,
-                              height: 1.35,
-                            ),
+                        ),
+                        child: Text(
+                          activeLine,
+                          style: FyType.text(
+                            12.5,
+                            color: colors.ink,
+                            height: 1.35,
                           ),
-                        ],
+                        ),
                       ),
-                    ),
+              ),
             ),
           ),
         ],
@@ -683,11 +1000,6 @@ class _PetShellState extends State<PetShell> with WindowListener {
 
   @override
   Widget build(BuildContext context) {
-    final config = context.watch<ConfigProvider>();
-    final focus = context.watch<FocusProvider>();
-    final hub = context.watch<DropHubService>();
-    final colors = FyColors.of(context);
-
     if (_panelMode) {
       return PanelView(
         autostart: _autostart,
@@ -697,6 +1009,11 @@ class _PetShellState extends State<PetShell> with WindowListener {
         openDropHubOnStart: _openDropHubOnPanel,
       );
     }
+
+    final config = context.watch<ConfigProvider>();
+    final focus = context.watch<FocusProvider>();
+    final hub = context.watch<DropHubService>();
+    final colors = FyColors.of(context);
 
     final petArea = _buildPetArea(
       context,
@@ -721,7 +1038,9 @@ class _PetShellState extends State<PetShell> with WindowListener {
         onOpenFullPanel: () => unawaited(
           _openPanel(initialTab: 1, openDropHub: true),
         ),
-        onFeedback: _say,
+        onFeedback: (text) => unawaited(
+          _director.sayNotice(text, priority: PetPriority.system),
+        ),
       ),
     );
 
@@ -749,51 +1068,98 @@ class _PetShellState extends State<PetShell> with WindowListener {
   }
 }
 
-/// 待机呼吸：低频上下浮动 ±4px。
+/// 统一仲裁单击、双击开面板与连续快戳，避免快速连戳 3 下时在第 2 下被双击抢先截获。
 ///
-/// 系统开启「减少动态效果」时完全静止，避免桌宠变成干扰源。
-class _Breathe extends StatefulWidget {
-  const _Breathe({required this.child});
+/// - 1 次点击：等待 [burstGap] 后触发单击；
+/// - 2 次点击（间隔 ≤ [burstGap]）：
+///   - 若关闭了连戳生气（或处于静音模式），立即触发双击打开面板；
+///   - 否则再等待 [burstGap] 确认无第 3 次点击后再打开面板；
+/// - 第 3 次及后续连击：取消开面板并立即派发连戳，直到静默 [burstGap] 后复位，
+///   避免第 4、5 下重新被判定成双击。
+@visibleForTesting
+class PetTapArbiter {
+  PetTapArbiter({
+    required this.onSingleTap,
+    required this.onDoubleTap,
+    required this.onRapidTap,
+    this.burstGap = const Duration(milliseconds: 300),
+  });
 
-  final Widget child;
+  final void Function(PetHitZone zone) onSingleTap;
+  final VoidCallback onDoubleTap;
+  final void Function(PetHitZone zone, int streak) onRapidTap;
+  final Duration burstGap;
 
-  @override
-  State<_Breathe> createState() => _BreatheState();
-}
+  Timer? _timer;
+  int _count = 0;
+  PetHitZone _lastZone = PetHitZone.unknown;
 
-class _BreatheState extends State<_Breathe>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2600),
-  );
+  void registerTap(
+    PetHitZone zone, {
+    required bool rapidTapEnabled,
+    bool doubleTapEnabled = true,
+  }) {
+    _timer?.cancel();
+    _lastZone = zone;
+    _count++;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _controller.stop();
-      _controller.value = 0.5;
-    } else if (!_controller.isAnimating) {
-      _controller.repeat(reverse: true);
+    if (!rapidTapEnabled) {
+      if (!doubleTapEnabled) {
+        _reset();
+        onSingleTap(zone);
+        return;
+      }
+      if (_count >= 2) {
+        _reset();
+        onDoubleTap();
+        return;
+      }
+      _timer = Timer(burstGap, () {
+        final target = _lastZone;
+        final count = _count;
+        _reset();
+        if (count >= 2) {
+          onDoubleTap();
+        } else {
+          onSingleTap(target);
+        }
+      });
+      return;
     }
+
+    if (_count >= PetDirector.rapidTapThreshold) {
+      final streak = _count;
+      _timer = Timer(burstGap, _reset);
+      onRapidTap(zone, streak);
+      return;
+    }
+
+    _timer = Timer(burstGap, () {
+      final count = _count;
+      final target = _lastZone;
+      _reset();
+      if (count == 1) {
+        onSingleTap(target);
+      } else if (count == 2) {
+        if (doubleTapEnabled) {
+          onDoubleTap();
+        } else {
+          onSingleTap(target);
+        }
+      }
+    });
   }
 
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
+  void cancel() {
+    _timer?.cancel();
+    _reset();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        final dy = -4 * math.sin(_controller.value * math.pi);
-        return Transform.translate(offset: Offset(0, dy), child: child);
-      },
-      child: widget.child,
-    );
+  void _reset() {
+    _timer = null;
+    _count = 0;
+    _lastZone = PetHitZone.unknown;
   }
+
+  void dispose() => cancel();
 }

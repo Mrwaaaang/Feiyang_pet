@@ -11,6 +11,7 @@ import '../mascot/mascot_config.dart';
 enum PetMoment {
   morning,
   noon,
+  afternoon,
   evening,
   night,
   tap,
@@ -34,11 +35,56 @@ abstract final class PetLines {
     return pool[_random.nextInt(pool.length)];
   }
 
+  /// 按语境过滤日常闲聊台词，避免白天说「不许熬夜」或刚启动就提示「坐了一小时」。
+  static String? pickTap(
+    MascotTone tone, {
+    required DateTime now,
+    int activeMinutes = 0,
+    Random? random,
+  }) {
+    final rng = random ?? _random;
+    final pool = switch (tone) {
+      MascotTone.cold => _cold[PetMoment.tap],
+      MascotTone.lively => _lively[PetMoment.tap],
+      MascotTone.mixed =>
+        rng.nextBool() ? _cold[PetMoment.tap] : _lively[PetMoment.tap],
+      MascotTone.silent => null,
+    };
+    if (pool == null || pool.isEmpty) return null;
+
+    final isLate = now.hour >= 23 || now.hour < 5;
+    final isLateTap = now.hour >= 22 || now.hour < 5;
+    final filtered = pool
+        .where((line) {
+          if (!isLateTap && _isLateNightLine(line)) return false;
+          if (!isLate && _isDeepSleepTapLine(line)) return false;
+          if (activeMinutes < 45 && _isLongSitLine(line)) return false;
+          return true;
+        })
+        .toList(growable: false);
+    final candidates = filtered.isNotEmpty ? filtered : pool;
+    return candidates[rng.nextInt(candidates.length)];
+  }
+
+  static bool _isLateNightLine(String line) =>
+      line.contains('这个点还没睡') ||
+      line.contains('这个点还在写') ||
+      line.contains('十点就收工') ||
+      line.contains('不许熬夜') ||
+      line.contains('你需要睡觉');
+
+  static bool _isDeepSleepTapLine(String line) =>
+      line.contains('现在几点，自己看') || line.contains('打了个哈欠');
+
+  static bool _isLongSitLine(String line) =>
+      line.contains('一小时了') || line.contains('五十分钟啦');
+
   /// 按小时给出开场问候的时段。
   static PetMoment greetingForHour(int hour) {
     if (hour >= 5 && hour < 11) return PetMoment.morning;
     if (hour >= 11 && hour < 14) return PetMoment.noon;
-    if (hour >= 14 && hour < 19) return PetMoment.evening;
+    if (hour >= 14 && hour < 18) return PetMoment.afternoon;
+    if (hour >= 18 && hour < 23) return PetMoment.evening;
     return PetMoment.night;
   }
 
@@ -55,11 +101,17 @@ abstract final class PetLines {
       '午睡二十分钟，够了。',
       '吃完再改代码。',
     ],
+    PetMoment.afternoon: [
+      '下午容易犯困，先喝口水。',
+      '最容易走神的时段，把任务拆小点。',
+      '坐姿摆正，离晚饭还有一阵。',
+      '卡住就站起来活动两分钟。',
+    ],
     PetMoment.evening: [
-      '天黑了。今天做完了吗。',
-      '晚饭别拖到九点。',
-      '再干一小时就收。',
-      '晚上的代码，明天你会重写。',
+      '今天辛苦了，晚饭别拖太晚。',
+      '晚间时段，注意护眼。',
+      '收尾阶段，别硬撑着改大逻辑。',
+      '天黑了，记得留点精力给明天。',
     ],
     PetMoment.night: [
       '这个点还不睡？',
@@ -137,11 +189,17 @@ abstract final class PetLines {
       '吃饱了才有力气改 bug。',
       '趴二十分钟，下午更清醒哦。',
     ],
+    PetMoment.afternoon: [
+      '下午好！先喝口水提提神～',
+      '困了的话就伸个懒腰再继续吧。',
+      '今天进度怎么样？先搞定眼前这一小块！',
+      '窗外光线不错，偶尔抬头看两秒哦。',
+    ],
     PetMoment.evening: [
       '忙完这一块，就去吃晚饭吧！',
       '天黑了，今天辛苦了～',
       '晚上的效率会变低，别硬撑。',
-      '再写一小时就好啦，说定了。',
+      '晚间也别忘眨眼和喝水哦～',
     ],
     PetMoment.night: [
       '这么晚了还不睡吗？',

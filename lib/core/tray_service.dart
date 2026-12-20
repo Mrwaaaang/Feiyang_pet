@@ -16,6 +16,7 @@ class TrayService with TrayListener {
     required this.onOpenPanel,
     required this.onQuit,
     required this.focusLabel,
+    this.toggleLabel,
   });
 
   final void Function() onToggleVisibility;
@@ -25,6 +26,9 @@ class TrayService with TrayListener {
 
   /// 菜单里的专注项文案随计时状态变化。
   final String Function() focusLabel;
+
+  /// 菜单里的显隐项文案（为空时退回通用「显示 / 隐藏」）。
+  final String Function()? toggleLabel;
 
   Future<void> init() async {
     final dir = await getTemporaryDirectory();
@@ -41,7 +45,10 @@ class TrayService with TrayListener {
     await trayManager.setContextMenu(
       Menu(
         items: [
-          MenuItem(key: 'toggle', label: '显示 / 隐藏'),
+          MenuItem(
+            key: 'toggle',
+            label: toggleLabel?.call() ?? '显示 / 隐藏',
+          ),
           MenuItem(key: 'focus', label: focusLabel()),
           MenuItem(key: 'panel', label: '打开面板'),
           MenuItem.separator(),
