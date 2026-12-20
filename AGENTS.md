@@ -116,6 +116,7 @@ tool/                  bootstrap.ps1、gen_mascot.py
    `PetLines` 每种人格每个场景保留充足语料，新增或调整规则优先修改 `lib/pet/director/pet_catalog.dart`，并同步更新
    `docs/ARCHITECTURE.md`、`lib/panel/pet_guide_tab.dart`、`README.md` 与 `test/pet_director_test.dart`。
 10. **依赖克制**：新增依赖前先确认现有插件做不到，并在 `docs/DECISIONS.md` 记一笔。
+11. **UI 与弹窗规范**：面板内确认框与详情弹层统一使用 `showFyConfirm` 或与之一致的垂直通电裁切弹层（左侧 3px 强调色条），不使用原生 `AlertDialog`；大卡片默认不开启 `cut: true` 切角。
 
 ## 完成标准
 
@@ -128,7 +129,7 @@ tool/                  bootstrap.ps1、gen_mascot.py
 
 ## 不要做
 
-- 不要顺手重构 `lib/fy`；它原样复用于 foc_app，改样式请在调用处覆盖。
+- 不要顺手重构 `lib/fy`；它原样复用于 foc_app，改样式请在调用处覆盖（当前仅 `lib/fy/fy_primitives.dart` 调整了一处 `FyPanel` 切角为 `bottomRight: Fy.cutLarge`）。
 - 不要把临时脚本、截图、日志留在仓库里（`build/` 与 `*.log` 已被忽略，但仍别提交）。
 - 不要新增说明性 `.md` 文档，除非用户明确要求。
 - 除 `lib/pet/director/` 与 `lib/pet/renderer/` 已明确预留的屏幕感知与 Live2D 边界外，不要为了「将来可能需要」额外加抽象层、配置项或兼容分支。
