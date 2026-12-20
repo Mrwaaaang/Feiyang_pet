@@ -1,0 +1,140 @@
+{
+  "catalogVersion": "2026.12.1",
+  "runtimeSourceDir": "runtime",
+  "defaultRuntimes": [
+    {
+      "id": "x64-cpu",
+      "arch": "x64",
+      "backend": "cpu",
+      "label": "x64 CPU",
+      "dir": "runtime/x64-cpu"
+    },
+    {
+      "id": "x64-vulkan",
+      "arch": "x64",
+      "backend": "vulkan",
+      "label": "x64 Vulkan (AMD Radeon / Intel Arc / NVIDIA)",
+      "dir": "runtime/x64-vulkan"
+    },
+    {
+      "id": "arm64-cpu",
+      "arch": "arm64",
+      "backend": "cpu",
+      "label": "ARM64 CPU",
+      "dir": "runtime/arm64-cpu"
+    },
+    {
+      "id": "arm64-vulkan",
+      "arch": "arm64",
+      "backend": "vulkan",
+      "label": "ARM64 Vulkan (Snapdragon Adreno / ARM Mali)",
+      "dir": "runtime/arm64-vulkan"
+    }
+  ],
+  "packs": [
+    {
+      "id": "chat-gemma4-e4b",
+      "name": "Gemma 4 E4B",
+      "version": "2026.12.1",
+      "category": "chat",
+      "description": "支持图片 + 文字输入的多模态聊天模型，适合看图问答与日常对话；需要较充足内存，首次加载稍慢。",
+      "files": [
+        {
+          "source": "models/gemma-4-E4B-it-Q4_K_M.gguf",
+          "archivePath": "models/gemma-4-E4B-it-Q4_K_M.gguf"
+        },
+        {
+          "source": "models/mmproj-gemma-4-E4B-BF16.gguf",
+          "archivePath": "models/mmproj-gemma-4-E4B-BF16.gguf"
+        },
+        {
+          "source": "licenses/LICENSE-gemma4.txt",
+          "archivePath": "licenses/LICENSE-gemma4.txt"
+        },
+        {
+          "source": "licenses/LICENSE-llama.cpp.txt",
+          "archivePath": "licenses/LICENSE-llama.cpp.txt"
+        }
+      ],
+      "chat": {
+        "modelId": "gemma4-e4b",
+        "runtime": "llama.cpp b13418 (CPU x64)",
+        "quantization": "Q4_K_M",
+        "contextLength": 4096,
+        "supportsVision": true,
+        "serverExe": "runtime/x64-cpu/llama-server.exe",
+        "modelFile": "models/gemma-4-E4B-it-Q4_K_M.gguf",
+        "mmprojFile": "models/mmproj-gemma-4-E4B-BF16.gguf",
+        "license": "Gemma Terms of Use；llama.cpp MIT"
+      }
+    },
+    {
+      "id": "chat-gemma3-4b",
+      "name": "Gemma 3 4B",
+      "version": "2026.12.1",
+      "category": "chat",
+      "description": "约 4B 参数的 Gemma 3 多模态模型，支持图片 + 文字输入；体积和内存占用介于 Gemma 3 1B 与 Gemma 4 E4B 之间，适合中等配置电脑看图问答。",
+      "files": [
+        {
+          "source": "models/gemma-3-4b-it-Q4_K_M.gguf",
+          "archivePath": "models/gemma-3-4b-it-Q4_K_M.gguf"
+        },
+        {
+          "source": "models/mmproj-gemma-3-4b-F16.gguf",
+          "archivePath": "models/mmproj-gemma-3-4b-F16.gguf"
+        },
+        {
+          "source": "licenses/LICENSE-gemma3.txt",
+          "archivePath": "licenses/LICENSE-gemma3.txt"
+        },
+        {
+          "source": "licenses/LICENSE-llama.cpp.txt",
+          "archivePath": "licenses/LICENSE-llama.cpp.txt"
+        }
+      ],
+      "chat": {
+        "modelId": "gemma3-4b",
+        "runtime": "llama.cpp b13418 (CPU x64)",
+        "quantization": "Q4_K_M",
+        "contextLength": 4096,
+        "supportsVision": true,
+        "serverExe": "runtime/x64-cpu/llama-server.exe",
+        "modelFile": "models/gemma-3-4b-it-Q4_K_M.gguf",
+        "mmprojFile": "models/mmproj-gemma-3-4b-F16.gguf",
+        "license": "Gemma Terms of Use；llama.cpp MIT"
+      }
+    },
+    {
+      "id": "chat-gemma3-1b",
+      "name": "Gemma 3 1B",
+      "version": "2026.12.1",
+      "category": "chat",
+      "description": "约 1B 参数的轻量文本模型，加载快、内存占用低；官方仅支持纯文本，不支持图片输入。",
+      "files": [
+        {
+          "source": "models/gemma-3-1b-it-Q4_K_M.gguf",
+          "archivePath": "models/gemma-3-1b-it-Q4_K_M.gguf"
+        },
+        {
+          "source": "licenses/LICENSE-gemma3.txt",
+          "archivePath": "licenses/LICENSE-gemma3.txt"
+        },
+        {
+          "source": "licenses/LICENSE-llama.cpp.txt",
+          "archivePath": "licenses/LICENSE-llama.cpp.txt"
+        }
+      ],
+      "chat": {
+        "modelId": "gemma3-1b",
+        "runtime": "llama.cpp b13418 (CPU x64)",
+        "quantization": "Q4_K_M",
+        "contextLength": 4096,
+        "supportsVision": false,
+        "serverExe": "runtime/x64-cpu/llama-server.exe",
+        "modelFile": "models/gemma-3-1b-it-Q4_K_M.gguf",
+        "mmprojFile": null,
+        "license": "Gemma Terms of Use；llama.cpp MIT"
+      }
+    }
+  ]
+}

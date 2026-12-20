@@ -61,6 +61,7 @@ lib/
   toolbox/
     toolbox_models.dart      工具分类、命令风险与网络检测结果
     toolbox_service.dart     用户工具目录、搜索与 HTTPS 链接
+    tubatu_catalog.dart      图吧工具箱 2026.08 精选工具索引（只含分类、说明与来源链接）
     network_diag_service.dart 固定目标 TCP 连通性检查
     toolbox_panel.dart       工具分类、排障与桌宠快捷操作界面
     drop_hub_models.dart     暂存项、占用进程、去水印事件模型
@@ -68,6 +69,17 @@ lib/
     drop_hub_view.dart       完整面板中的中转站、急救箱与文本微工具界面
     drop_hub_mini_shelf.dart 桌宠侧边抽屉态：拖入引导、暂存列表、拖出与免拖拽操作
     text_micro_tools.dart    字数统计、JSON/时间戳/URL 文本工具
+  update/
+    update_models.dart       更新清单、产物校验、DLC 目录模型与服务器地址规范化
+    update_signature.dart    Ed25519 验签封装与内置公钥
+    update_service.dart      检查/下载/校验/解压、DLC 安装卸载与重启助手调度
+    update_center.dart       跨 Tab 的更新与资源包状态（ChangeNotifier）
+    apply_update_script.dart 重启时备份、替换、回滚并重新启动的 PowerShell 助手
+    software_update_section.dart 「关于 → 软件更新」界面
+  chat/
+    chat_service.dart        多运行时（x64/ARM64 × Vulkan/CPU）选择、Vulkan 设备探测/回退、进程管理与多模态请求
+    chat_center.dart         聊天模型选择/加载/停止、对话历史、自定义性格 System Prompt 拼接
+    chat_tab.dart            「聊天」Tab：模型 DLC 卡片、消息气泡、图片选择与自定义性格弹窗
   pet/
     pet_shell.dart       桌宠外壳：系统事件转发、手势、8 行右键菜单、气泡与三形态切换
     pet_lines.dart       基础台词池（冷面 / 元气各 65 句，10 个场景）
@@ -232,3 +244,38 @@ Bugaoshan ──复制 JSON──┐
 `WM_DROPFILES` 保留为兼容路径；拖入与拖出全程只复制、不移动源文件。
 
 除用户主动请求教务读取外，桌宠只读本地课表，不向应用自有服务器上报数据。Drop Hub 的文件路径只在本地保存与传递，去水印 worker 在应用进程外运行。
+
+## 热更新与 DLC 资源包
+
+```
+更新服务器（server/update_server.py 或独立 exe）
+  ├─ /api/update/windows-x64/stable.json   签名封装（x64；ARM64 为 /api/update/windows-arm64/stable.json）
+  ├─ /api/dlc/catalog.json                 签名封装：7 个图吧工具包 + 3 个聊天模型包
+  ├─ /files/...                            热更新 zip / 图吧 DLC zip（支持 Range）
+  └─ /models/...                           聊天模型 DLC zip（服务器 model_dir → Z 盘共享目录，支持 Range）
+
+UpdateCenter（ChangeNotifier，应用根 Provider）
+  ├─ 软件更新：按 Abi.current() 选 windows-x64 / windows-arm64 通道 → 验签清单 → 下载对应架构 zip → SHA-256 → 解压 → 校验 version/build/platform
+  │            → 写 pending_update.json → 重启时 PowerShell 助手备份替换/回滚
+  │            → 只替换应用文件，保留 tools/、dlc/ 与 %APPDATA% 用户数据
+  └─ DLC：获取/缓存签名目录 → 选择下载 → SHA-256 → 安全解压到
+           %APPDATA%\feiyang\Feiyang Pet\dlc\<pack-id>\ → 写入 _installed.json
+           → 工具详情通过已安装包映射直接启动对应 exe；可单独卸载
+
+ChatCenter（ChangeNotifier，应用根 Provider；ConfigProvider 保存自定义性格）
+  ├─ 模型包：DlcCatalog.chatPacks = Gemma 4 E4B（多模态）/ Gemma 3 4B（多模态）/ Gemma 3 1B（仅文本）
+  │          → 下载约 6.58GB/3.44GB/0.90GB 的 2026.12.1 DLC zip → 流式解压（上限 16 GiB）
+  │          → dlc\chat-*\runtime\{x64-cpu,x64-vulkan,arm64-cpu,arm64-vulkan}\llama-server.exe + models\*.gguf + mmproj
+  ├─ 推理：启动 llama-server.exe（仅 127.0.0.1 随机端口）→ /health 就绪
+  │        → 默认 auto：同架构 Vulkan 优先（--list-devices 探测、-ngl 99/-fa auto/--device VulkanN/--split-mode none/-np 1）
+  │        → 无 Vulkan 设备/驱动缺失/加载失败自动回退同架构 CPU；Vulkan：关 则只用 CPU；不跨架构运行
+  │        → POST /v1/chat/completions；Gemma 4 发送 chat_template_kwargs.enable_thinking=false
+  │        → 图片以 data URL 随 user 消息发送；Gemma 3 1B 清单 supportsVision=false，UI 禁用图片
+  │        → 停止模型/退出应用时 kill 子进程；WindowService.beforeQuit 触发清理
+  └─ 自定义性格：ConfigProvider.chatPersonality（本机 SharedPreferences）
+           → buildChatSystemPrompt() 把用户前置提示词追加在内置 System Prompt 之后，随每条对话发送
+```
+
+更新清单封装为 `{keyId, payload, signature}`：签名覆盖 base64 解码后的 payload 原始字节，客户端先验签再解析 JSON。图吧工具目录仍只提供静态说明与来源链接；安装包不包含任何第三方工具二进制，DLC zip 由服务器单独提供并由用户按包选择安装。服务器只读、不处理上传，局域网 HTTP 仅在可信网络使用。
+
+Windows ARM64 的原生构建、更新通道、安装器/worker 架构校验与 Vulkan 实测/未验证硬件见 `docs/WIN_ON_ARM.md`。

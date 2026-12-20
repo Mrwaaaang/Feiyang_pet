@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../fy/fy.dart';
 import '../mascot/mascot_config.dart';
@@ -12,10 +13,13 @@ import '../providers/config_provider.dart';
 import '../providers/focus_provider.dart';
 import '../providers/schedule_provider.dart';
 import '../schedule/course_timetable.dart';
+import '../update/update_center.dart';
+import '../update/update_models.dart';
 import 'drop_hub_view.dart';
 import 'network_diag_service.dart';
 import 'toolbox_models.dart';
 import 'toolbox_service.dart';
+import 'tubatu_catalog.dart';
 
 class ToolboxPanel extends StatefulWidget {
   const ToolboxPanel({
@@ -102,6 +106,7 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
     final query = _searchController.text;
     final results = ToolboxService.searchItems(query);
     final colors = FyColors.of(context);
+    final updates = context.watch<UpdateCenter>();
     final now = widget.now ?? DateTime.now();
     final upcoming = widget.schedule.nextClassAt(now);
     final focus = widget.focus;
@@ -308,7 +313,7 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
                     FyCome(
                       key: ValueKey(results[index].id),
                       index: index,
-                      child: _toolRow(results[index]),
+                      child: _toolRow(results[index], updates: updates),
                     )
               else ...[
                 FySection(
@@ -336,6 +341,11 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
                   ],
                 ),
                 FySection(
+                  en: 'optional dlc packs',
+                  cn: '图吧工具资源包',
+                  children: _dlcSection(updates),
+                ),
+                FySection(
                   en: 'diagnostics',
                   cn: '诊断与排障',
                   children: [
@@ -361,13 +371,18 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
             ],
           ),
         ),
-        const FyMono('不托管安装包；第三方来源会单独标注。下载前请核对来源、签名或校验值与设备架构。', size: 10),
+        const FyMono(
+          '安装包不捆绑第三方程序；图吧工具可按资源包从更新服务器单独下载，全部来源与校验均在详情中标注。',
+          size: 10,
+        ),
       ],
     );
   }
 
   Widget _categoryPage(ToolboxCategory category) {
     final items = ToolboxService.itemsFor(category);
+    final updates = context.watch<UpdateCenter>();
+    final pack = updates.dlcPackForCategory(category);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -378,12 +393,16 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
           first: true,
           children: [
             FyMono(category.description, size: 11),
+            if (pack != null) ...[
+              const SizedBox(height: 10),
+              _dlcPackCard(updates, pack),
+            ],
             const SizedBox(height: 8),
             for (var index = 0; index < items.length; index++)
               FyCome(
                 key: ValueKey(items[index].id),
                 index: index,
-                child: _toolRow(items[index]),
+                child: _toolRow(items[index], updates: updates),
               ),
           ],
         ),
@@ -391,15 +410,260 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
     );
   }
 
-  Widget _toolRow(ToolboxItem item) => FyActionRow(
-    item.name,
-    meta: !item.isOfficialSource
-        ? '第三方来源'
-        : item.isOpenSource
-        ? '开源'
-        : null,
-    onTap: () => _showToolDetails(item),
-  );
+  Widget _toolRow(ToolboxItem item, {UpdateCenter? updates}) {
+    final meta = <String>[
+      if (item.tags.contains(kTubatuCatalogTag)) '图吧收录',
+      if (!item.isOfficialSource) '第三方来源',
+      if (item.isOfficialSource && item.isOpenSource) '开源',
+      if (updates?.installedToolFor(item.category, item.id) != null) '可启动',
+    ];
+    return FyActionRow(
+      item.name,
+      meta: meta.isEmpty ? null : meta.join(' · '),
+      onTap: () => _showToolDetails(item),
+    );
+  }
+
+  List<DlcPack> _sortedDlcPacks(UpdateCenter updates) {
+    // 聊天模型包也走同一个签名 DLC 目录，但它在「聊天」页管理，不混入图吧工具。
+    final packs = [...?updates.dlcCatalog?.toolPacks];
+    int rank(DlcPack pack) {
+      final index = ToolboxCategory.values.indexWhere(
+        (category) => category.name == pack.category,
+      );
+      return index < 0 ? ToolboxCategory.values.length : index;
+    }
+
+    packs.sort((a, b) {
+      final delta = rank(a) - rank(b);
+      return delta != 0 ? delta : a.name.compareTo(b.name);
+    });
+    return packs;
+  }
+
+  List<Widget> _dlcSection(UpdateCenter updates) {
+    final colors = FyColors.of(context);
+    final packs = _sortedDlcPacks(updates);
+    final children = <Widget>[
+      FyMono(
+        '图吧工具按资源包从更新服务器单独下载，不会随安装包分发。'
+        '当前服务器：${updates.serverUrl}',
+        size: 10,
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          FyButton(
+            updates.dlcCatalog == null ? '获取资源包列表' : '刷新资源包列表',
+            kind: updates.dlcCatalog == null
+                ? FyButtonKind.primary
+                : FyButtonKind.ghost,
+            icon: Icons.cloud_download_outlined,
+            busy: updates.loadingDlcCatalog,
+            onPressed: updates.loadingDlcCatalog
+                ? null
+                : () => unawaited(updates.loadDlcCatalog(refresh: true)),
+          ),
+        ],
+      ),
+    ];
+    if (updates.dlcMessage != null) {
+      children.addAll([
+        const SizedBox(height: 8),
+        Text(
+          updates.dlcMessage!,
+          style: FyType.text(
+            12,
+            color: updates.dlcCatalog == null ? colors.warn : colors.ink2,
+            height: 1.45,
+          ),
+        ),
+      ]);
+    }
+    if (updates.dlcCatalog == null) {
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: FyMono(
+            '尚未获取资源包列表。点击上方按钮从本机更新服务器读取；'
+            '若未填写服务器地址，请到「关于 → 软件更新」设置。',
+            size: 11,
+          ),
+        ),
+      );
+      return children;
+    }
+    if (packs.isEmpty) {
+      children.add(
+        const Padding(
+          padding: EdgeInsets.only(top: 8),
+          child: FyMono('服务器返回的资源包列表为空。', size: 11),
+        ),
+      );
+      return children;
+    }
+    for (var index = 0; index < packs.length; index++) {
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 9),
+          child: _dlcPackCard(updates, packs[index]),
+        ),
+      );
+    }
+    children.add(
+      const Padding(
+        padding: EdgeInsets.only(top: 8),
+        child: FyMono(
+          '资源包保存在应用数据目录的 dlc/ 下；安装后到对应分类的工具详情里点击「启动工具」。'
+          '卸载资源包不会影响应用本体、个人数据或其它资源包。',
+          size: 10,
+        ),
+      ),
+    );
+    return children;
+  }
+
+  Widget _dlcPackCard(UpdateCenter updates, DlcPack pack) {
+    final colors = FyColors.of(context);
+    final installed = updates.isPackInstalled(pack.id);
+    final task = updates.dlcTask(pack.id);
+    final busy =
+        task.phase == DlcTaskPhase.downloading ||
+        task.phase == DlcTaskPhase.installing;
+    final percent = (task.progress * 100).round().clamp(0, 100);
+    return FyPanel(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  pack.name,
+                  style: FyType.text(13, weight: 600, color: colors.ink),
+                ),
+              ),
+              FyTag(
+                installed ? '已安装' : '可选下载',
+                tone: installed ? FyTone.accent : FyTone.neutral,
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          FyMono(
+            'v${pack.version} · ${formatBytes(pack.size)} · '
+            '${pack.tools.length} 款可启动工具',
+            size: 10,
+          ),
+          if (pack.description.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(
+              pack.description,
+              style: FyType.text(12, color: colors.ink2, height: 1.45),
+            ),
+          ],
+          if (busy) ...[
+            const SizedBox(height: 8),
+            FyProgress(
+              value: task.phase == DlcTaskPhase.installing
+                  ? null
+                  : task.progress,
+            ),
+            const SizedBox(height: 5),
+            FyMono(
+              task.phase == DlcTaskPhase.installing
+                  ? '正在校验并解压安装…'
+                  : '正在下载：$percent%',
+              size: 10,
+            ),
+          ],
+          if (task.phase == DlcTaskPhase.error && task.message != null) ...[
+            const SizedBox(height: 7),
+            Text(
+              task.message!,
+              style: FyType.text(12, color: colors.danger, height: 1.4),
+            ),
+          ],
+          if (!busy) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (!installed)
+                  FyButton(
+                    task.phase == DlcTaskPhase.error ? '重试下载安装' : '下载安装',
+                    kind: FyButtonKind.ghost,
+                    icon: Icons.download,
+                    onPressed: () => _installDlcPack(updates, pack),
+                  ),
+                if (installed)
+                  FyButton(
+                    '卸载',
+                    kind: FyButtonKind.danger,
+                    icon: Icons.delete_outline,
+                    onPressed: () => _confirmUninstallPack(updates, pack),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _installDlcPack(UpdateCenter updates, DlcPack pack) async {
+    await updates.installDlcPack(pack.id);
+    if (!mounted) return;
+    final task = updates.dlcTask(pack.id);
+    if (task.phase == DlcTaskPhase.error) {
+      _showMessage(task.message ?? '资源包安装失败。', tone: FyTone.warn);
+    } else if (updates.isPackInstalled(pack.id)) {
+      _showMessage('已安装「${pack.name}」，可在工具详情中启动。');
+    }
+  }
+
+  Future<void> _confirmUninstallPack(UpdateCenter updates, DlcPack pack) async {
+    final colors = FyColors.of(context);
+    final confirmed = await showFyDialog<bool>(
+      context,
+      builder: (dialogContext) => FyDialog(
+        en: 'uninstall dlc',
+        title: '卸载「${pack.name}」？',
+        body: Text(
+          '将删除这个资源包下载的工具，不会影响应用本体、个人数据和其它资源包。'
+          '请先关闭该资源包中正在运行的工具。',
+          style: FyType.text(13, color: colors.ink2, height: 1.5),
+        ),
+        actions: [
+          FyButton(
+            '取消',
+            kind: FyButtonKind.ghost,
+            onPressed: () =>
+                Navigator.of(dialogContext, rootNavigator: true).pop(false),
+          ),
+          FyButton(
+            '卸载',
+            kind: FyButtonKind.danger,
+            onPressed: () =>
+                Navigator.of(dialogContext, rootNavigator: true).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await updates.uninstallDlcPack(pack.id);
+    if (!mounted) return;
+    final task = updates.dlcTask(pack.id);
+    if (task.phase == DlcTaskPhase.error) {
+      _showMessage(task.message ?? '资源包卸载失败。', tone: FyTone.warn);
+    } else if (!updates.isPackInstalled(pack.id)) {
+      _showMessage('已卸载「${pack.name}」。');
+    }
+  }
 
   Widget _commandsPage() {
     return Column(
@@ -639,6 +903,9 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
 
   Future<void> _showToolDetails(ToolboxItem item) async {
     final colors = FyColors.of(context);
+    final updates = context.read<UpdateCenter>();
+    final hasLocalTool =
+        updates.installedToolFor(item.category, item.id) != null;
     await showFyDialog<void>(
       context,
       builder: (dialogContext) => FyDialog(
@@ -680,11 +947,30 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
           ],
         ),
         actions: [
+          if (hasLocalTool)
+            FyButton(
+              '启动本机工具',
+              icon: Icons.play_arrow,
+              onPressed: () async {
+                Navigator.of(dialogContext, rootNavigator: true).pop();
+                try {
+                  await updates.launchInstalledTool(item.category, item.id);
+                  if (mounted) _showMessage('已启动 ${item.name}');
+                } catch (error) {
+                  if (mounted) {
+                    _showMessage(updateErrorMessage(error), tone: FyTone.warn);
+                  }
+                }
+              },
+            ),
           FyButton(
-            '复制官网',
+            item.isOfficialSource ? '复制官网' : '复制来源链接',
             kind: FyButtonKind.ghost,
             icon: Icons.copy,
-            onPressed: () => _copyText(item.officialUrl, '官网链接已复制。'),
+            onPressed: () => _copyText(
+              item.officialUrl,
+              item.isOfficialSource ? '官网链接已复制。' : '来源链接已复制。',
+            ),
           ),
           if (item.downloadUrl != null && item.downloadUrl != item.officialUrl)
             FyButton(
@@ -697,7 +983,8 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
               },
             ),
           FyButton(
-            '访问官网',
+            item.isOfficialSource ? '访问官网' : '打开来源页',
+            kind: hasLocalTool ? FyButtonKind.ghost : FyButtonKind.primary,
             icon: Icons.open_in_new,
             onPressed: () {
               Navigator.of(dialogContext, rootNavigator: true).pop();

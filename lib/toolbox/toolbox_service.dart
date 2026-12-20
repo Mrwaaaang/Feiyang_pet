@@ -1,9 +1,10 @@
 import 'dart:io';
 
+import 'tubatu_catalog.dart';
 import 'toolbox_models.dart';
 
 abstract final class ToolboxService {
-  static const items = <ToolboxItem>[
+  static const _curatedItems = <ToolboxItem>[
     ToolboxItem(
       id: 'windows11',
       name: 'Windows 11 原版镜像',
@@ -220,6 +221,12 @@ abstract final class ToolboxService {
     ),
   ];
 
+  /// 原有精选工具 + 图吧工具箱 2026.08 的硬件检测与系统维护目录。
+  static final List<ToolboxItem> items = List.unmodifiable(<ToolboxItem>[
+    ..._curatedItems,
+    ...tubatuTools,
+  ]);
+
   static const commands = <TroubleshootCommand>[
     TroubleshootCommand(
       id: 'battery-report',
@@ -365,6 +372,7 @@ abstract final class ToolboxService {
     return items.where((item) {
       return item.name.toLowerCase().contains(normalized) ||
           item.description.toLowerCase().contains(normalized) ||
+          item.detail.toLowerCase().contains(normalized) ||
           item.category.label.toLowerCase().contains(normalized) ||
           item.tags.any((tag) => tag.toLowerCase().contains(normalized));
     }).toList();

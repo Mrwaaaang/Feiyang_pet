@@ -81,10 +81,12 @@ class _PetShellState extends State<PetShell> with WindowListener {
   int _lastDropSignal = 0;
   int _lastActivateSignal = 0;
   bool _quitting = false;
+  bool _uiCleaned = false;
 
   @override
   void initState() {
     super.initState();
+    WindowService.instance.addBeforeQuitHook(_cleanupBeforeQuit);
     _config = context.read<ConfigProvider>();
     _focus = context.read<FocusProvider>();
     _dropHub = context.read<DropHubService>();
@@ -443,32 +445,35 @@ class _PetShellState extends State<PetShell> with WindowListener {
     unawaited(_quit());
   }
 
-  Future<void> _quit() async {
-    if (_quitting) return;
-    _quitting = true;
+  /// 保存位置、停止计时器与监听并释放热键/托盘/关闭拦截。
+  /// 托盘退出与热更新退出（经 WindowService 的 beforeQuit 钩子）共用，重复调用安全。
+  Future<void> _cleanupBeforeQuit() async {
+    if (_uiCleaned) return;
+    _uiCleaned = true;
     _saveTimer?.cancel();
     _shelfRetractTimer?.cancel();
     _scheduleReminderTimer?.cancel();
     _watcher?.stop();
     _dropHub.cancelPdfWatermarkRemoval();
 
-    // 先保存位置并立刻隐藏窗口，让用户点击「退出」后视觉上立即响应。
+    // 保存位置；单个插件超时/失败不阻塞退出。
     try {
       await _savePosition().timeout(const Duration(milliseconds: 300));
     } catch (_) {}
-    try {
-      await windowManager.hide().timeout(const Duration(milliseconds: 200));
-    } catch (_) {}
+    final hotkeys = _hotkeys;
+    _hotkeys = null;
+    final tray = _tray;
+    _tray = null;
 
     // 并行清理热键、托盘与关闭拦截，且加超时兜底，避免单个系统插件阻塞退出。
     await Future.wait([
-      if (_hotkeys != null)
-        _hotkeys!
+      if (hotkeys != null)
+        hotkeys
             .dispose()
             .timeout(const Duration(milliseconds: 500))
             .catchError((_) {}),
-      if (_tray != null)
-        _tray!
+      if (tray != null)
+        tray
             .dispose()
             .timeout(const Duration(milliseconds: 500))
             .catchError((_) {}),
@@ -477,6 +482,16 @@ class _PetShellState extends State<PetShell> with WindowListener {
           .timeout(const Duration(milliseconds: 300))
           .catchError((_) {}),
     ]);
+  }
+
+  Future<void> _quit() async {
+    if (_quitting) return;
+    _quitting = true;
+    // 先立刻隐藏窗口，让用户点击「退出」后视觉上立即响应。
+    try {
+      await windowManager.hide().timeout(const Duration(milliseconds: 200));
+    } catch (_) {}
+    await _cleanupBeforeQuit();
     await WindowService.instance.quit();
   }
 

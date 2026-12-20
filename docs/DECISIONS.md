@@ -186,3 +186,85 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 **验证**：本机（Windows 11 ARM64）保留数据与删除数据两种模式共 9 轮静默安装 / 卸载，证据见 `docs/ROADMAP.md`「安装版与零残留卸载」。
 
 **残留的已知项**：Inno 会在 `%TEMP%` 留下 `is-XXXXXXXXXX-uninstall.tmp\_unins.tmp`（卸载器自己的副本，运行中无法自删，Inno 设计为下次运行时清理），目录名不含产品名，卸载工具不会归到本应用；应用本地运行库不随 Windows Update 更新，换工具链版本时需重新打包。
+
+## ADR-017 图吧工具并入现有工具分类，不设专区、不捆绑二进制
+
+**背景**：用户希望把图吧工具箱里的各类工具也整合进飞扬娘，并明确要求放在「查找工具 / 工具分类」页面里，不新增「图吧专区」页面。
+
+**决定**：
+- 参照图吧工具箱 2026.08 官方安装包中真实的工具目录与可执行文件版本信息，精选 64 款硬件检测、跑分烤机、外设屏幕与系统维护工具；排除游戏平台下载、加速器、流量卡、检查更新、皮肤编辑器等推广/启动器条目，也排除与现有目录重复的软件。
+- 保留原有 4 个分类，新增处理器工具、内存工具、显卡工具、硬盘工具、显示与外设、烤机与综合检测、系统维护 7 个分类，直接进入现有「工具分类」列表与搜索。
+- 每个条目使用 `tubatu_catalog.dart` 中的 `_tuba(...)` 构建，自动带「图吧收录」与厂商标签；说明中注明「图吧工具箱 2026.08 收录」。可确认独立官网的给官网 HTTPS 链接，无法确认的以图吧官网作为来源页并标为 `isOfficialSource: false`。
+- 不新增独立页面、不打包第三方程序、不自动执行第三方 EXE；仍沿用现有不托管安装包的目录模式。搜索范围补上 `detail`，详情弹窗对第三方来源显示「复制来源链接 / 打开来源页」。
+
+**理由**：满足入口位置与目录丰富度，同时保持原有安全边界与界面结构，避免为 60 多款第三方工具引入逐个下载、版本跟踪或自动启动逻辑。
+
+**权衡与验证**：工具官网、版本与许可会随时间变化，目录需要维护；部分工具（如 DDU、RWEverything、DiskGenius、内存盘、低格/扩容测试）必须在详情中保留风险提示。已用单元测试校验分类、搜索、唯一 ID 与 HTTPS 链接，并用 Widget 测试验证新分类直接出现在工具分类页、点击 CPU-Z 可打开详情。
+
+## ADR-018 热更新用签名清单 + 重启替换助手；图吧工具改成可选 DLC
+
+**背景**：用户需要在自己的局域网 Win10 物理机上运行更新服务器，让客户端可以热更新，并把图吧工具改为可选择的在线 DLC 资源包；安装包本体不捆绑 200MB 以上的第三方工具，也不希望更新时丢失个人数据、PDF worker 或已下载的工具包。
+
+**决定**：
+- **服务器**：`server/update_server.py` 是纯标准库只读 HTTP 服务，提供 `/health`、签名更新清单、签名 DLC 目录和 `/files/`（支持 Range/HEAD）。用 PyInstaller 打成 `FeiyangUpdateServer.exe` 单目录包，目标机不需要 Python；`publish_release.py` 与 `pack_specs.json` 负责构建热更新 zip、7 个 DLC zip 与 Ed25519 签名清单。部署到 Mesh 目标机 `DESKTOP-MFTL3N0`（192.168.10.35:8787），共享盘 `Z:`（SMB 192.168.10.1）作为传输通道。
+- **签名与完整性**：清单封装为 `{keyId, payload(base64), signature(base64)}`，Ed25519 签名覆盖 payload 原始字节；客户端内置公钥验证后才解析 JSON。zip 下载完成后核对清单中的字节数与 SHA-256，解压时拒绝绝对路径、`..`、盘符和超过 1.5 GiB 的膨胀内容；服务器不托管签名私钥的分发副本，只保存在服务器包 `keys/`。
+- **热更新应用**：客户端把 `feiyang_pet-<version>-windows-x64` 热更新 zip 解到应用数据目录 `updates/staging-<version>` 并校验 `version.json`，写 `pending_update.json`。用户点「重启并更新」时启动 PowerShell 助手并退出；助手等待旧 PID 结束，按相对路径备份并覆盖安装目录，成功则重启，失败则回滚并重启旧程序。更新包排除 `tools/` 与 `dlc/`，只替换应用文件。
+- **图吧 DLC**：7 个资源包按 7 个新分类打包，zip 内保留图吧 `tools/` 下的相对目录；目录清单包含 `toolId/name/executable`。客户端把资源包装到 `%APPDATA%\feiyang\Feiyang Pet\dlc\<pack-id>\`，读取 `_installed.json` 恢复安装状态，并在工具详情中提供「启动本机工具」和资源包卡片的「卸载」。在线测试类工具没有本地 exe，仍保留来源链接。
+- **依赖**：新增 `cryptography`（Ed25519 验签），把已是传递依赖的 `archive`、`crypto` 与 `path` 提升为直接依赖；没有引入网络下载库或新状态管理库，DLC/更新状态使用现有 `provider` 的 `ChangeNotifier`。默认更新服务器地址为 `http://192.168.10.35:8787`，仍可在「关于 → 软件更新」填写覆盖。
+
+**理由**：签名清单避免把服务器地址或明文哈希当作信任根；重启替换助手比在运行中替换 DLL/exe 可靠，并能保留用户数据；DLC 把 200MB 级第三方工具从安装器剥离，仍保持图吧工具直接出现在原有查找分类页。
+
+**代价与验证**：需要维护 Ed25519 私钥与版本号；热更新不是 Live Reload，必须重启一次。局域网 HTTP 无加密，只适用于可信局域网，公网需要前置 HTTPS 反向代理。服务端、签名、下载校验、ZIP 路径穿越、更新助手、DLC 安装/卸载与 UI 均有自动化测试；真实服务器联调覆盖验签、热更新包、DLC 下载安装与卸载。
+
+## ADR-019 本地聊天小模型走签名 DLC + 自带 llama.cpp CPU 运行时；自定义性格用前置 System Prompt
+
+**背景**：用户要在「飞扬娘」里加入聊天小模型，模型从更新服务器以 DLC 拉取、大文件资源放在 Z 盘共享目录；需要支持多模态，并可在 Gemma 4 E4B、Gemma 3 1B 以及后来追加的 Gemma 3 4B 之间选择；还要能自定义聊天性格（用前置提示词实现）。
+
+**决定**：
+- **运行方式**：聊天在下载 DLC 的客户端本机 CPU 上运行。每个聊天 DLC 自带 `llama.cpp b13418` 的 Windows x64 CPU 运行时（`runtime/llama-server.exe` + DLL，MIT 许可）及 GGUF 模型；使用 `Q4_K_M` 量化与 4096 上下文，不依赖用户预先安装 Ollama/Python。发布时本机 Ollama 仅用于取得标准 GGUF blob（Gemma 4 E4B `Q4_K_M` + BF16 视觉投影器约 6.07 GB DLC；Gemma 3 4B `Q4_K_M` + F16 投影器约 3 GB 多；Gemma 3 1B `Q4_K_M` 约 0.8 GB + 运行时）。
+- **能力边界如实标注**：Gemma 4 E4B 与 Gemma 3 4B 的清单 `supportsVision=true`，支持图片 URL（data URL）与文字；Gemma 3 1B 官方没有视觉权重/投影器，清单 `supportsVision=false`，UI 禁用图片按钮并提示切换到多模态模型。每个包在 `DlcCatalog` 中有 `kind: chat_model` 与 `chat` 元数据（modelId、量化、上下文、serverExe、modelFile、mmprojFile、supportsVision），既有图吧工具包 `kind` 默认为 `tool`，工具箱只展示工具包，聊天页只展示聊天包。
+- **资源放 Z 盘**：服务器新增配置 `model_dir`（默认 UNC `\\192.168.10.1\sda1\FeiyangModels`），新增只读路由 `/models/<path>` 并限制根目录；3 个聊天 DLC zip 直接放 Z 盘，不复制到服务器 C 盘。签名目录由 `publisher/publish_release.py --chat-specs ... --chat-assets ... --models-out Z:\FeiyangModels` 生成；工具/热更新文件仍在 `data/files`。
+- **大包传输与解压**：`publish_release.py` 对 `.gguf` 使用 ZIP_STORED（已量化，免重复压缩），运行时与其他文件 ZIP_DEFLATED，自动 Zip64。客户端下载仍流式写 `.part` 并校验 SHA-256；`UpdateService._extractZip` 改为 `InputFileStream` + `ZipDecoder.decodeStream` + `OutputFileStream` 逐条流式解压，上限从 1.5 GiB 放宽到 16 GiB，避免把 5GB+ 模型读入内存；解压后校验 `serverExe/modelFile/mmprojFile` 存在才落 `_installed.json`，失败清理 staging。
+- **推理进程与生命周期**：`ChatBackend` 抽象（`LlamaChatBackend` 默认实现）启动 `llama-server.exe` 仅绑定 `127.0.0.1` 随机端口，轮询 `/health` 就绪；模型加载失败带日志尾部提示。`ChatCenter` 是应用根 Provider，同一时间只加载一个模型；切换会停止旧进程并清空对话，停止/卸载释放内存；`WindowService.beforeQuit` 钩子确保退出应用/热更新重启前 kill 子进程。请求走 OpenAI 兼容 `/v1/chat/completions`；Gemma 4 发送 `chat_template_kwargs.enable_thinking=false`，避免思考内容占满输出；图片以 data URL 放在 user 消息的 `content` 数组，限制 12 MB 与 JPG/PNG/WebP/BMP。
+- **UI 与自定义性格**：面板导航在末尾新增「聊天」Tab（不改既有 Tab 索引），不另建独立模型管理页。聊天页顶部三张模型卡片展示「多模态/仅文本」、量化、上下文、大小、下载进度、加载/停止/卸载；「自定义性格」弹窗写最多 2000 字前置提示词，经 `ConfigProvider.setChatPersonality` 存本机 `chat.personality`；`buildChatSystemPrompt()` 将用户提示词追加在内置身份/中文/图片诚实性 System Prompt 之后作为每条请求的系统消息；留空或恢复默认回到 `ConfigProvider.kDefaultChatPersonality`。聊天历史仅保存在内存，不持久化、不发给更新服务器。
+- **依赖与实现手段**：没有新增 Flutter 第三方依赖（沿用 `archive`/`cryptography`/`provider`/`path`）；图片选择在 Windows 上用系统自带 `powershell.exe` 的 WinForms `OpenFileDialog`，避免引入原生文件选择插件；HTTP 使用 `dart:io HttpClient`。服务器仍是纯标准库，PyInstaller 重打包。
+
+**理由**：自带 llama.cpp + 签名 DLC 使客户端零预装、完全离线推理且模型与服务器可独立更新；GGUF 放 Z 盘避免占用服务器 C 盘与安装包体积；把视觉能力写进签名清单能诚实处理 Gemma 3 1B 没有视觉能力的事实，而不是假装多模态；前置提示词实现自定义性格无需微调，可随时改、可恢复默认且完全本地。
+
+**代价与验证**：CPU 推理速度有限（本机 6 线程 Gemma 4 E4B 约十几 token/s，8GB 内存机器上 E4B 可能吃紧，可改选 Gemma 3 4B/1B），首次加载 4B 模型需要数秒到数十秒；当前为非流式返回，长回答要等完整结果；每次只加载一个模型，切换会清空对话。验证覆盖单元/Widget 测试、`llama-server` 真实文本/图片推理、真实服务器签名 DLC 的下载-流式解压-加载-对话-卸载全链路（Gemma 3 1B、Gemma 4 E4B、Gemma 3 4B 均通过），以及 Windows 10 服务器部署与跨主机访问。
+
+## ADR-020 多架构 Vulkan/CPU 推理运行时 DLC 与 Windows ARM64 原生构建策略
+
+**背景**：用户要求提升整个程序的 ARM 适用性（或推出 Win-on-ARM 版本），并特别要求聊天机器人 Gemma 3 1B 针对 Snapdragon Adreno、ARM Mali、AMD Radeon、Intel Arc 做 Vulkan 优化。当前构建机是 AMD Ryzen 9 9955HX（x64）+ RTX 5080 Laptop + Radeon 610M iGPU，没有 ARM64 设备。
+
+**决定**：
+- **推理运行时多架构化**：三款聊天 DLC（Gemma 4 E4B / Gemma 3 4B / Gemma 3 1B）升级为 `2026.12.1`，每个 zip 带 `runtime/{x64-cpu,x64-vulkan,arm64-cpu,arm64-vulkan}` 四套官方 `llama.cpp b13418` 运行时（GGUF 模型共用一份）；清单 `chat.runtimes` 带 `{id, arch, backend, label, serverExe}`，保留 `chat.serverExe=runtime/x64-cpu/llama-server.exe` 兼容旧客户端。DLC 体积分别约 6.58GB/3.44GB/0.90GB。已装 2026.12 的客户端用版本+SHA 检测为旧版（`isPackCurrent`），聊天卡片出现「更新并加载」，更新前先停掉旧模型进程，避免目录占用。
+- **Vulkan 策略与 GPU 适配**：`currentChatArch()` 用 `dart:ffi Abi.current()` 判定 x64/arm64；`selectChatRuntimes()` 在 `auto` 下返回 `[同架构 Vulkan, 同架构 CPU]`，纯 CPU 模式只给 CPU；绝不跨架构启动 exe。`LlamaChatBackend` 先跑 `llama-server --list-devices` 解析 `VulkanN: <设备名> (<显存>)`，默认选第一块设备（`Vulkan0`，多 GPU 时可用 `FEIYANG_CHAT_VULKAN_DEVICE` 强制），然后以 `-ngl 99 -fa auto --device VulkanN --split-mode none --main-gpu 0 -np 1 -c 4096` 把模型全部层卸载到单块 GPU，避免核显+独显跨卡拆分。探测失败/缺 Vulkan DLL/加载失败或超时自动尝试同架构 CPU，并记录 `fallbackInfo`；聊天页「Vulkan：自动/关」持久化到 `chat.acceleration`，就绪状态显示实际 `Vulkan · Vulkan0 · <GPU>` 或 `CPU · x64/arm64`。Vulkan loader `vulkan-1.dll` 由系统显卡驱动提供，不重复分发。
+- **诚实的能力/性能边界**：设备名/显存来自运行时探测，不按厂商写死；所有列出的厂商共走 Vulkan 路径。本机实测：NVIDIA RTX 5080 的 1B 生成 319.1 tok/s（CPU 54.6 tok/s，约 5.8×）；AMD Radeon 610M iGPU 23.6 tok/s，慢于 CPU，因此必须保留纯 CPU 开关；不把特定机器的速度推断为 Snapdragon/Mali/Intel Arc 的结果。该优化面向 Vulkan，不提供 OpenCL/SYCL/OEM 专属后端。
+- **更新链路按架构隔离**：`UpdateService` 新增 `platform`（默认 `currentUpdatePlatform()`，x64 host → windows-x64，ARM64 → windows-arm64），按 `/api/update/<platform>/stable.json` 拉清单、按 `...-<platform>.zip` 落包，并校验热更新包 `version.json.platform` 与当前平台一致；`publish_release.py` 新增 `--platform windows-arm64`，写 `data/update/windows-arm64/stable.json` 且只清理同平台旧包；`update_server.py` 增加 `/api/update/windows-arm64/stable.json` 与 `/health.updateArm64`，`--check` 校验存在的 ARM64 清单。该设计不改变现有 x64 地址与行为。
+- **整程序 ARM64 适配**：`tool/package_release.ps1`、`tool/build_installer.ps1` 与 `tool/copy_vc_runtime.ps1` 增加 `-Architecture auto|x64|arm64`（默认由 `PROCESSOR_ARCHITECTURE` 决定）；`package_release.ps1` 在原生 ARM64 主机上输出 `build\windows\arm64\runner\Release`、暂存 `FeiyangPet-v<ver>-windows-arm64`、校验 `feiyang_pet.exe` / `flutter_windows.dll` / PDF worker 的 PE Machine（x64=0x8664，arm64=0xAA64）并调用 `copy_vc_runtime.ps1` 复制对应架构 CRT；`build_installer.ps1` 向 `tool/installer/feiyang_pet.iss` 传入 `/DMyArch` / `/DMyArchAllowed` / `/DMyArchMode`，Inno 6.7.4 支持 `arm64` 常量，输出为 `FeiyangPet-v<ver>-windows-arm64-Setup.exe`，x64 输出名保持 `...-windows-x64-Setup.exe`。`tool/csmark_remover/build_worker.ps1` 新增 `-Python`，在 ARM64 主机用 ARM64 Python 构建（PyMuPDF 1.28.2 与 PyInstaller 6.22.3 均有 `win_arm64` wheel）；`package_release.ps1 -Python <ARM64 python.exe>` 会传给 worker 与图标/角色资产检查。Dart/FFI 代码使用指针宽度安全的 `win32`/`IntPtr` API，不引入 x64 假设。
+- **不伪造 ARM64 应用程序**：Flutter 3.50.3 的 `flutter build windows` 在 x64 宿主把目标架构固定为 `windows-x64`，本地 SDK 只有 x64 引擎/x64 `gen_snapshot.exe`（`WindowsEngineArtifacts` 只下载宿主架构），Windows 桌面 AOT 只能原生在目标架构主机上构建。因此本机不产出/不命名 ARM64 安装包，脚本对 x64 宿主 `-Architecture arm64` 直接报错并说明；实际 ARM64 构建命令、发布命令与实机复验清单写在 `docs/WIN_ON_ARM.md`。
+
+**理由**：用官方多架构 `llama.cpp` 运行时而不是只编译单一厂商后端，可以让同一份签名 DLC 同时覆盖 x64/ARM64 与 CPU/Vulkan；运行时按架构自动选择、失败回退，避免把错误架构二进制交给系统执行；更新清单按平台隔离可避免 ARM64 客户端误装 x64 热更新。原生 ARM64 应用不能在 x64 构建机可靠 AOT，因此明确区分“已交付的 x64 版本 + ARM64 就绪管线/运行时”与“待在 ARM64 硬件上产出并验证的安装包”，不夸大验证范围。
+
+**代价与验证**：三款 DLC 各增加约 100–130MB 运行时（总计约 10.9GB 于 Z 盘）；Vulkan 首次加载有 shader 开销，弱核显可能慢于 CPU；旧版已安装的 2026.12 DLC 需要重新下载 2026.12.1。自动化与真实 x64 验证：三款新 DLC 自动 Vulkan 全链路下载/流式解压/推理/卸载通过；Gemma 3 1B 在 NVIDIA RTX 5080 与 AMD Radeon 610M Vulkan 实测，移除 Vulkan DLL 自动回退 CPU 实测；单测覆盖运行时排序/旧清单兼容/设备解析/加速开关/旧版更新提示/ARM64 更新通道与跨平台包拒绝。未验证：ARM64 原生应用构建与运行、ARM64 PDF worker、Snapdragon Adreno/ARM Mali/Intel Arc 的真实 Vulkan 驱动与性能、ARM64 热更新应用。需要按 `docs/WIN_ON_ARM.md` 在真实 ARM64 硬件上继续验收。
+
+## ADR-021 更新服务器主地址域名化、热更新可靠性修复与聊天页布局适配
+
+**背景**：更新服务器长期只有局域网地址 `http://192.168.10.35:8787`；用户要求改用主域名 `feiyangup.misakamikoto.com.cn`，并在实际点击「重启并更新」时遇到失败，随后还反馈聊天页在真实面板窗口下运行时/GPU 状态与快捷提问、输入框互相遮挡。
+
+**根因**：
+- 域名：`DESKTOP-MFTL3N0` 的 `D:\MisakaServer` 已有 Cloudflare 命名隧道 `misaka` 与 Caddy，但 ingress 只有根域/`www` → `8080`、`pocket` → `3083`，没有 `feiyangup` 规则；Cloudflare DNS 也没有 `feiyangup` 记录。
+- 热更新：旧 0.5.0.5 点击更新后在 `flutter_windows.dll` 发生 `0xc0000005/0xc000041d` 崩溃且 `updates` 目录没有 `apply_update.log`/backup。① `Process.start('powershell.exe', ..., mode: ProcessStartMode.detached)` 在 Windows PowerShell 5.1 上静默退出、脚本不执行；② 更新退出直接调用 `WindowService.quit()`，绕过托盘退出的位置保存、热键/托盘/全屏监听清理，插件仍挂着即将销毁的引擎。
+- 聊天布局：新增的运行时/GPU 状态独立占用一行，域名变长后标题栏的服务器地址被挤成多行；模型卡片、输入区为固定高度时 `_emptyConversation` 所需高度超过剩余空间，导致状态行覆盖快捷提问与输入框。
+
+**决定**：
+- **主地址与迁移**：`ConfigProvider.kDefaultUpdateServerUrl` 改为 `https://feiyangup.misakamikoto.com.cn`；`load()` 将旧默认值 `http://192.168.10.35:8787`（兼容尾斜杠/缺省协议）迁移到新域名并持久化，其他自定义地址保持不变；`normalizeUpdateServerUrl` 的错误示例同步更新。
+- **隧道**：在服务器电脑的既有 `D:\MisakaServer\cloudflared-named.yml` 备份后增加 `feiyangup.misakamikoto.com.cn → http://127.0.0.1:8787`（放在 catch-all 前），用既有 `misaka` 隧道创建对应 Cloudflare DNS 路由，仅重启 cloudflared；不改 Caddy/MisakaServer/更新服务器端口与防火墙，保留 `https://misakamikoto.com.cn/` 原有站点。
+- **更新助手启动**：`scheduleApplyUpdate` 改用 `cmd.exe /d /c start "" /b powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File <script> <config>`（Dart `ProcessStartMode.detached`），避开 PowerShell 5.1 detached 静默失效；助手脚本的等待旧 PID、备份、复制、回滚、清理 pending 与重启逻辑不变。
+- **统一退出清理**：`WindowService` 新增可去重的 `addBeforeQuitHook`；`quit()` 先执行聊天 `shutdown`，再依次执行额外清理钩子（每项 5 秒超时、单项失败不阻塞），最后才 `windowManager.destroy()`。`PetShell` 注册幂等的 `_cleanupBeforeQuit`（取消计时器、停全屏监听与 PDF 取消、保存位置、释放热键与托盘并解除关闭拦截），托盘退出 `_quit` 与热更新退出共用这条路径；托盘退出仍先立即隐藏窗口保持响应。
+- **聊天页布局**：标题/性格与按钮自适应（宽度 <620 时按钮另起一行），服务器地址单独占全宽一行；运行时/GPU 状态移到底部信息区（与「仅文本」提示同区），不再占用对话上方空间；`_emptyConversation` 用 `LayoutBuilder + SingleChildScrollView + ConstrainedBox(minHeight)`，空间不足时可滚动而不溢出。
+
+**理由与代价**：域名提供稳定的公网 HTTPS 主地址，隧道在服务器电脑上独立运行，不依赖客户端记住局域网 IP；迁移只替换旧默认值，不覆盖自定义值。`cmd start /b` 是 Windows 自带机制，不引入新依赖；统一退出钩子同时保留托盘退出的快速隐藏与异常兜底。布局调整不改变聊天业务逻辑，仅在高度不足时允许空对话滚动。
+
+**验证**：`test/update_server_default_test.dart` 覆盖默认域名、旧地址迁移持久化、自定义地址保留；`test/apply_update_detached_test.dart` 用真实 detached 启动（路径含空格）验证日志/备份/替换/pending 清理/重启（修复前探测无日志，修复后 2 秒通过）；`test/window_service_quit_test.dart` 验证退出顺序为聊天 shutdown → 托盘/热键清理 → 容错 → window manager destroy；`test/chat_layout_test.dart` 在 1040×740（实际面板）、900×780、720×720 下加载就绪空对话，断言无布局异常且运行时状态、快捷提问可见。合并上游最新 main 后全量 `flutter test --no-pub` 通过。公网 `https://feiyangup.misakamikoto.com.cn/health`、签名清单与 DLC 目录验证通过，Dart 联调测试直接走该域名通过。未做：切换测试使用桌面自动化授权超时，未完成点击式实机更新回归；旧版内嵌的更新助手无法自修，需要手动运行一次新版安装包覆盖安装。

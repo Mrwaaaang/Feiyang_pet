@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../fy/fy.dart';
+import '../chat/chat_tab.dart';
 import '../providers/config_provider.dart';
 import '../providers/focus_provider.dart';
 import '../providers/schedule_provider.dart';
@@ -50,6 +51,7 @@ class _PanelViewState extends State<PanelView> {
     FyTabItem(en: 'settings', zh: '设置'),
     FyTabItem(en: 'guide', zh: '互动说明'),
     FyTabItem(en: 'about', zh: '关于'),
+    FyTabItem(en: 'chat', zh: '聊天'),
   ];
 
   late int _tab = widget.initialTab;
@@ -121,8 +123,10 @@ class _PanelViewState extends State<PanelView> {
                               onTap: widget.onClose,
                             ),
                             actions: [
-                              Selector<FocusProvider,
-                                  ({bool active, bool running, FocusPhase phase})>(
+                              Selector<
+                                FocusProvider,
+                                ({bool active, bool running, FocusPhase phase})
+                              >(
                                 selector: (_, f) => (
                                   active: f.active,
                                   running: f.running,
@@ -267,10 +271,7 @@ class _PanelViewState extends State<PanelView> {
           const Spacer(),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 8, 12, 12),
-            child: Text(
-              'ESC 收起',
-              style: FyType.mono(9, color: c.dim),
-            ),
+            child: Text('ESC 收起', style: FyType.mono(9, color: c.dim)),
           ),
         ],
       ),
@@ -288,7 +289,7 @@ class _PanelViewState extends State<PanelView> {
             style: FyType.disp(17, weight: 700, color: c.ink, height: 1.15),
           ),
           const SizedBox(height: 2),
-          const FyMono('PANEL · v0.1.0', size: 9, spacing: 0.6),
+          const FyMono('PANEL · v0.5.2', size: 9, spacing: 0.6),
         ],
       ),
     );
@@ -313,11 +314,7 @@ class _PanelViewState extends State<PanelView> {
         ),
       ),
     ],
-    2 => [
-      Consumer<FocusProvider>(
-        builder: (_, f, __) => FocusTab(focus: f),
-      ),
-    ],
+    2 => [Consumer<FocusProvider>(builder: (_, f, __) => FocusTab(focus: f))],
     3 => [
       Consumer<FocusProvider>(
         builder: (_, f, __) => SettingsTab(
@@ -338,10 +335,11 @@ class _PanelViewState extends State<PanelView> {
         ),
       ),
     ],
-    _ => [
+    5 => [
       Consumer<FocusProvider>(
         builder: (_, f, __) => AboutTab(config: config, focus: f),
       ),
     ],
+    _ => const [ChatTab()],
   };
 }

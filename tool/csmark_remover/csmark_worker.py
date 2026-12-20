@@ -82,7 +82,7 @@ def remove_camscanner_watermark(src: Path, dst: Path) -> tuple[bool, str]:
     Returns (success, message).
     """
     try:
-        import fitz  # PyMuPDF
+        import pymupdf as fitz  # PyMuPDF 1.24+
     except ImportError as exc:
         return False, f"缺少 PyMuPDF 依赖: {exc}"
 

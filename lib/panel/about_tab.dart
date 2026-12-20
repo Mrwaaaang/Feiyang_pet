@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../fy/fy.dart';
 import '../mascot/mascot_config.dart';
@@ -6,6 +6,7 @@ import '../mascot/mascot_widget.dart';
 import '../pet/director/pet_facts.dart';
 import '../providers/config_provider.dart';
 import '../providers/focus_provider.dart';
+import '../update/software_update_section.dart';
 
 /// 关于 Tab：项目简介、快捷键与仓库信息。
 class AboutTab extends StatelessWidget {
@@ -126,8 +127,10 @@ class AboutTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 18),
+        const FyIn(index: 3, child: SoftwareUpdateSection()),
+        const SizedBox(height: 18),
         const FyIn(
-          index: 3,
+          index: 4,
           child: FySection(
             en: 'license',
             cn: '开源与致谢',

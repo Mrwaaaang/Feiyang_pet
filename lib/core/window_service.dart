@@ -64,6 +64,16 @@ class WindowService {
 
   static final WindowService instance = WindowService._();
 
+  /// 退出窗口前执行的清理钩子（例如停止本地聊天模型子进程）；失败不阻塞退出。
+  Future<void> Function()? beforeQuit;
+
+  final List<Future<void> Function()> _beforeQuitHooks = [];
+
+  /// 追加退出前清理（托盘、全局热键、全屏监听等）；热更新与托盘退出共用同一路径。
+  void addBeforeQuitHook(Future<void> Function() hook) {
+    if (!_beforeQuitHooks.contains(hook)) _beforeQuitHooks.add(hook);
+  }
+
   static const int _transparencyKeyArgb = 0xFF010101;
   static const Color transparencyKeyColor = Color(_transparencyKeyArgb);
 
@@ -412,5 +422,22 @@ class WindowService {
     await windowManager.show();
   }
 
-  Future<void> quit() => windowManager.destroy();
+  Future<void> quit() async {
+    final hook = beforeQuit;
+    if (hook != null) {
+      try {
+        await hook().timeout(const Duration(seconds: 5));
+      } catch (_) {
+        // 清理失败不能阻止窗口关闭。
+      }
+    }
+    for (final extra in List<Future<void> Function()>.of(_beforeQuitHooks)) {
+      try {
+        await extra().timeout(const Duration(seconds: 5));
+      } catch (_) {
+        // 托盘/热键清理失败不能阻止窗口关闭。
+      }
+    }
+    await windowManager.destroy();
+  }
 }

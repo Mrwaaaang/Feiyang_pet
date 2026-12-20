@@ -1,7 +1,7 @@
 name: feiyang_pet
 description: 飞扬娘桌面助手 —— 独立桌面应用，不依赖云上飞扬业务接口
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.5.2+7
 
 environment:
   sdk: '>=3.8.0 <4.0.0'
@@ -10,6 +10,10 @@ dependencies:
   flutter:
     sdk: flutter
   provider: ^6.1.2
+  archive: ^4.7.1
+  crypto: ^3.0.8
+  cryptography: ^2.9.0
+  path: ^1.9.1
   shared_preferences: ^2.3.2
   window_manager: ^0.4.3
   win32: ^5.5.4

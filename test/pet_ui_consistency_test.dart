@@ -13,6 +13,7 @@ import 'package:feiyang_pet/providers/config_provider.dart';
 import 'package:feiyang_pet/providers/focus_provider.dart';
 import 'package:feiyang_pet/providers/schedule_provider.dart';
 import 'package:feiyang_pet/toolbox/toolbox_panel.dart';
+import 'package:feiyang_pet/update/update_center.dart';
 import 'package:feiyang_pet/views/common/floating_mascot.dart';
 import 'package:feiyang_pet/views/common/pop_in.dart';
 import 'package:flutter/material.dart';
@@ -33,6 +34,9 @@ Widget _wrap(
       ChangeNotifierProvider<FocusProvider>.value(value: focus),
       if (schedule != null)
         ChangeNotifierProvider<ScheduleProvider>.value(value: schedule),
+      ChangeNotifierProvider<UpdateCenter>(
+        create: (_) => UpdateCenter(config: config),
+      ),
     ],
     child: MaterialApp(
       theme: FyTheme.dark(),

@@ -1,9 +1,9 @@
-# 首次执行：生成 Windows 平台目录并拉取依赖。
+﻿# 首次执行：生成 Windows 平台目录并拉取依赖。
 # 之后直接 `flutter run -d windows` 即可。
 $ErrorActionPreference = 'Stop'
 
 if (-not (Get-Command flutter -ErrorAction SilentlyContinue)) {
-    Write-Host '未找到 Flutter SDK。请先安装 Flutter 3.22+ 并加入 PATH。' -ForegroundColor Red
+    Write-Host '未找到 Flutter SDK。请先安装 Flutter 3.50+ 并加入 PATH。' -ForegroundColor Red
     Write-Host '下载：https://docs.flutter.dev/get-started/install/windows'
     exit 1
 }

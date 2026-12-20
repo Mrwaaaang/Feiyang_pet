@@ -27,8 +27,19 @@ class ConfigProvider extends ChangeNotifier {
   static const _kDragReactionEnabled = 'pet.dragReactionEnabled';
   static const _kAnimationsEnabled = 'pet.animationsEnabled';
   static const _kFloatingEnabled = 'pet.floatingEnabled';
-  static const _kSilentCourseReminderEnabled = 'pet.silentCourseReminderEnabled';
+  static const _kSilentCourseReminderEnabled =
+      'pet.silentCourseReminderEnabled';
   static const _kDoubleTapPanelEnabled = 'pet.doubleTapPanelEnabled';
+  static const _kUpdateServerUrl = 'update.serverUrl';
+  static const kDefaultUpdateServerUrl =
+      'https://feiyangup.misakamikoto.com.cn';
+  static const kLegacyLanUpdateServerUrl = 'http://192.168.10.35:8787';
+  static const _kChatPersonality = 'chat.personality';
+  static const kDefaultChatPersonality =
+      '温柔、自然、简洁，像住在 Windows 桌面上的 AI 小助手「飞扬娘」，会认真看图片再回答。';
+  static const _kChatAcceleration = 'chat.acceleration';
+  static const kChatAccelerationAuto = 'auto';
+  static const kChatAccelerationCpu = 'cpu';
 
   bool _showMascot = true;
   MascotTone _tone = MascotTone.cold;
@@ -49,6 +60,9 @@ class ConfigProvider extends ChangeNotifier {
   bool _petFloatingEnabled = true;
   bool _silentCourseReminderEnabled = false;
   bool _doubleTapPanelEnabled = true;
+  String _updateServerUrl = kDefaultUpdateServerUrl;
+  String _chatPersonality = kDefaultChatPersonality;
+  String _chatAcceleration = kChatAccelerationAuto;
 
   bool get showMascot => _showMascot;
   MascotTone get tone => _tone;
@@ -74,6 +88,18 @@ class ConfigProvider extends ChangeNotifier {
   bool get petFloatingEnabled => _petFloatingEnabled;
   bool get silentCourseReminderEnabled => _silentCourseReminderEnabled;
   bool get doubleTapPanelEnabled => _doubleTapPanelEnabled;
+  String get updateServerUrl => _updateServerUrl;
+
+  /// 聊天模型的「自定义性格」：由用户输入一段前置提示词，保存在本机。
+  String get chatPersonality {
+    final value = _chatPersonality.trim();
+    return value.isEmpty ? kDefaultChatPersonality : value;
+  }
+
+  /// auto：优先包内的 Vulkan 运行时（按显卡自动选设备），失败自动回退 CPU；
+  /// cpu：只使用对应 CPU 架构的运行时。两种模式都只监听 127.0.0.1。
+  String get chatAcceleration => _chatAcceleration;
+  bool get chatPreferVulkan => _chatAcceleration != kChatAccelerationCpu;
 
   /// 桌宠场景下所有展示位共用总开关。
   bool mascotVisible(MascotSlot slot) => _showMascot;
@@ -115,6 +141,25 @@ class ConfigProvider extends ChangeNotifier {
     _silentCourseReminderEnabled =
         prefs.getBool(_kSilentCourseReminderEnabled) ?? false;
     _doubleTapPanelEnabled = prefs.getBool(_kDoubleTapPanelEnabled) ?? true;
+    final savedUpdateServerUrl = prefs.getString(_kUpdateServerUrl);
+    if (savedUpdateServerUrl == null) {
+      _updateServerUrl = kDefaultUpdateServerUrl;
+    } else if (_isLegacyLanUpdateServerUrl(savedUpdateServerUrl)) {
+      // 0.5.1 及更早版本把旧局域网 IP 当作默认值；已保存过该值的用户
+      // 自动切到新的主服务器域名，其他自定义地址保持不变。
+      _updateServerUrl = kDefaultUpdateServerUrl;
+      await _save((p) => p.setString(_kUpdateServerUrl, _updateServerUrl));
+    } else {
+      _updateServerUrl = savedUpdateServerUrl;
+    }
+    final savedPersonality = prefs.getString(_kChatPersonality)?.trim() ?? '';
+    _chatPersonality = savedPersonality.isEmpty
+        ? kDefaultChatPersonality
+        : savedPersonality;
+    _chatAcceleration =
+        prefs.getString(_kChatAcceleration) == kChatAccelerationCpu
+        ? kChatAccelerationCpu
+        : kChatAccelerationAuto;
     notifyListeners();
   }
 
@@ -225,6 +270,36 @@ class ConfigProvider extends ChangeNotifier {
     _doubleTapPanelEnabled = value;
     notifyListeners();
     await _save((p) => p.setBool(_kDoubleTapPanelEnabled, value));
+  }
+
+  Future<void> setUpdateServerUrl(String value) async {
+    _updateServerUrl = value.trim();
+    notifyListeners();
+    await _save((p) => p.setString(_kUpdateServerUrl, _updateServerUrl));
+  }
+
+  static bool _isLegacyLanUpdateServerUrl(String value) {
+    final trimmed = value.trim().replaceFirst(
+      RegExp(r'^https?://', caseSensitive: false),
+      '',
+    );
+    return trimmed.replaceAll(RegExp(r'/+$'), '') == '192.168.10.35:8787';
+  }
+
+  /// 保存自定义性格前置提示词；空字符串会恢复默认性格。
+  Future<void> setChatPersonality(String value) async {
+    final trimmed = value.trim();
+    _chatPersonality = trimmed.isEmpty ? kDefaultChatPersonality : trimmed;
+    notifyListeners();
+    await _save((p) => p.setString(_kChatPersonality, _chatPersonality));
+  }
+
+  Future<void> setChatAcceleration(String value) async {
+    _chatAcceleration = value == kChatAccelerationCpu
+        ? kChatAccelerationCpu
+        : kChatAccelerationAuto;
+    notifyListeners();
+    await _save((p) => p.setString(_kChatAcceleration, _chatAcceleration));
   }
 
   /// 窗口位置变化频繁，由调用方做防抖，这里只落盘不通知，

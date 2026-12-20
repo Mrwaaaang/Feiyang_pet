@@ -12,7 +12,7 @@
 | 5 | 课表·粘贴 | 校验/预览、自动选周、7 天 × 12 节周视图、今日/下一节提示 | 可导入、纠错、重启恢复；下一节判断经实机验证 | 代码完成（周视图与测试已通过；校区时刻待实机核对） |
 | 6 | 课表·在线 | 统一认证、验证码 OCR、学期/课表读取、凭据安全保存与有限自动续期 | 模拟响应测试与真实账号/校园网手动验证通过；风险提示与 JSON 降级保留 | 已完成 |
 | 7 | 工具箱 | 补齐 FOC 常用系统镜像、运行库、软件、显卡驱动、网络诊断与排障命令，并增加桌宠快捷功能 | 来源清晰标注；命令只复制、不执行并标注权限/风险；国际节点不影响国内网络结论；交互手动验证通过 | 已完成 |
-| 8 | 收尾 | 打包、许可文本、稳定性与无障碍复查 | 干净机器安装可运行；常见 DPI/多屏场景通过 | 进行中（P0/P1 发布加固、文件粉碎引擎、OFL、打包脚本、安装版与零残留卸载已落地；x64 透明/穿透、干净机实跑与江安/望江时刻待实机复验） |
+| 8 | 收尾 | 打包、许可文本、稳定性与无障碍复查 | 干净机器安装可运行；常见 DPI/多屏场景通过 | 进行中（P0/P1 发布加固、文件粉碎引擎、OFL、打包脚本、安装版与零残留卸载已落地；本地聊天/Vulkan、签名更新服务器与 DLC、Windows ARM64 构建适配已落地；点击穿透、干净机实跑、江安/望江时刻、ARM64 原生应用与 Adreno/Mali/Arc 实机 Vulkan 待复验） |
 
 ## 产品方向与执行顺序
 
@@ -106,7 +106,36 @@ Windows 安装版用 Inno Setup 6.7.3 编译（`tool/installer/feiyang_pet.iss`�
 
 已知项：卸载器启动进程约 4 秒即返回，完整清理由 Inno 的第二阶段在后台继续（本机约 10 秒内结束），外部调用方应等全部进程退出再判定；Inno 自身会在 `%TEMP%` 留下不含产品名的 `is-XXXXXXXXXX-uninstall.tmp`，由它下次运行时清理。本机此前由早期安装包遗留的 `AppListBackup`、`UFH\SHC`、`JumplistData` 条目已在验证中一并清除。
 
-扩张原则：先验证川大用户的课表闭环，再考虑 ICS/其他学校适配；工具箱优先解决常见 Windows 使用问题，不做软件托管或自动系统修改。暂不规划养成/签到、AI 聊天、账号同步、后台数据采集或插件体系。
+### 图吧工具目录与可选 DLC（2026-12-20）
+
+| 项目 | 结果 |
+|---|---|
+| 图吧目录整合 | 基于图吧工具箱 2026.08 官方安装包（MD5 `b5b1e170f50f192a647824e8a3126df2`，innounp 解包）整理 64 款工具；保留原有 4 个分类，新增处理器、内存、显卡、硬盘、显示与外设、烤机与综合检测、系统维护 7 个分类，直接进入现有「查找工具 / 工具分类」与搜索；合计 85 款工具、11 个分类。每条带「图吧收录」、用途、详情、风险提示与 HTTPS 来源；不设独立专区、不捆绑第三方二进制 |
+| 图吧 DLC | 64 款工具按 7 个可选资源包（处理器/内存/显卡/硬盘/显示外设/烤机/系统维护）从更新服务器按需下载，安装到应用数据目录 `dlc/<pack-id>/`；安装后在对应工具详情里「启动本机工具」，可单独卸载 |
+| 验证 | `toolbox_items_test.dart` 覆盖分类、搜索（含详情）、唯一 ID 与来源链接；`tubatu_toolbox_widget_test.dart` 验证分类页、搜索与 CPU-Z 详情；全量测试见下 |
+
+### 签名更新服务器、DLC 与热更新（2026-12-20）
+
+| 项目 | 结果 |
+|---|---|
+| 更新协议 | 新增 `lib/update/`：Ed25519 签名清单（`/api/update/<platform>/stable.json`）与 DLC 目录（`/api/dlc/catalog.json`），客户端内置公钥验签、SHA-256 校验、安全解压（拒绝路径穿越）与待应用状态持久化；热更新包只替换应用文件，保留 `tools/`、`dlc/` 与 `%APPDATA%` 用户数据 |
+| 更新服务器 | 新增 `server/update_server.py`（纯 Python 标准库、只读、支持 HEAD/Range 与 `/models` 模型目录、平台化健康检查）与 `server/publish_release.py` 发布工具（重签清单、生成绿色/热更新包、DLC zip）；`server/README.md`、`DEPLOY_PROMPT.md` 记录部署与重新发布步骤；PyInstaller 打包为 `FeiyangUpdateServer.exe`。大模型 DLC 放共享目录 `model_dir`，不复制到服务器系统盘 |
+| 多架构通道 | 客户端按 `Abi.current()` 访问 `windows-x64` / `windows-arm64` 清单，下载对应架构 zip 并校验 `version.json.platform`；`publish_release.py --platform windows-arm64 --update-only` 输出 ARM64 热更新；服务器按需返回 `updateArm64` |
+| 热更新可靠性 | 修复 PowerShell 5.1 detached 启动静默失效（改用 `cmd.exe /d /c start "" /b powershell.exe ...`，真实路径含空格测试通过）；修复更新退出绕过清理导致 `flutter_windows.dll` 原生崩溃（`WindowService` 统一 `addBeforeQuitHook`，托盘与更新退出共用幂等清理：保存位置、停止全屏监听/计时器、释放热键与托盘、解除关闭拦截）；旧版已装客户端需手动运行一次新版安装包才能获得修复 |
+| 主地址域名化 | 默认主地址 `https://feiyangup.misakamikoto.com.cn`（Cloudflare 命名隧道 `misaka` 的 ingress `feiyangup → 127.0.0.1:8787`，在服务器 `D:\MisakaServer\cloudflared-named.yml` 配置；仅重启 cloudflared，不动 Caddy/MisakaServer/端口与防火墙）；旧默认 `http://192.168.10.35:8787` 启动时自动迁移并持久化，自定义地址保持不变；公网 DNS/HTTPS、签名清单、热更新与 DLC Range 均验证通过，`https://misakamikoto.com.cn/` 保持正常。公网只读服务建议配合 Cloudflare Access/WAF/限速 |
+
+### 本地聊天小模型、Vulkan 与 Windows ARM64（2026-12-20）
+
+| 项目 | 结果 |
+|---|---|
+| 聊天模型 DLC | 新增「聊天」页与 `lib/chat/`：Gemma 4 E4B（多模态）、Gemma 3 4B（多模态）、Gemma 3 1B（轻量纯文本）；模型与 `llama.cpp b13418` 运行时作为签名 DLC 下载、SHA-256 校验、流式解压（上限 16 GiB，模型读取不整包进内存），仅监听 `127.0.0.1` 随机端口；Gemma 3 1B 清单 `supportsVision=false`，UI 明确禁用图片；Gemma 4 请求带 `chat_template_kwargs.enable_thinking=false`。支持自定义前置性格（最多 2000 字，本机保存，恢复默认）、图片选择（JPG/PNG/WebP/BMP，12 MB 上限）与卸载释放空间 |
+| Vulkan 与回退 | 2026.12.1 三款 DLC 各内置 `x64-cpu` / `x64-vulkan` / `arm64-cpu` / `arm64-vulkan` 四套官方运行时，GGUF 共用；默认 `Vulkan：自动`：按当前架构优先同架构 Vulkan（`--list-devices` 探测、`-ngl 99 -fa auto --device VulkanN --split-mode none --main-gpu 0 -np 1`），无设备/驱动缺失/加载失败自动回退同架构 CPU，并可切 `Vulkan：关`；就绪状态显示实际运行时与 GPU 名；`FEIYANG_CHAT_VULKAN_DEVICE` 可指定多 GPU；绝不跨架构运行 |
+| 实测与边界 | 本机 x64 实测：RTX 5080 上 Gemma 3 1B/3 4B/4 E4B 文本与多模态图片推理通过（1B Vulkan 生成约 319 tok/s，CPU 约 55 tok/s）；AMD Radeon 610M 上 1B Vulkan 通过（约 24 tok/s，弱核显慢于 CPU，故保留纯 CPU 开关）；删除 Vulkan DLL 自动回退 CPU；三款新 DLC 自动 Vulkan 端到端下载/解压/加载/对话/卸载通过。**未实机验证**：ARM64 原生应用、ARM64 PDF worker、Snapdragon Adreno / ARM Mali / Intel Arc 的 Vulkan 实际驱动与性能 |
+| 整程序 ARM64 与发布 | `tool/package_release.ps1`、`tool/build_installer.ps1`、`tool/copy_vc_runtime.ps1` 支持 `-Architecture auto/x64/arm64`，原生构建校验 app/engine/PDF worker PE 架构（0x8664/0xAA64），`tool/csmark_remover/build_worker.ps1 -Python` 支持 ARM64 Python（PyMuPDF/PyInstaller 均有 win_arm64 wheel）；`tool/installer/feiyang_pet.iss` 按 `/DMyArch*` 输出 `...-windows-x64-Setup.exe` / `...-windows-arm64-Setup.exe`；x64 宿主请求 arm64 直接拒绝（Flutter 3.50.3 无原生 ARM64 交叉 AOT），完整步骤见 `docs/WIN_ON_ARM.md` |
+| 聊天页布局 | 标题/性格与按钮自适应，服务器地址全宽显示；运行时/GPU 状态移到底部信息区；空对话使用 `LayoutBuilder + SingleChildScrollView + ConstrainedBox(minHeight)`，在 1040×740 实际面板、900×780、720×720 下不溢出、不遮挡快捷提问与输入框 |
+| 版本与验证 | 版本 `0.5.2+7`；合并上游最新 `main`（保留单实例/异常日志/多屏/安装版等全部改进）后 `flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings` 无 error/warning，全量 `flutter test --no-pub` **124 项通过 + 1 项按环境变量启用的服务器联调跳过**；本分支 `tool\package_release.ps1` 在 x64 主机实跑（绿色 ZIP + `version.json` + Inno 安装包），`-Architecture arm64` 在 x64 宿主被拒绝、Inno arm64 参数语法编译通过；真实后端/公网服务器联调在独立环境通过 |
+
+扩张原则：先验证川大用户的课表闭环，再考虑 ICS/其他学校适配；工具箱优先解决常见 Windows 使用问题，不做软件托管或自动系统修改。本地聊天小模型以可选 DLC 提供、不依赖云端账号；暂不规划养成/签到、账号同步、后台数据采集或插件体系。
 
 ## 阶段 0 的具体验证项
 
