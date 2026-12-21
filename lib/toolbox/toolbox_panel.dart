@@ -3,15 +3,19 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../fy/fy.dart';
 import '../mascot/mascot_config.dart';
 import '../mascot/mascot_widget.dart';
 import '../pet/director/pet_facts.dart';
+import '../plugins/plugin_registry.dart';
+import '../plugins/plugin_spec.dart';
 import '../providers/config_provider.dart';
 import '../providers/focus_provider.dart';
 import '../providers/schedule_provider.dart';
 import '../schedule/course_timetable.dart';
+import 'drop_hub_service.dart';
 import 'drop_hub_view.dart';
 import 'network_diag_service.dart';
 import 'toolbox_models.dart';
@@ -46,6 +50,7 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
   ToolboxCategory? _category;
   bool _showCommands = false;
   bool _showNetwork = false;
+  bool _showPlugins = false;
   late bool _showDropHub = widget.openDropHubOnStart;
   bool _checkingNetwork = false;
   List<NetworkProbeResult> _networkResults = [];
@@ -64,6 +69,9 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
     if (_showDropHub) {
       page = DropHubView(onBack: () => setState(() => _showDropHub = false));
       pageId = 'drop-hub';
+    } else if (_showPlugins) {
+      page = _pluginsPage();
+      pageId = 'plugins';
     } else if (_showNetwork) {
       page = _networkPage();
       pageId = 'network';
@@ -217,7 +225,7 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
                     onPressed: widget.onShowSchedule,
                   ),
                   FyButton(
-                    '拖放中转站 / PDF 去水印',
+                    '拖放中转站',
                     kind: FyButtonKind.ghost,
                     icon: Icons.inbox_outlined,
                     onPressed: () => setState(() => _showDropHub = true),
@@ -353,6 +361,20 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
                         '排障命令',
                         meta: '${ToolboxService.commands.length} 条',
                         onTap: () => setState(() => _showCommands = true),
+                      ),
+                    ),
+                  ],
+                ),
+                FySection(
+                  en: 'local plugins',
+                  cn: '本地插件',
+                  children: [
+                    FyCome(
+                      child: FyActionRow(
+                        '插件管理',
+                        meta: _pluginsMeta(context),
+                        first: true,
+                        onTap: () => setState(() => _showPlugins = true),
                       ),
                     ),
                   ],
@@ -624,6 +646,254 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
       }
     } finally {
       if (mounted) setState(() => _checkingNetwork = false);
+    }
+  }
+
+  // ── 本地插件页 ──
+
+  String _pluginsMeta(BuildContext context) {
+    final plugins = context.watch<PluginService>();
+    if (!plugins.scanned) return '扫描中';
+    final installed = plugins.plugins.length;
+    final usable = plugins.plugins.where((p) => p.isLoadable).length;
+    return installed == 0 ? '未安装插件' : '$usable/$installed 可用';
+  }
+
+  Widget _pluginsPage() {
+    final colors = FyColors.of(context);
+    final plugins = context.watch<PluginService>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _backRow('插件管理', () => setState(() => _showPlugins = false)),
+        const FyNotice(
+          '插件是按需安装的进程外工具：把插件压缩包解压到插件目录（每个插件一个文件夹，'
+          '内含 plugin.json），再点「重新扫描」。基础安装包不内置任何插件，也不会联网下载。',
+          tone: FyTone.neutral,
+        ),
+        FySection(
+          en: 'installed plugins',
+          cn: '已安装插件',
+          first: true,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FyButton(
+                  '重新扫描',
+                  kind: FyButtonKind.ghost,
+                  icon: Icons.refresh,
+                  busy: !plugins.scanned,
+                  onPressed: () async {
+                    await plugins.rescan();
+                    if (mounted) _showMessage('已重新扫描插件目录');
+                  },
+                ),
+                FyButton(
+                  '打开插件目录',
+                  kind: FyButtonKind.ghost,
+                  icon: Icons.folder_open_outlined,
+                  onPressed: () async {
+                    final ok = await plugins.openPluginsDirInExplorer();
+                    if (mounted && !ok) {
+                      _showMessage('无法打开插件目录', tone: FyTone.warn);
+                    }
+                  },
+                ),
+              ],
+            ),
+            if (plugins.userPluginsRootPath != null) ...[
+              const SizedBox(height: 8),
+              FyMono(plugins.userPluginsRootPath!, size: 10, color: colors.dim),
+            ],
+            const SizedBox(height: 10),
+            if (plugins.plugins.isEmpty)
+              FyPanel(
+                child: Text(
+                  '还没有已安装的插件。从应用发布页下载插件压缩包（如「PDF 去扫描水印」），'
+                  '解压到上方插件目录后点「重新扫描」。',
+                  style: FyType.text(12, color: colors.ink2),
+                ),
+              )
+            else
+              for (var index = 0; index < plugins.plugins.length; index++)
+                FyCome(
+                  key: ValueKey(plugins.plugins[index].id),
+                  index: index,
+                  child: _pluginCard(plugins.plugins[index]),
+                ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _pluginCard(FeiyangPlugin plugin) {
+    final colors = FyColors.of(context);
+    final plugins = context.watch<PluginService>();
+    final hub = context.read<DropHubService>();
+    final state = plugins.runStateOf(plugin.id);
+    final enabled = plugins.isEnabled(plugin.id);
+    final statusTag = switch (plugin.status) {
+      PluginStatus.ok => enabled
+          ? const FyTag('可用', tone: FyTone.accent)
+          : const FyTag('已停用', tone: FyTone.neutral),
+      PluginStatus.unsupportedPlatform => const FyTag('不支持的平台', tone: FyTone.warn),
+      PluginStatus.badManifest => const FyTag('清单无效', tone: FyTone.warn),
+    };
+
+    return FyPanel(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            plugin.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: FyType.text(13, weight: 600, color: colors.ink),
+                          ),
+                        ),
+                        if (plugin.version != null) ...[
+                          const SizedBox(width: 6),
+                          FyMono('v${plugin.version}', size: 10, color: colors.dim),
+                        ],
+                      ],
+                    ),
+                    if (plugin.description != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        plugin.description!,
+                        style: FyType.text(11, color: colors.ink2),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              statusTag,
+            ],
+          ),
+          if (plugin.statusReason != null) ...[
+            const SizedBox(height: 6),
+            FyMono(plugin.statusReason!, size: 10, color: colors.warn),
+          ],
+          if (plugin.isLoadable) ...[
+            const SizedBox(height: 4),
+            FyCheckRow(
+              value: enabled,
+              onChanged: (value) => plugins.setEnabled(plugin.id, value),
+              child: Text(
+                '启用此插件',
+                style: FyType.text(12, color: enabled ? colors.ink : colors.dim),
+              ),
+            ),
+            if (plugin.manifest!.actions.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final action in plugin.manifest!.actions)
+                    FyButton(
+                      state.running
+                          ? '${action.title}…'
+                          : action.title,
+                      kind: FyButtonKind.ghost,
+                      icon: Icons.play_arrow,
+                      busy: state.running,
+                      onPressed: enabled && !state.running
+                          ? () => _runPluginAction(plugins, hub, plugin, action)
+                          : null,
+                    ),
+                ],
+              ),
+            ],
+            if (state.running && state.progress != null) ...[
+              const SizedBox(height: 8),
+              FyMono(
+                '${state.progress!.current}/${state.progress!.total} '
+                '${state.progress!.fileName}',
+                size: 11,
+                color: colors.ink,
+              ),
+              const SizedBox(height: 3),
+              Text(
+                state.progress!.message,
+                style: FyType.text(11, color: colors.ink2),
+              ),
+            ],
+            if (state.running)
+              Align(
+                alignment: Alignment.centerRight,
+                child: FyButton(
+                  '取消',
+                  kind: FyButtonKind.danger,
+                  icon: Icons.stop_circle_outlined,
+                  onPressed: () => plugins.cancelRun(plugin.id),
+                ),
+              ),
+            if (!state.running && state.lastResult != null) ...[
+              const SizedBox(height: 8),
+              FyMono(
+                formatPluginResultSummary(state.lastResult!),
+                size: 11,
+                color: colors.accentInk,
+              ),
+              if (state.lastResult!.outputs.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final dir in state.lastResult!.outputs)
+                      FyButton(
+                        '打开输出目录',
+                        kind: FyButtonKind.ghost,
+                        icon: Icons.folder_open_outlined,
+                        onPressed: () => hub.openInExplorer(dir),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+            if (!state.running && state.lastError != null) ...[
+              const SizedBox(height: 8),
+              FyMono(state.lastError!, size: 10, color: colors.warn),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// 从插件页直接运行动作：经原生文件选择器挑输入文件，进度与结果就地显示。
+  Future<void> _runPluginAction(
+    PluginService plugins,
+    DropHubService hub,
+    FeiyangPlugin plugin,
+    PluginAction action,
+  ) async {
+    final paths = await hub.pickFiles();
+    if (paths.isEmpty || !mounted) return;
+    await plugins.runTarget(
+      PluginActionTarget(plugin: plugin, action: action, inputs: paths),
+    );
+    if (!mounted) return;
+    final state = plugins.runStateOf(plugin.id);
+    if (state.lastError != null) {
+      _showMessage(state.lastError!, tone: FyTone.warn);
+    } else if (state.lastResult != null) {
+      _showMessage(formatPluginResultSummary(state.lastResult!));
     }
   }
 

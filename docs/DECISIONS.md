@@ -202,3 +202,44 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 **权衡**：立绘与字体在仓库里各多了一份副本，重新生成角色资产后需要重新复制；GitHub 直链在国内可能较慢，需要时可换成自有服务器镜像；截图会随界面改版过时，更新步骤记在 `docs/ASSETS.md`。
 
 **验证**：本机浏览器在 360 / 390 / 820 / 1100 / 1280 / 1440 六种宽度下逐屏检查，无横向溢出；页面引用的 6 个字体、6 张截图与 3 张立绘全部加载成功（本地服务器日志零 404）。
+
+## ADR-018 本地插件体系：目录约定 + 清单 + 进程外 NDJSON worker，去水印移出基础包
+
+**背景**：PDF 去水印（PyInstaller + PyMuPDF）占发布包约 69 MB，却不是核心功能；且构建脚本不指定
+Python 架构，在 ARM64 设备上会静默产出无法在 x64 机器运行的 worker exe。需要一套通用的本地插件
+接口，把这类「重体积、非核心、进程外」的功能拆成按需安装的插件，并修正架构问题。
+
+**决定**：
+- **插件形态**：每个插件是一个目录（`plugin.json` + 载荷），宿主只做四件事——发现、启停、按清单
+  启动入口进程、解析 stdout NDJSON。不加载任何插件代码（无 DLL/Dart isolate/WebView），崩溃隔离
+  天然成立。协议规格见 `docs/PLUGIN_PROTOCOL.md`。
+- **分发**：GitHub Release 发布插件 zip（顶层为 id 同名目录），用户手动解压到用户数据目录
+  `%APPDATA%\feiyang\Feiyang Pet\plugins`，应用内「工具箱 → 插件管理」负责扫描、启停、动作入口。
+  不做应用内在线下载、不做签名校验与自动更新——保持「除教务登录外不联网」的应用立场；将来若做
+  在线分发，需另行 ADR（staging → 校验 → 原子换名可参考已评估的更新器思路）。
+- **目录**：插件放用户数据目录而非安装目录——安装版卸载时 `%APPDATA%\feiyang` 本就会被整体清理
+  （ADR-016），不会像装在 `{app}` 那样把用户自装插件残留成卸载残留；卸载清单在删数据前增加对
+  `plugins` 目录的进程圈定（`feiyang_pet.iss` 的 `PluginDataDir`），避免 worker 占用导致清理失败。
+- **基础包零插件**：`package_release.ps1` 不再把 worker 暂存进 `tools\csmark_remover`，基础 ZIP 与
+  安装包都不含去水印引擎；插件包由 `plugins\csmark_remover\build_plugin.ps1` 单独产出并纳入
+  `SHA256SUMS.txt`。
+- **x64 构建**：`build_worker.ps1` 全程 PE 机器类型校验（宿主 Python、venv、产物都必须是
+  `0x8664`），venv 架构不符自动重建，非 x64 立即失败并给出修复指引；新增 `-PythonExe` 参数。ARM64
+  设备须装 x64 Python 或改在 x64 机器 / CI 构建。
+- **运行契约**：文件列表经 `%TEMP%` 下的请求 JSON 传入（`--request`），规避命令行长度限制；进度
+  为 stdout NDJSON（`progress` / `result` 事件）；未知事件与非 JSON 行静默忽略；取消即 kill，
+  每插件单飞行，退出时统一取消（原 DropHubService worker 管理逻辑整体迁入 `PluginService`）。
+- **借鉴来源**：GitHub 开放 PR #2 的清单描述符 fail-fast 解析与 PE 机器类型校验思路被采纳；其
+  默认远程更新源、启动联网检查与 Ed25519 信封明确不采纳（政策冲突）。PR #1（fy 按钮悬停态修复）
+  与插件无关，属 `lib/fy` 上游问题，本仓库未动。
+
+**理由**：Flutter 没有安全的进程内插件机制；进程外可执行 + 文本协议是唯一既零依赖又稳定的方案，
+且与既有 worker 实现同构，迁移成本最低。体积上，基础包直减约 69 MB。
+
+**权衡**：手动解压的安装体验不如应用内下载；插件 zip 与基础包分开下载，Release 页多一个附件；
+契约只覆盖「命令式文件工具」，UI 扩展类插件（自绘界面）不在本协议内，将来有需求时另立扩展点。
+
+**验证**：`flutter analyze` 0 error；`flutter test` 全量（含 21 项插件新测试）通过；worker 单测
+6 项通过；`build_worker.ps1` 在 x64 Python 上产出 PE 机器 `0x8664` 的 worker（实测），非 PE 输入
+正确拒绝；`build_plugin.ps1` 产出 69.14 MB 插件 zip，布局（顶层 id 目录 + plugin.json + onedir）
+经脚本断言验证。实机安装/运行插件的验证记录见 `docs/ROADMAP.md`「插件体系与去水印插件化」。

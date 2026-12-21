@@ -9,6 +9,7 @@ import 'package:feiyang_pet/panel/settings_tab.dart';
 import 'package:feiyang_pet/pet/director/pet_performance.dart';
 import 'package:feiyang_pet/pet/renderer/pet_avatar_renderer.dart';
 import 'package:feiyang_pet/pet/renderer/sprite_avatar_renderer.dart';
+import 'package:feiyang_pet/plugins/plugin_registry.dart';
 import 'package:feiyang_pet/providers/config_provider.dart';
 import 'package:feiyang_pet/providers/focus_provider.dart';
 import 'package:feiyang_pet/providers/schedule_provider.dart';
@@ -27,12 +28,15 @@ Widget _wrap(
   ScheduleProvider? schedule,
   bool disableAnimations = false,
 }) {
+  final plugins = PluginService();
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<ConfigProvider>.value(value: config),
       ChangeNotifierProvider<FocusProvider>.value(value: focus),
       if (schedule != null)
         ChangeNotifierProvider<ScheduleProvider>.value(value: schedule),
+      // 真实应用树里 PluginService 由 main 注入;测试里保持未扫描状态即可。
+      ChangeNotifierProvider<PluginService>.value(value: plugins),
     ],
     child: MaterialApp(
       theme: FyTheme.dark(),

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'app.dart';
 import 'core/app_logger.dart';
 import 'core/window_service.dart';
+import 'plugins/plugin_registry.dart';
 import 'providers/config_provider.dart';
 import 'providers/focus_provider.dart';
 import 'providers/schedule_provider.dart';
@@ -36,10 +37,12 @@ Future<void> main() async {
       final focus = FocusProvider();
       final schedule = ScheduleProvider();
       final dropHub = DropHubService();
+      final plugins = PluginService();
       await config.load();
       await focus.load();
       await schedule.load();
       await dropHub.init();
+      await plugins.init();
 
       await WindowService.instance.setupPetWindow(position: config.position);
 
@@ -50,6 +53,7 @@ Future<void> main() async {
             ChangeNotifierProvider<FocusProvider>.value(value: focus),
             ChangeNotifierProvider<ScheduleProvider>.value(value: schedule),
             ChangeNotifierProvider<DropHubService>.value(value: dropHub),
+            ChangeNotifierProvider<PluginService>.value(value: plugins),
           ],
           child: const FeiyangPetApp(),
         ),

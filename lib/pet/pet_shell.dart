@@ -13,6 +13,7 @@ import '../fy/fy.dart';
 import '../mascot/mascot_assets.dart';
 import '../mascot/mascot_config.dart';
 import '../panel/panel_view.dart';
+import '../plugins/plugin_registry.dart';
 import '../providers/config_provider.dart';
 import '../providers/focus_provider.dart';
 import '../providers/schedule_provider.dart';
@@ -53,6 +54,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
   late final ConfigProvider _config;
   late final FocusProvider _focus;
   late final DropHubService _dropHub;
+  late final PluginService _plugins;
   Timer? _saveTimer;
   Timer? _scheduleReminderTimer;
   String? _lastScheduleReminderKey;
@@ -88,6 +90,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
     _config = context.read<ConfigProvider>();
     _focus = context.read<FocusProvider>();
     _dropHub = context.read<DropHubService>();
+    _plugins = context.read<PluginService>();
     final config = _config;
     final focus = _focus;
     _director = PetDirector(
@@ -450,7 +453,8 @@ class _PetShellState extends State<PetShell> with WindowListener {
     _shelfRetractTimer?.cancel();
     _scheduleReminderTimer?.cancel();
     _watcher?.stop();
-    _dropHub.cancelPdfWatermarkRemoval();
+    // 取消所有插件运行，避免留下孤儿 worker 进程（原来由 DropHubService 负责去水印 worker）。
+    _plugins.cancelAllRuns();
 
     // 先保存位置并立刻隐藏窗口，让用户点击「退出」后视觉上立即响应。
     try {
