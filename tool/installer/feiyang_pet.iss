@@ -45,6 +45,8 @@ MinVersion=10.0
 OutputDir=..\..\build\release
 OutputBaseFilename=FeiyangPet-v{#MyAppVersion}-windows-x64-Setup
 SetupIconFile=..\..\windows\runner\resources\app_icon.ico
+; 向导「许可协议」页：中文摘要在前、AGPL-3.0 英文原文在后（license.txt 为 UTF-8 BOM，保证中文渲染）。
+LicenseFile=license.txt
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern

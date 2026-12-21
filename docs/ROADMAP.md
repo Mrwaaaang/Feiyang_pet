@@ -103,6 +103,7 @@ Windows 安装版用 Inno Setup 6.7.3 编译（`tool/installer/feiyang_pet.iss`�
 | 异步补写的备份 | 卸载一开始就删快捷方式，再轮询等待系统补写的「磁贴已移除」记录（上限 5 秒） | 监测到该记录在快捷方式删除后约 4 秒写入，随后被清除；未处理时它会残留到下次 |
 | 本地数据 | 交互卸载询问是否删除（默认删）；静默卸载默认删，`/KEEPDATA=1` 保留 | 删除模式：`%APPDATA%\feiyang`、`%TEMP%\feiyang_tray.ico`、凭据 `FeiyangPet.SCU.Schedule` 全部清除（备份后实测并已还原）；保留模式三者原样 |
 | VC++ 运行库 | `msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll` 应用本地部署 | 安装后 3/3 落盘，均为 x64 且微软签名有效；干净机实跑待验 |
+| 许可协议 | 向导新增「许可协议」页：`LicenseFile` 指向 `tool/installer/license.txt`（UTF-8 带 BOM，中文摘要在前、AGPL-3.0 英文原文在后）；顺带删除仓库 LICENSE 尾部初始化时残留的上游 EULA 引用行（指向不存在的 `docs/legal/eula.md`），绿色包与安装包内的 LICENSE 已同步 | 实机查看：中文渲染正常、源码地址识别为链接；未接受时「下一步」置灰，点「我同意」后亮起；查看后退出，安装目录 / 卸载键 / 数据目录均未产生 |
 
 已知项：卸载器启动进程约 4 秒即返回，完整清理由 Inno 的第二阶段在后台继续（本机约 10 秒内结束），外部调用方应等全部进程退出再判定；Inno 自身会在 `%TEMP%` 留下不含产品名的 `is-XXXXXXXXXX-uninstall.tmp`，由它下次运行时清理。本机此前由早期安装包遗留的 `AppListBackup`、`UFH\SHC`、`JumplistData` 条目已在验证中一并清除。
 
