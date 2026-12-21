@@ -62,6 +62,8 @@ class WindowsScuCredentialStore implements ScuCredentialStore {
     final targetName = _credentialName.toNativeUtf16();
     final credentialPointer = calloc<Pointer<win32.CREDENTIAL>>();
     try {
+      // 读前显式清零 last-error，保证失败时读到的是本次调用的错误码。
+      win32.SetLastError(0);
       if (win32.CredRead(
             targetName,
             win32.CRED_TYPE_GENERIC,
@@ -70,7 +72,10 @@ class WindowsScuCredentialStore implements ScuCredentialStore {
           ) !=
           win32.TRUE) {
         final error = win32.GetLastError();
-        if (error == win32.ERROR_NOT_FOUND) return null;
+        // 未保存凭据是常态（ERROR_NOT_FOUND）。实测部分机器上失败时 last-error
+        // 会被并发的平台调用覆盖成 0（无错误记录，如 x64/125% 缩放的新装环境），
+        // 此时无法区分具体原因，按「未保存」静默处理，避免每页都报「读取失败」。
+        if (error == win32.ERROR_NOT_FOUND || error == 0) return null;
         throw _credentialManagerError('读取', error);
       }
 
@@ -131,12 +136,14 @@ class WindowsScuCredentialStore implements ScuCredentialStore {
   Future<void> delete() async {
     final targetName = _credentialName.toNativeUtf16();
     try {
+      win32.SetLastError(0);
       if (win32.CredDelete(targetName, win32.CRED_TYPE_GENERIC, 0) !=
           win32.TRUE) {
         final error = win32.GetLastError();
-        if (error != win32.ERROR_NOT_FOUND) {
-          throw _credentialManagerError('删除', error);
-        }
+        // 与 read() 同因：错误码可能被并发平台调用覆盖成 0，删除不存在凭据时
+        // 同样按「本来就未保存」静默处理。
+        if (error == win32.ERROR_NOT_FOUND || error == 0) return;
+        throw _credentialManagerError('删除', error);
       }
     } finally {
       calloc.free(targetName);
