@@ -30,6 +30,7 @@ class ToolboxPanel extends StatefulWidget {
     required this.onReturnToPet,
     required this.onShowSchedule,
     this.openDropHubOnStart = false,
+    this.openPluginsOnStart = false,
     this.now,
   });
 
@@ -39,6 +40,7 @@ class ToolboxPanel extends StatefulWidget {
   final VoidCallback onReturnToPet;
   final VoidCallback onShowSchedule;
   final bool openDropHubOnStart;
+  final bool openPluginsOnStart;
   final DateTime? now;
 
   @override
@@ -50,11 +52,19 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
   ToolboxCategory? _category;
   bool _showCommands = false;
   bool _showNetwork = false;
-  bool _showPlugins = false;
+  late bool _showPlugins = widget.openPluginsOnStart;
   late bool _showDropHub = widget.openDropHubOnStart;
   bool _checkingNetwork = false;
   List<NetworkProbeResult> _networkResults = [];
   final _networkService = const NetworkDiagService();
+
+  @override
+  void didUpdateWidget(covariant ToolboxPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.openPluginsOnStart && widget.openPluginsOnStart) {
+      _showPlugins = true;
+    }
+  }
 
   @override
   void dispose() {
@@ -876,15 +886,21 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
     );
   }
 
-  /// 从插件页直接运行动作：经原生文件选择器挑输入文件，进度与结果就地显示。
+  /// 从插件页直接运行动作：有输入规则时经原生文件选择器挑输入文件;
+  /// `accepts` 为空的无输入命令不弹选择器，直接以 `inputs: []` 启动。
   Future<void> _runPluginAction(
     PluginService plugins,
     DropHubService hub,
     FeiyangPlugin plugin,
     PluginAction action,
   ) async {
-    final paths = await hub.pickFiles();
-    if (paths.isEmpty || !mounted) return;
+    final List<String> paths;
+    if (action.accepts.isEmpty) {
+      paths = const <String>[];
+    } else {
+      paths = await hub.pickFiles();
+      if (paths.isEmpty || !mounted) return;
+    }
     await plugins.runTarget(
       PluginActionTarget(plugin: plugin, action: action, inputs: paths),
     );

@@ -11,6 +11,7 @@ import '../providers/focus_provider.dart';
 import '../providers/schedule_provider.dart';
 import '../toolbox/toolbox_panel.dart';
 import 'about_tab.dart';
+import 'chat_tab.dart';
 import 'focus_tab.dart';
 import 'pet_guide_tab.dart';
 import 'schedule_tab.dart';
@@ -46,20 +47,26 @@ class _PanelViewState extends State<PanelView> {
   static const _items = [
     FyTabItem(en: 'schedule', zh: '课表'),
     FyTabItem(en: 'toolbox', zh: '工具箱'),
+    FyTabItem(en: 'chat', zh: '对话'),
     FyTabItem(en: 'focus', zh: '专注'),
     FyTabItem(en: 'settings', zh: '设置'),
     FyTabItem(en: 'guide', zh: '互动说明'),
     FyTabItem(en: 'about', zh: '关于'),
   ];
+  static const _chatTab = 2;
+  static const _focusTab = 3;
+  static const _settingsTab = 4;
+  static const _guideTab = 5;
 
   late int _tab = widget.initialTab;
   Timer? _scheduleClockTimer;
+  bool _openPluginsInToolbox = false;
 
   @override
   void initState() {
     super.initState();
     _scheduleClockTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted && _tab != 2) setState(() {});
+      if (mounted && _tab != _focusTab) setState(() {});
     });
   }
 
@@ -176,14 +183,18 @@ class _PanelViewState extends State<PanelView> {
                                 ),
                             child: KeyedSubtree(
                               key: ValueKey<int>(_tab),
-                              child: FyBody(
-                                children: _content(
-                                  context,
-                                  context.read<FocusProvider>(),
-                                  config,
-                                  schedule,
-                                ),
-                              ),
+                              child: _tab == _chatTab
+                                  ? ChatTab(
+                                      onOpenPlugins: _openPluginManager,
+                                    )
+                                  : FyBody(
+                                      children: _content(
+                                        context,
+                                        context.read<FocusProvider>(),
+                                        config,
+                                        schedule,
+                                      ),
+                                    ),
                             ),
                           ),
                         ),
@@ -205,6 +216,14 @@ class _PanelViewState extends State<PanelView> {
     onPanStart: (_) => windowManager.startDragging(),
     child: child,
   );
+
+  /// 从对话页的「打开插件管理」跳到工具箱的插件管理页。
+  void _openPluginManager() {
+    setState(() {
+      _openPluginsInToolbox = true;
+      _tab = 1;
+    });
+  }
 
   Widget _compactRail(BuildContext context) {
     final c = FyColors.of(context);
@@ -302,39 +321,52 @@ class _PanelViewState extends State<PanelView> {
   ) => switch (_tab) {
     0 => const [ScheduleTab()],
     1 => [
-      Consumer<FocusProvider>(
-        builder: (_, f, __) => ToolboxPanel(
-          focus: f,
-          config: config,
-          schedule: schedule,
-          onReturnToPet: widget.onClose,
-          onShowSchedule: () => setState(() => _tab = 0),
-          openDropHubOnStart: widget.openDropHubOnStart,
-        ),
+      Builder(
+        builder: (context) {
+          final openPlugins = _openPluginsInToolbox;
+          if (openPlugins) {
+            // 只消费一次：之后从侧栏回到工具箱仍显示首页。
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _openPluginsInToolbox = false,
+            );
+          }
+          return Consumer<FocusProvider>(
+            builder: (_, f, __) => ToolboxPanel(
+              focus: f,
+              config: config,
+              schedule: schedule,
+              onReturnToPet: widget.onClose,
+              onShowSchedule: () => setState(() => _tab = 0),
+              openDropHubOnStart: widget.openDropHubOnStart,
+              openPluginsOnStart: openPlugins,
+            ),
+          );
+        },
       ),
     ],
-    2 => [
+    2 => const [SizedBox.shrink()],
+    3 => [
       Consumer<FocusProvider>(
         builder: (_, f, __) => FocusTab(focus: f),
       ),
     ],
-    3 => [
+    4 => [
       Consumer<FocusProvider>(
         builder: (_, f, __) => SettingsTab(
           config: config,
           focus: f,
           autostart: widget.autostart,
           onToggleAutostart: widget.onToggleAutostart,
-          onOpenGuide: () => setState(() => _tab = 4),
+          onOpenGuide: () => setState(() => _tab = _guideTab),
         ),
       ),
     ],
-    4 => [
+    5 => [
       Consumer<FocusProvider>(
         builder: (_, f, __) => PetGuideTab(
           config: config,
           focus: f,
-          onOpenSettings: () => setState(() => _tab = 3),
+          onOpenSettings: () => setState(() => _tab = _settingsTab),
         ),
       ),
     ],
