@@ -4,7 +4,7 @@
 用法：
   powershell -ExecutionPolicy Bypass -File build_example.ps1 -PayloadDir <已构建的 feiyang_chat 载荷目录>
 
-PayloadDir 里应有 launcher.exe、app\ 与 README.md 等；本脚本会把示例自带的
+PayloadDir 里应有 feiyang_chat_bridge.exe、_internal\、app\ 与 README.md 等；本脚本会把示例自带的
 plugin.json / installer.json 叠加到临时副本，再调用 ..\..\build_plugin_installer.ps1。
 不会修改 PayloadDir 原目录，也不会把任何聊天应用二进制提交进仓库。
 #>
@@ -22,9 +22,10 @@ if (-not (Test-Path -LiteralPath $Builder -PathType Leaf)) { throw "找不到通
 if (-not [IO.Path]::IsPathRooted($PayloadDir)) { $PayloadDir = Join-Path (Get-Location).Path $PayloadDir }
 if (-not (Test-Path -LiteralPath $PayloadDir -PathType Container)) { throw "PayloadDir 不存在：$PayloadDir" }
 $PayloadDir = (Resolve-Path -LiteralPath $PayloadDir).Path
-foreach ($required in @("launcher.exe", "app\feiyang_pet.exe")) {
-  if (-not (Test-Path -LiteralPath (Join-Path $PayloadDir $required) -PathType Leaf)) {
-    throw "PayloadDir 不是已构建的 feiyang_chat 载荷，缺少：$required"
+foreach ($required in @("feiyang_chat_bridge.exe", "_internal", "app\feiyang_pet.exe")) {
+  $p = Join-Path $PayloadDir $required
+  if (-not (Test-Path -LiteralPath $p)) {
+    throw "PayloadDir 不是已构建的 feiyang_chat v0.6.0 载荷，缺少：$required"
   }
 }
 if ([string]::IsNullOrWhiteSpace($OutputDir)) { $OutputDir = Join-Path $Here "dist" }
@@ -40,7 +41,7 @@ try {
   $buildArgs = @{
     PluginDir = $stage
     OutputDir = $OutputDir
-    OutputBaseFilename = "FeiyangPet-Plugin-feiyang_chat-Setup-0.5.4"
+    OutputBaseFilename = "FeiyangPet-Plugin-feiyang_chat-Setup-0.6.0"
   }
   if (-not [string]::IsNullOrWhiteSpace($Iscc)) { $buildArgs["Iscc"] = $Iscc }
   & $Builder @buildArgs
