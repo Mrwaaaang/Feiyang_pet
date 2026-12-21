@@ -129,7 +129,7 @@ if ($manifest.PSObject.Properties.Name -contains "actions" -and $null -ne $manif
 }
 $hasProcessCapability = ($capabilities -contains "chat") -or ($capabilities -contains "events")
 $needsEntry = $hasProcessCapability -or ($actionCount -gt 0)
-$hasSkin = $capabilities -contains "skin"
+$hasContentCapability = ($capabilities -contains "skin") -or ($capabilities -contains "toolbox")
 $windowsPlatforms = @()
 if ($manifest.PSObject.Properties.Name -contains "platforms" -and $null -ne $manifest.platforms) {
   $platformNames = @($manifest.platforms.PSObject.Properties.Name)

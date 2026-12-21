@@ -61,16 +61,16 @@ powershell -ExecutionPolicy Bypass -File build_plugin_installer.ps1 `
 | `version` | `AppVersion` 与输出文件名中的版本；`VersionInfoVersion` 取数字部分补成 4 段（无数字则 `0.0.0.0`） |
 | `author` | 发布者；缺省 `Unknown` |
 | `homepage` | 发布者/帮助 URL；缺省项目主页 |
-| `capabilities` | 可选字符串数组；识别 `chat`、`events`（进程能力）与 `skin`（内容能力），未知能力静默忽略；类型非法拒绝生成（与协议一致） |
+| `capabilities` | 可选字符串数组；识别 `chat`、`events`（进程能力）与 `skin`、`toolbox`（内容能力），未知能力静默忽略；类型非法拒绝生成（与协议一致） |
 | `actions` | 可选动作数组；非空时按进程型插件处理。动作 `accepts` 省略/空（无输入动作）不影响安装，安装器只装文件，不执行动作 |
-| `platforms` | 只识别 `windows-x64`、`windows-arm64`；声明了 `actions`（非空）或进程能力 `chat`/`events` 时至少一个，并校验每个已声明 Windows 平台的 `entry` 是插件目录内真实存在的相对文件。**纯内容包**（只声明 `skin` 且无动作/其它进程能力）可省略 `platforms`/入口 |
+| `platforms` | 只识别 `windows-x64`、`windows-arm64`；声明了 `actions`（非空）或进程能力 `chat`/`events` 时至少一个，并校验每个已声明 Windows 平台的 `entry` 是插件目录内真实存在的相对文件。**纯内容包**（只声明内容能力 `skin`/`toolbox` 且无动作/进程能力）可省略 `platforms`/入口 |
 
 架构映射：
 
 - 仅 `windows-x64` → `ArchitecturesAllowed=x64compatible` / `ArchitecturesInstallIn64BitMode=x64compatible`
 - 仅 `windows-arm64` → 两者均为 `arm64`
 - 两者都有 → 两者均允许 `x64compatible arm64`（同一份插件包内含多架构目录时使用）
-- 纯内容包（无入口，如 `skin`）→ 两者均允许 `x64compatible arm64`（内容与架构无关，x64/ARM64 Windows 均可安装）
+- 纯内容包（无入口，如 `skin`/`toolbox`）→ 两者均允许 `x64compatible arm64`（内容与架构无关，x64/ARM64 Windows 均可安装）
 
 ### 作者新协议的全部插件类型
 
@@ -81,9 +81,10 @@ powershell -ExecutionPolicy Bypass -File build_plugin_installer.ps1 `
 | 对话型 `chat` | `capabilities:["chat"]` + `platforms.<win>.entry`（可选再带 `actions`） | 按进程型安装；有独立入口才可选建快捷方式（通过 `installer.json`） |
 | 事件型 `events` | `capabilities:["events"]` + `platforms.<win>.entry` | 同上，常驻进程由宿主拉起，安装器不创建快捷方式 |
 | 内容型皮肤包 `skin` | `capabilities:["skin"]`，只需 `plugin.json` + `skin` 素材；可无 `platforms`/`entry`/`actions` | 纯内容安装，不校验入口、不限制到单一架构、不创建程序快捷方式；仍自动发现许可页、注册卸载项 |
+| 内容型工具目录 `toolbox`（协议扩展见 #8） | `capabilities:["toolbox"]` + 目录 JSON（如 `toolbox.json`）；无 `platforms`/`entry`/`actions` | 同上（纯内容安装）；示例：`图吧工具箱目录` 64 条工具纯数据插件，已用本框架生成安装器并发布在个人仓库 Release |
 | 混合型 | 同时 `capabilities:["chat","events","skin"]` 与/或 `actions` | 只要任一进程能力或动作非空就按进程型校验 `platforms`；皮肤素材一并装入 |
 
-> 纯 `skin` 内容包如果错误地声明了 `actions` 或进程能力 `chat`/`events`，仍会要求 Windows 平台与真实入口；未知能力字符串不会把内容包升级成进程插件。
+> 纯内容包（`skin`/`toolbox`）如果错误地声明了 `actions` 或进程能力 `chat`/`events`，仍会要求 Windows 平台与真实入口；未知能力字符串不会把内容包升级成进程插件。
 
 ### 可选 `installer.json`（安装器扩展元数据，宿主不读取）
 
