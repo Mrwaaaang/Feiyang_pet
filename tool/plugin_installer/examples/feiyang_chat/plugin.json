@@ -1,0 +1,23 @@
+{
+  "protocolVersion": 1,
+  "id": "feiyang_chat",
+  "name": "飞扬娘本地聊天",
+  "version": "0.5.4",
+  "description": "独立窗口的本地聊天小模型：Gemma 4 E4B / Gemma 3 4B / Gemma 3 1B，支持 Vulkan/CPU 自动回退、图片、自定义性格、流式逐字回复与双回车发送。模型与运行时按需下载，对话在本机推理。",
+  "author": "Mrwaaaang",
+  "license": "AGPL-3.0",
+  "homepage": "https://github.com/Mrwaaaang/Feiyang_pet",
+  "platforms": {
+    "windows-x64": {
+      "entry": "launcher.exe",
+      "entryArgs": []
+    }
+  },
+  "actions": [
+    {
+      "id": "open_chat",
+      "title": "打开本地聊天",
+      "accepts": ["*"]
+    }
+  ]
+}

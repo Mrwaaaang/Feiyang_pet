@@ -11,7 +11,7 @@ tool/plugin_installer/
 ├─ assets/
 │  ├─ ChineseSimplified.isl                    # 简体中文向导
 │  └─ default_plugin.ico                       # 默认安装器/卸载图标（可用 -Icon 覆盖）
-├─ examples/installer.json                     # 可选的快捷方式/AppId 覆盖示例
+├─ examples/feiyang_chat/                      # 真实示例：飞扬娘本地聊天插件（清单、launcher.cs、一键脚本）
 └─ README.md
 ```
 
@@ -41,7 +41,7 @@ powershell -ExecutionPolicy Bypass -File build_plugin_installer.ps1 `
 |---|---|
 | `-PluginDir`（必填） | 含 `plugin.json` 的插件目录；脚本直接以该目录全部文件为载荷 |
 | `-OutputDir` | 安装器输出目录；默认当前目录下 `dist` |
-| `-OutputBaseFilename` | 覆盖默认文件名 `FeiyangPet-Plugin-<id>-Setup-<version>`（示例：`FeiyangChat-Plugin-Setup-0.5.4`） |
+| `-OutputBaseFilename` | 覆盖默认文件名 `FeiyangPet-Plugin-<id>-Setup-<version>`（示例：`FeiyangPet-Plugin-feiyang_chat-Setup-0.5.4`） |
 | `-Iscc` | 指定 `ISCC.exe` 路径 |
 | `-Icon` | 指定安装器/卸载图标（`.ico`）；默认 `assets/default_plugin.ico` |
 | `-License` | 指定许可协议文本；默认自动查找插件目录的 `LICENSE` / `LICENSE.txt` / `LICENSE.md` / `app\LICENSE.txt` / `app\LICENSE`，找不到则不显示许可页 |
@@ -121,10 +121,18 @@ csmark_remover/
 
 ### 2. 自带独立界面的插件（如飞扬娘本地聊天）
 
-插件根放 `installer.json`（示例见 `examples/installer.json`）：
+插件根放 `installer.json`。本仓库的 `examples/feiyang_chat/` 就是一个**真实完整示例**：
+
+- `examples/feiyang_chat/plugin.json`：已发布聊天插件的真实协议 v1 清单（id `feiyang_chat`、version `0.5.4`、windows-x64、动作 `open_chat`）；
+- `examples/feiyang_chat/installer.json`：快捷方式与旧安装器 AppId 兼容；
+- `examples/feiyang_chat/launcher.cs`：宿主动作入口源码（启动独立聊天应用并按协议回报 result）；
+- `examples/feiyang_chat/build_example.ps1`：读取已构建的聊天插件载荷（`launcher.exe` + `app\`），叠加示例清单并调用本框架生成安装器；
+- `examples/feiyang_chat/README.md`：载荷布局、复现命令、产物 SHA-256 与已验证的安装/升级/卸载记录。
+
+安装器所需的扩展元数据格式：
 
 ```json
-{ "shortcut": "app/feiyang_pet.exe", "shortcutName": "飞扬娘本地聊天" }
+{ "shortcut": "app/feiyang_pet.exe", "shortcutName": "飞扬娘本地聊天", "appGuid": "C9F1B2E4-7A6D-4E3B-9F2C-5D8A1B3E6F70" }
 ```
 
 ```powershell
@@ -135,6 +143,16 @@ powershell -ExecutionPolicy Bypass -File build_plugin_installer.ps1 `
 ```
 
 输出安装器额外提供开始菜单/桌面快捷方式与完成页启动选项，用户无需经过宿主协议 v1 的文件选择框。聊天插件的旧安装器使用 AppId `C9F1B2E4-7A6D-4E3B-9F2C-5D8A1B3E6F70`，因此其 `installer.json` 显式写了 `appGuid` 以支持从旧安装器无缝升级（同一卸载项被替换）。
+
+用真实聊天插件载荷复现示例安装器：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File examples\feiyang_chat\build_example.ps1 `
+  -PayloadDir <已构建的 feiyang_chat 载荷目录> `
+  -OutputDir dist
+```
+
+该真实示例生成的安装器为 `FeiyangPet-Plugin-feiyang_chat-Setup-0.5.4.exe`（x64、开始菜单/桌面快捷方式可选、许可页、安装到 `%APPDATA%\feiyang\Feiyang Pet\plugins\feiyang_chat\`）；实际产物与验证记录见 `examples/feiyang_chat/README.md`。
 
 ## 发布流程建议
 
