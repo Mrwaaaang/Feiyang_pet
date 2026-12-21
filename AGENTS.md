@@ -70,6 +70,7 @@ assets/                角色 webp（深浅双版）、字体、托盘 ico
 design/                美术源图（PSD 不入库）
 docs/                  路线图、架构、决策、移植清单、资产、第三方
 tool/                  bootstrap.ps1、gen_mascot.py、发布打包脚本、installer/（Inno Setup 脚本与中文语言文件）
+website/               官网介绍页：静态单文件 HTML（与云上飞扬官网同一设计语言），整目录可直接部署；界面截图只用虚构示例数据
 ```
 
 ## 架构要点

@@ -58,6 +58,18 @@ python tool\gen_mascot.py
 
 注意源图目录结构（`chibi_png_layers/`、`normal_png_layers/`）与原脚本期望不同，移植脚本时需要改 `JOBS` 表的相对路径。
 
+## 官网介绍页素材（website/）
+
+`website/` 是自包含的静态目录：`index.html`、`fonts/`（6 个 woff2）、`mascot/`（3 张立绘）、`img/`（界面截图、图标与分享图 `og.jpg`）。
+
+- `mascot/thumbsup.webp`、`cool.webp`、`wink.webp` 是 `assets/mascot/pose/` 中 `thumbsup_lg_dark`、`cool_sm_dark`、`wink_sm_dark` 的原样副本；重新运行 `gen_mascot.py` 后记得重新复制。
+- `fonts/` 是 Chakra Petch 与 IBM Plex Mono 的 latin 子集，许可同 `assets/fonts/`（见 `docs/THIRD-PARTY.md`）。
+- `img/panel-*.png|webp` 是面板各页的真实截图；`img/pet-hello.webp`、`pet-menu.webp`、`pet-shelf.webp` 是桌宠、右键菜单与抽屉态——这三个是分层色键窗口，截图时在窗口下方垫了与色键同色的深色底板再抓屏，事后把色键底抠成透明。截图取自 2026-12-20 的 v0.1.0 暂存 release 构建，屏幕缩放 200%。
+
+**截图里的数据都是虚构的**：课表、教师名、教室与抽屉里的文件名均为示例，不要换成任何人的真实课表。
+
+**更新截图的做法**：先备份并移走 `%APPDATA%\feiyang\Feiyang Pet\`，往新的 `shared_preferences.json` 预置 `flutter.schedule.courses.v1`（课程 JSON）、`flutter.schedule.semesterStartDate`、`flutter.dropHub.stash.v1`（示例文件路径，文件需真实存在），需要白天默认姿态时再加 `flutter.pet.lateNightSleepyEnabled: false`；运行 release 构建后按 2 倍缩放截取窗口（不透明面板可用 `PrintWindow`；桌宠与抽屉需垫底板后抓屏）；截完退出应用并删除临时数据目录。界面大改版后同步替换这些图片，并按 `index.html` 顶部注释更新版本号与下载地址。
+
 ## 角色配色（不可用于 UI 语义）
 
 | 名称 | 色值 |

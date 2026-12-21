@@ -46,6 +46,8 @@ Copyright (c) The-Brotherhood-of-SCU 及贡献者。
 
 SIL OFL 1.1 许可全文及版权声明已随仓库存放于 `assets/fonts/OFL.txt`；运行 `tool/package_release.ps1` 打包 Release 时会自动将 `LICENSE`、`THIRD-PARTY.md` 与 `licenses/OFL.txt` 一并放入发布包。
 
+`website/fonts/` 下的同名 `.woff2` 是这两套字体的 latin 子集，供官网介绍页自托管使用，许可相同。
+
 ## 在线导入使用的依赖
 
 | 依赖 | 许可 | 用途 |

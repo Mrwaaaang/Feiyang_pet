@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<!--
+  飞扬娘桌面助手 · 官网介绍页（与 foc.feiyang.ac.cn 同一套设计语言，单文件静态页，无构建步骤）
+  部署：把整个 website/ 目录原样上传即可（index.html 与 fonts/ mascot/ img/ 的相对路径不要改）。
+
+  发新版时要改的地方，直接全局搜索即可：
+    · v0.1.0   状态条 VER、Hero 的 VERSION、导航 / Hero / 下载卡片里的直链、界面一览的说明文字、关于区的版本行
+    · 2026.12   关于区的版本日期与图纸编号
+    · 68.3 MB / 81.4 MB   安装包与绿色包体积（以实际文件为准）
+  下载地址指向 https://pet.feiyang.ac.cn/dl/（服务器 /www/sites/pet.feiyang.ac.cn/index/dl/）；
+  发新版时同步更新链接里的文件名，并把新产物传到该目录。GitHub Release 直链备用：
+  全局搜索 pet.feiyang.ac.cn/dl 逐处替换即可。
+  og:image 用的是相对路径，部分平台只认绝对地址，部署后建议换成线上完整 URL。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>飞扬娘桌面助手 FEIYANG PET — 住在桌面上的川大课表与工具搭档</title>
+<meta name="description" content="四川大学飞扬俱乐部打造的桌面助手：课表、考表、文件中转与番茄钟，都交给住在桌面角落的飞扬娘。">
+<meta name="theme-color" content="#0d0d0f">
+<link rel="icon" type="image/png" href="data:image/png;base64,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">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="飞扬娘桌面助手">
+<meta property="og:title" content="飞扬娘桌面助手 FEIYANG PET — 住在桌面上的川大课表与工具搭档">
+<meta property="og:description" content="四川大学飞扬俱乐部打造的桌面助手：课表、考表、文件中转与番茄钟，都交给住在桌面角落的飞扬娘。">
+<meta property="og:image" content="https://pet.feiyang.ac.cn/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
+<style>
+  /* —— 自托管字体（latin 子集，共约 60KB；中文走系统字体栈，页面零第三方请求）—— */
+  @font-face { font-family: "Chakra Petch"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/chakra-petch-400.woff2") format("woff2"); }
+  @font-face { font-family: "Chakra Petch"; font-style: normal; font-weight: 600; font-display: swap; src: url("fonts/chakra-petch-600.woff2") format("woff2"); }
+  @font-face { font-family: "Chakra Petch"; font-style: normal; font-weight: 700; font-display: swap; src: url("fonts/chakra-petch-700.woff2") format("woff2"); }
+  @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/ibm-plex-mono-400.woff2") format("woff2"); }
+  @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("fonts/ibm-plex-mono-500.woff2") format("woff2"); }
+  @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 600; font-display: swap; src: url("fonts/ibm-plex-mono-600.woff2") format("woff2"); }
+
+  :root {
+    /* —— 终末地 · 深色终端区 —— */
+    --bg: #0d0d0f;
+    --bg2: #111114;
+    --panel: #17181c;
+    --panel2: #1e2026;
+    --line: rgba(255, 255, 255, 0.14);
+    --line2: rgba(255, 255, 255, 0.07);
+    --white: #f2f1ec;
+    --gray: #9b9ba2;
+    --dim: #7b7b84;
+    --yel: #ffd800;
+    --yel2: #ffe14d;
+    --yel-soft: rgba(255, 216, 0, 0.12);
+    /* —— 飞扬娘红 · 行动与品牌强调（黄保留给警戒/结构元素）—— */
+    --red: #ff5340;
+    --red2: #ff6d5c;
+    --red-soft: rgba(255, 83, 64, 0.12);
+    /* —— 终末地 · 浅色工程图纸区 —— */
+    --paper: #e9e6dc;
+    --paper2: #f4f2ea;
+    --ink: #17181c;
+    --ink-gray: #55564f;
+
+    --sans: "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", sans-serif;
+    --tech: "Chakra Petch", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --mono: "IBM Plex Mono", "Chakra Petch", monospace;
+
+    --cut-tr: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+    --cut-br: polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%);
+    --cut-sm: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--white);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  ::selection { background: var(--yel); color: var(--ink); }
+  a { color: inherit; }
+  a:focus-visible { outline: 2px solid var(--yel); outline-offset: 3px; }
+  .wrap { max-width: 1140px; margin: 0 auto; padding: 0 28px; }
+  section { scroll-margin-top: 86px; position: relative; }
+
+  /* ============ 状态条 ============ */
+  .statusbar {
+    background: #08080a;
+    border-bottom: 1px solid var(--line2);
+    display: flex; justify-content: space-between; gap: 16px;
+    padding: 6px 28px;
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: 2.5px;
+    color: var(--dim);
+  }
+  .statusbar .dot {
+    display: inline-block; width: 7px; height: 7px; background: var(--yel);
+    margin-right: 8px; animation: blink 2.4s steps(2) infinite;
+  }
+  @keyframes blink { 50% { opacity: .2; } }
+  .statusbar b { color: var(--yel); font-weight: 500; }
+
+  /* ============ 导航 ============ */
+  header {
+    position: sticky; top: 0; z-index: 60;
+    background: rgba(11, 11, 13, 0.86);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line2);
+  }
+  .nav { display: flex; align-items: center; gap: 18px; height: 58px; }
+  .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; }
+  .brand img { width: 34px; height: 34px; border-radius: 7px; }
+  .brand .t { font-weight: 900; font-size: 16px; letter-spacing: 3px; line-height: 1.2; color: var(--white); }
+  .brand .s { display: block; font-family: var(--mono); font-weight: 400; font-size: 8.5px; letter-spacing: 2.6px; color: var(--dim); }
+  nav.links { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+  nav.links a {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 1.6px;
+    color: var(--gray); text-decoration: none; padding: 7px 12px;
+    clip-path: var(--cut-sm);
+    transition: color .15s, background .15s;
+  }
+  nav.links a i { font-style: normal; color: var(--red); font-weight: 600; margin-right: 6px; }
+  nav.links a:hover { color: var(--white); background: rgba(255, 255, 255, 0.08); }
+  nav.links .cta {
+    margin-left: 10px; background: var(--red); color: var(--ink) !important;
+    font-family: var(--sans); font-weight: 700; font-size: 12.5px; letter-spacing: 2px;
+    padding: 8px 18px;
+  }
+  nav.links .cta:hover { background: var(--red2); color: var(--ink) !important; }
+  nav.links .ghost {
+    border: 1px solid var(--line); background: transparent;
+    color: var(--gray) !important; padding: 7px 13px; margin-left: 10px;
+  }
+  nav.links .ghost:hover {
+    background: transparent; color: var(--red) !important;
+    border-color: rgba(255, 83, 64, 0.55);
+  }
+  @media (max-width: 1060px) { nav.links a:not(.cta):not(.ghost) { display: none; } }
+  @media (max-width: 700px) {
+    .brand .s { display: none; }
+    .brand .t { white-space: nowrap; }
+    nav.links a { white-space: nowrap; }
+    .statusbar { padding: 6px 16px; }
+    .statusbar .sb-r { display: none; }
+    .statusbar span:first-child { white-space: nowrap; }
+    .wrap { padding: 0 20px; }
+    .nav { gap: 10px; }
+    nav.links .cta { padding: 8px 12px; }
+    nav.links .ghost { padding: 7px 10px; margin-left: 0; }
+  }
+  @media (max-width: 600px) { nav.links .cta .cta-x { display: none; } }
+  /* 手机上去掉尾线并收紧字距，让 Hero 小标签保持一行 */
+  @media (max-width: 600px) { .hero-tag::after { display: none; } .hero-tag { letter-spacing: 1.5px; } }
+  @media (max-width: 340px) { .hero-tag { font-size: 10px; } }
+  @media (max-width: 480px) {
+    .wrap { padding: 0 14px; }
+    .statusbar { font-size: 9.5px; letter-spacing: 1.5px; padding: 6px 14px; }
+    .nav { gap: 8px; height: 54px; }
+    .brand { gap: 9px; }
+    .brand img { width: 30px; height: 30px; }
+    .brand .t { font-size: 14px; letter-spacing: 2px; }
+    nav.links { gap: 3px; }
+    nav.links a { font-size: 10.5px; letter-spacing: 1px; }
+    nav.links .cta { padding: 7px 10px; font-size: 12px; }
+    nav.links .ghost { padding: 6px 8px; }
+  }
+
+  /* ============ Hero ============ */
+  .hero {
+    position: relative; overflow: hidden;
+    border-bottom: 1px solid var(--line2);
+    background:
+      linear-gradient(rgba(255, 255, 255, 0.026) 1px, transparent 1px) 0 0 / 44px 44px,
+      linear-gradient(90deg, rgba(255, 255, 255, 0.026) 1px, transparent 1px) 0 0 / 44px 44px,
+      radial-gradient(900px 480px at 8% -12%, rgba(255, 216, 0, 0.09), transparent 62%),
+      var(--bg);
+  }
+  .hero .scan {
+    position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.02) 0 1px, transparent 1px 3px);
+  }
+  .hero .bgword {
+    position: absolute; left: 0; top: 36%; pointer-events: none; user-select: none;
+    font-family: var(--tech); font-weight: 700; white-space: nowrap;
+    font-size: clamp(90px, 13.5vw, 180px); line-height: 1; letter-spacing: 14px;
+    color: transparent;
+    -webkit-text-stroke: 1px rgba(255, 216, 0, 0.13);
+    animation: drift 32s ease-in-out infinite alternate;
+  }
+  @keyframes drift { from { transform: translateX(-2%); } to { transform: translateX(5%); } }
+
+  .hero-inner { position: relative; padding: 72px 28px 80px; z-index: 2; }
+  .hero-tag {
+    display: inline-flex; align-items: center; gap: 12px;
+    font-family: var(--mono); font-size: 11px; letter-spacing: 3px;
+    color: var(--yel); margin-bottom: 24px;
+  }
+  .hero-tag::before { content: ""; width: 10px; height: 10px; background: var(--yel); }
+  .hero-tag::after { content: ""; width: 70px; height: 1px; background: var(--yel); opacity: .55; }
+  /* 名字比「云上飞扬」长，拆成两行：第二行整块压在红色上 */
+  h1.hero-title {
+    font-weight: 900; letter-spacing: 6px;
+    font-size: clamp(50px, 8.6vw, 104px);
+    line-height: 1.1;
+  }
+  h1.hero-title .mark {
+    display: inline-block; background: var(--red); color: var(--ink);
+    padding: 0 16px;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+    box-shadow: 8px 8px 0 rgba(255, 83, 64, 0.18);
+  }
+  .hero-en {
+    font-family: var(--tech); font-weight: 600; text-transform: uppercase;
+    font-size: clamp(12px, 1.7vw, 16px); letter-spacing: 6px;
+    color: var(--gray); margin-top: 18px;
+  }
+  .hero-en i { font-style: normal; color: var(--yel); }
+  .hero-desc { max-width: 540px; color: var(--gray); font-size: 15px; margin-top: 18px; }
+  .hero-desc b { color: var(--white); }
+  .hero-tags { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+  .skewtag {
+    display: inline-block; transform: skewX(-12deg);
+    font-family: var(--tech); font-size: 11.5px; letter-spacing: 1.5px;
+    padding: 4px 14px; border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.04); color: var(--gray);
+  }
+  .skewtag > span { display: inline-block; transform: skewX(12deg); }
+  .skewtag.accent { border-color: rgba(255, 83, 64, 0.55); background: var(--red-soft); color: var(--red); }
+
+  .hero-cta { display: flex; align-items: center; gap: 16px; margin-top: 38px; flex-wrap: wrap; }
+  .btn-acc, .btn-dl, .btn-gh {
+    display: inline-flex; align-items: center; gap: 12px; text-decoration: none;
+    font-family: var(--tech); font-weight: 700; font-size: 16px; letter-spacing: 3px;
+    padding: 16px 36px;
+    clip-path: var(--cut-sm);
+    transition: transform .16s, background .16s, box-shadow .16s;
+  }
+  .btn-dl { background: var(--yel); color: var(--ink); box-shadow: 6px 6px 0 rgba(255, 216, 0, 0.18); }
+  .btn-dl:hover { background: var(--yel2); transform: translate(-2px, -2px); box-shadow: 8px 8px 0 rgba(255, 216, 0, 0.22); }
+  .btn-acc { background: var(--red); color: var(--ink); box-shadow: 6px 6px 0 rgba(255, 83, 64, 0.2); }
+  .btn-acc:hover { background: var(--red2); transform: translate(-2px, -2px); box-shadow: 8px 8px 0 rgba(255, 83, 64, 0.24); }
+  .btn-acc svg, .btn-dl svg { width: 17px; height: 17px; }
+  .btn-gh {
+    gap: 11px; border: 1px solid var(--line); color: var(--gray);
+    font-weight: 600; font-size: 14px; letter-spacing: 2px; padding: 15px 28px;
+    transition: color .16s, border-color .16s, background .16s;
+  }
+  .btn-gh svg { width: 19px; height: 19px; fill: currentColor; }
+  .btn-gh:hover { color: var(--white); border-color: var(--yel); background: rgba(255, 216, 0, 0.06); }
+  .hero-meta {
+    display: flex; gap: 12px 40px; margin-top: 48px; flex-wrap: wrap;
+    font-family: var(--mono); font-size: 11px; letter-spacing: 2px; color: var(--dim);
+  }
+  .hero-meta b { color: var(--yel); font-weight: 500; }
+
+  .hero-art { position: absolute; right: 1%; top: 50%; transform: translateY(-50%); width: 430px; height: 480px; pointer-events: none; z-index: 1; }
+  .hero-art .contour { position: absolute; right: -60px; top: 0; width: 470px; opacity: .8; }
+  .hero-art .slab {
+    position: absolute; right: 96px; top: 96px; width: 220px; height: 300px;
+    background: linear-gradient(160deg, rgba(255, 216, 0, .14), rgba(255, 216, 0, .02));
+    border: 1px solid rgba(255, 216, 0, 0.4);
+    transform: skewX(-13deg);
+  }
+  .hero-art .slab::after { content: ""; position: absolute; inset: 11px; border: 1px solid rgba(255, 255, 255, .07); }
+  .hero-art .cross { position: absolute; right: 168px; top: 58px; width: 96px; height: 96px; opacity: .5; }
+  .hero-art .cross::before, .hero-art .cross::after { content: ""; position: absolute; background: rgba(255, 255, 255, .4); }
+  .hero-art .cross::before { left: 50%; top: 0; width: 1px; height: 100%; }
+  .hero-art .cross::after { top: 50%; left: 0; height: 1px; width: 100%; }
+  .hero-art .mascot {
+    position: absolute; right: 232px; bottom: 46px; height: 356px;
+    filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.55));
+    animation: floaty 4.5s ease-in-out infinite;
+    z-index: 2;
+  }
+  @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+  .hero-art .serial {
+    position: absolute; right: 30px; bottom: 92px;
+    font-family: var(--mono); font-size: 10px; letter-spacing: 3px; color: var(--dim);
+    writing-mode: vertical-rl;
+  }
+  .hero-art .barcode {
+    position: absolute; right: 78px; bottom: 26px; width: 128px; height: 30px; opacity: .5;
+    background: repeating-linear-gradient(90deg,
+      var(--white) 0 2px, transparent 2px 5px,
+      var(--white) 5px 9px, transparent 9px 12px,
+      var(--white) 12px 13px, transparent 13px 18px);
+  }
+  .hero-art .chip {
+    position: absolute; right: 196px; bottom: 120px; width: 14px; height: 14px;
+    background: var(--yel); clip-path: polygon(0 0, 100% 0, 100% 70%, 70% 100%, 0 100%);
+    animation: blink 3.2s steps(2) infinite;
+  }
+  @media (max-width: 1120px) { .hero-art { opacity: .3; } }
+  @media (max-width: 760px) { .hero-art { display: none; } .hero-inner { padding: 56px 20px 64px; } }
+
+  /* ============ 警示条纹分隔 ============ */
+  .hazard {
+    height: 12px; opacity: .9;
+    background: repeating-linear-gradient(-55deg, var(--yel) 0 14px, var(--ink) 14px 28px);
+    border-top: 1px solid rgba(255, 216, 0, .3);
+    border-bottom: 1px solid rgba(255, 216, 0, .3);
+  }
+
+  /* ============ 分节标题 ============ */
+  .sec-head { padding: 76px 0 44px; position: relative; }
+  .sec-no {
+    display: flex; align-items: center; gap: 12px;
+    font-family: var(--mono); font-size: 11px; letter-spacing: 3px;
+    color: var(--yel); margin-bottom: 14px;
+  }
+  .sec-no::before { content: ""; width: 26px; height: 4px; background: var(--yel); }
+  .sec-no::after { content: ""; width: 64px; height: 1px; background: var(--yel); opacity: .5; }
+  .sec-title { font-size: clamp(27px, 4vw, 38px); font-weight: 900; letter-spacing: 4px; position: relative; }
+  .sec-title small {
+    font-family: var(--mono); font-weight: 400; font-size: 11px;
+    letter-spacing: 3px; color: var(--dim); margin-left: 16px; text-transform: uppercase;
+  }
+  .sec-sub { margin-top: 12px; max-width: 700px; color: var(--gray); font-size: 14.5px; }
+  .sec-bignum {
+    position: absolute; right: 0; top: 44px; pointer-events: none; user-select: none;
+    font-family: var(--tech); font-weight: 700; font-size: 150px; line-height: 1;
+    color: transparent; -webkit-text-stroke: 1px rgba(255, 255, 255, 0.08);
+  }
+  .reveal { opacity: 0; transform: translateY(22px); transition: opacity .6s ease, transform .6s ease; }
+  .reveal.on { opacity: 1; transform: none; }
+
+  /* ============ 01 功能矩阵 ============ */
+  #features { background: var(--bg2); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding-bottom: 88px; }
+  @media (max-width: 660px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    position: relative;
+    background: var(--panel); border: 1px solid var(--line);
+    clip-path: var(--cut-tr);
+    padding: 26px 26px 28px;
+    transition: border-color .2s, transform .2s, background .2s;
+  }
+  .card::before {
+    content: ""; position: absolute; left: 0; top: 0;
+    width: 30px; height: 5px; background: var(--yel);
+  }
+  .card:hover { border-color: rgba(255, 216, 0, .55); background: var(--panel2); transform: translateY(-4px); }
+  .card .idx {
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: var(--mono); font-size: 11px; letter-spacing: 2px;
+    color: var(--dim); margin-bottom: 16px;
+  }
+  .card .idx i { font-style: normal; color: var(--yel); margin-right: 8px; }
+  .card .idx .g { font-size: 16px; color: var(--yel); }
+  .card h3 { font-size: 20px; font-weight: 900; letter-spacing: 3px; margin-bottom: 9px; }
+  .card h3 small {
+    font-family: var(--mono); font-weight: 400; font-size: 9.5px;
+    letter-spacing: 2.5px; color: var(--dim); margin-left: 10px; text-transform: uppercase;
+  }
+  .card p { color: var(--gray); font-size: 13.5px; }
+  .card .bar { margin-top: 18px; height: 4px; width: 40px; background: var(--yel); transition: width .25s; }
+  .card:hover .bar { width: 86px; }
+
+  /* ============ 02 界面与形态 · 工程图纸 ============ */
+  section.ef {
+    color: var(--ink);
+    background:
+      linear-gradient(rgba(23, 24, 28, 0.05) 1px, transparent 1px) 0 0 / 26px 26px,
+      linear-gradient(90deg, rgba(23, 24, 28, 0.05) 1px, transparent 1px) 0 0 / 26px 26px,
+      var(--paper);
+    overflow: hidden;
+  }
+  section.ef .contour-bg { position: absolute; right: -70px; top: 26px; width: 500px; opacity: .55; pointer-events: none; }
+  section.ef .sec-no { color: var(--ink); }
+  section.ef .sec-no::before, section.ef .sec-no::after { background: var(--yel); }
+  section.ef .sec-no::after { box-shadow: 0 0 0 1px var(--ink); opacity: 1; }
+  section.ef .sec-title small { color: var(--ink-gray); }
+  section.ef .sec-sub { color: var(--ink-gray); }
+  section.ef .sec-bignum { -webkit-text-stroke-color: rgba(23, 24, 28, 0.12); }
+
+  .eng-panel {
+    position: relative;
+    background: var(--paper2);
+    border: 1.5px solid var(--ink);
+    clip-path: var(--cut-br);
+    filter: drop-shadow(6px 6px 0 rgba(23, 24, 28, 0.16));
+    padding: 26px 28px 24px;
+    margin-bottom: 88px;
+  }
+  .ck { position: absolute; width: 14px; height: 14px; border: 0 solid var(--ink); pointer-events: none; }
+  .ck.tl { left: 6px; top: 6px; border-left-width: 2px; border-top-width: 2px; }
+  .ck.tr { right: 6px; top: 6px; border-right-width: 2px; border-top-width: 2px; }
+  .ck.bl { left: 6px; bottom: 6px; border-left-width: 2px; border-bottom-width: 2px; }
+  .ck.br { right: 6px; bottom: 6px; border-right-width: 2px; border-bottom-width: 2px; }
+  .eng-top {
+    display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    font-family: var(--mono); font-size: 10px; letter-spacing: 2px; color: var(--ink-gray);
+    margin-bottom: 20px;
+  }
+  .eng-top .rev {
+    font-style: normal; background: var(--yel); color: var(--ink);
+    border: 1.5px solid var(--ink); padding: 0 8px;
+  }
+  .eng-foot {
+    display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    margin-top: 22px;
+    font-family: var(--mono); font-size: 9px; letter-spacing: 1.6px; color: var(--ink-gray);
+  }
+
+  /* 图框：像贴在图纸上的照片，深色界面配墨线边框 */
+  .frame {
+    display: block; width: 100%;
+    border: 1.5px solid var(--ink); background: var(--bg);
+    filter: drop-shadow(5px 5px 0 rgba(23, 24, 28, 0.16));
+  }
+  .frame img { display: block; width: 100%; height: auto; }
+  .fig-cap {
+    display: flex; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap;
+    margin-top: 9px;
+    font-family: var(--mono); font-size: 10px; letter-spacing: 1.6px; color: var(--ink-gray);
+  }
+  .fig-cap b { color: var(--ink); font-weight: 600; }
+  .fig-row { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 14px; margin-top: 26px; }
+  @media (max-width: 860px) { .fig-row { grid-template-columns: 1fr; } }
+
+  /* 三种形态：按真实窗口尺寸等比缩放（0.75），底纹代表桌面 */
+  .forms { display: flex; gap: 22px 14px; align-items: flex-start; flex-wrap: wrap; margin-top: 26px; }
+  .form-fig { flex: 0 0 auto; width: 180px; }
+  .form-fig .frame { position: relative; }
+  .form-fig.wide { width: 390px; }
+  .form-fig .frame::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background:
+      linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px) 0 0 / 22px 22px,
+      linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px) 0 0 / 22px 22px;
+  }
+  .form-notes {
+    flex: 1 1 190px; min-width: 190px; padding-top: 2px;
+    font-family: var(--mono); font-size: 10px; letter-spacing: 1.1px; line-height: 2.1; color: var(--ink-gray);
+  }
+  .form-notes b { display: block; color: var(--ink); font-weight: 600; letter-spacing: 2.4px; margin-bottom: 2px; }
+  @media (max-width: 700px) {
+    .eng-panel { padding: 20px 16px 18px; }
+    .form-fig { width: 132px; }
+    .form-fig.wide { width: 286px; }
+    .form-notes { flex-basis: 100%; }
+  }
+
+  /* ============ 03 下载与上手 ============ */
+  #download { background: var(--bg); }
+  .access-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  .acc-card {
+    position: relative; display: flex; flex-direction: column;
+    background: var(--panel); border: 1px solid var(--line);
+    clip-path: var(--cut-tr);
+    padding: 30px 30px 28px; text-decoration: none;
+    transition: border-color .2s, transform .2s, background .2s;
+  }
+  .acc-card:hover { border-color: rgba(255, 83, 64, .6); background: var(--panel2); transform: translateY(-4px); }
+  .acc-card .tape {
+    position: absolute; top: 0; left: 0; right: 0; height: 8px;
+    background: repeating-linear-gradient(-55deg, var(--yel) 0 10px, transparent 10px 20px);
+    opacity: .85;
+  }
+  .acc-card .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+  .acc-card .ch { font-family: var(--mono); font-size: 12px; letter-spacing: 2.5px; color: var(--red); font-weight: 600; }
+  .acc-card .head .g { font-size: 18px; color: var(--gray); }
+  .acc-card h3 { font-size: 26px; font-weight: 900; letter-spacing: 3px; }
+  .acc-card h3 small { display: block; font-family: var(--mono); font-weight: 400; font-size: 10px; letter-spacing: 3px; color: var(--dim); margin-top: 4px; text-transform: uppercase; }
+  .acc-card p { color: var(--gray); font-size: 14px; margin-top: 14px; flex: 1; }
+  .acc-card p b { color: var(--white); }
+  .acc-card .url {
+    margin-top: 20px; padding: 10px 14px;
+    border: 1px dashed rgba(255, 83, 64, .5); background: var(--red-soft);
+    font-family: var(--mono); font-size: 12px; letter-spacing: 0; color: var(--red);
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .acc-card .url span:first-child { overflow-wrap: anywhere; }
+  .acc-card .url .arr { transition: transform .16s; flex: 0 0 auto; }
+  .acc-card:hover .url .arr { transform: translate(3px, -3px); }
+
+  /* 上手四步：沿用图纸区的步骤卡，换成深色 */
+  .start-title {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    margin: 64px 0 18px;
+    font-family: var(--mono); font-size: 11px; letter-spacing: 3px; color: var(--yel);
+  }
+  .start-title::before { content: ""; width: 26px; height: 4px; background: var(--yel); }
+  .start-title b { font-family: var(--sans); font-weight: 900; font-size: 20px; letter-spacing: 3px; color: var(--white); }
+  .start-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 860px) { .start-grid { grid-template-columns: 1fr; } }
+  .start-step {
+    display: flex; gap: 16px; align-items: flex-start;
+    background: var(--panel); border: 1px solid var(--line);
+    padding: 16px 18px;
+    clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+    transition: transform .15s, border-color .15s;
+  }
+  .start-step:hover { transform: translateX(5px); border-color: rgba(255, 216, 0, .55); }
+  .start-step .no {
+    flex: 0 0 44px; height: 44px;
+    background: var(--yel); color: var(--ink);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-weight: 600; font-size: 15px;
+    clip-path: polygon(0 0, 100% 0, 100% 72%, 72% 100%, 0 100%);
+  }
+  .start-step h4 { font-size: 17px; font-weight: 900; letter-spacing: 2px; }
+  .start-step h4 small { font-family: var(--mono); font-weight: 400; font-size: 9px; letter-spacing: 2px; color: var(--dim); margin-left: 10px; }
+  .start-step p { color: var(--gray); font-size: 13.5px; margin-top: 4px; }
+  .start-step p kbd {
+    font-family: var(--mono); font-size: 12px; color: var(--yel);
+    border: 1px solid var(--line); padding: 0 6px; background: rgba(255, 255, 255, 0.04);
+  }
+
+  .reg-note {
+    position: relative;
+    margin-top: 72px; margin-bottom: 88px;
+    border: 1px dashed var(--line);
+    padding: 15px 20px 15px 132px;
+    display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap;
+    font-size: 13.5px; color: var(--gray);
+  }
+  .reg-note .mascot-wink {
+    position: absolute; left: 16px; bottom: 10px; height: 122px;
+    filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.5));
+    animation: floaty 5.5s ease-in-out infinite;
+    animation-delay: -2s;
+  }
+  .reg-note .k {
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: 2.5px;
+    color: var(--yel); white-space: nowrap;
+  }
+  .reg-note b { color: var(--white); }
+  @media (max-width: 700px) {
+    .reg-note { padding: 150px 16px 16px; }
+    .reg-note .mascot-wink { bottom: auto; top: 12px; height: 124px; }
+  }
+
+  /* ============ 04 关于 ============ */
+  #about { background: var(--bg2); border-top: 1px solid var(--line2); }
+  .about { display: flex; gap: 56px; padding-bottom: 96px; align-items: flex-start; }
+  @media (max-width: 860px) { .about { flex-direction: column; gap: 30px; } .about .meta { border-left: none; padding-left: 0; width: 100%; } }
+  .about .txt { flex: 1.2; color: var(--gray); font-size: 15px; }
+  .about .txt b { color: var(--white); }
+  .about .txt .mk { background: var(--red); color: var(--ink); font-weight: 700; padding: 0 6px; }
+  .about .txt p + p { margin-top: 18px; }
+  .about .txt .credit { margin-top: 18px; font-family: var(--mono); font-size: 11px; letter-spacing: 1px; color: var(--dim); }
+  .about .txt .credit a { color: var(--gray); text-decoration: none; }
+  .about .txt .credit a:hover { color: var(--red); }
+  .about .meta { flex: 1; border-left: 1px solid var(--line); padding-left: 44px; position: relative; }
+  .about .meta .ck { border-color: var(--yel); opacity: .7; }
+  .about .row {
+    display: flex; justify-content: space-between; gap: 12px 20px; padding: 12px 0;
+    border-bottom: 1px dashed rgba(255, 255, 255, .14); font-size: 14px;
+  }
+  .about .row .k { color: var(--dim); font-family: var(--mono); font-size: 11.5px; letter-spacing: 2px; white-space: nowrap; }
+  .about .row .v { color: var(--white); text-align: right; }
+  .about .row a { color: var(--red); text-decoration: none; }
+  .about .row a:hover { text-decoration: underline; }
+  .about .meta .mascot-side {
+    position: absolute; right: -12px; top: -214px; height: 200px;
+    filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.5));
+    animation: floaty 5s ease-in-out infinite;
+    animation-delay: -3.2s;
+  }
+  @media (max-width: 860px) { .about .meta .mascot-side { display: none; } }
+
+  /* ============ 页脚 ============ */
+  footer { border-top: 1px solid var(--line2); padding: 34px 0 40px; background: #0a0a0c; }
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .foot .barcode-s {
+    width: 92px; height: 22px; opacity: .4;
+    background: repeating-linear-gradient(90deg,
+      var(--white) 0 2px, transparent 2px 5px,
+      var(--white) 5px 9px, transparent 9px 12px,
+      var(--white) 12px 13px, transparent 13px 18px);
+  }
+  .foot .l { color: var(--dim); font-size: 13px; font-family: var(--mono); letter-spacing: 1px; }
+  .foot .l b { color: var(--gray); font-weight: 600; }
+  .foot .r { display: flex; gap: 26px; font-size: 13px; }
+  .foot .r a { color: var(--gray); text-decoration: none; letter-spacing: 1px; transition: color .15s; }
+  .foot .r a:hover { color: var(--red); }
+  @media (max-width: 700px) { .foot .r { gap: 16px; flex-wrap: wrap; } }
+
+  /* ============ 动效降级 ============ */
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .hero .bgword, .hero-art .mascot, .reg-note .mascot-wink, .about .meta .mascot-side,
+    .statusbar .dot, .hero-art .chip { animation: none; }
+    .reveal { opacity: 1; transform: none; transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="statusbar">
+  <span><span class="dot"></span>FEIYANG PET // DESKTOP COMPANION <b>ONLINE</b></span>
+  <span class="sb-r">SYS.TIME <b id="fxClock">00:00:00</b> · VER.v0.1.0</span>
+</div>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top">
+      <img src="data:image/png;base64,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" alt="飞扬娘桌面助手图标">
+      <span>
+        <span class="t">飞扬娘桌面助手</span>
+        <span class="s">// FEIYANG PET //</span>
+      </span>
+    </a>
+    <nav class="links">
+      <a href="#features"><i>01</i>她能做什么</a>
+      <a href="#interface"><i>02</i>界面与形态</a>
+      <a href="#download"><i>03</i>下载与上手</a>
+      <a href="#about"><i>04</i>关于项目</a>
+      <a class="ghost" href="https://feiyang.ac.cn" target="_blank" rel="noopener">飞扬官网 ↗</a>
+      <a class="cta" href="https://pet.feiyang.ac.cn/dl/FeiyangPet-v0.1.0-windows-x64-Setup.exe" download>下载 <span class="cta-x">Windows 版 </span>↓</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- ============ HERO ============ -->
+  <div class="hero">
+    <span class="scan" aria-hidden="true"></span>
+    <span class="bgword" aria-hidden="true">FEIYANG PET</span>
+    <div class="hero-art" aria-hidden="true">
+      <svg class="contour" viewBox="0 0 470 470" fill="none">
+        <g stroke="#ffd800" stroke-opacity=".38" stroke-width="1.1" transform="translate(235,235)">
+          <path d="M-30,-15 C-95,-75 -175,-45 -160,35 C-148,98 -62,88 -22,138 C12,180 96,158 128,104 C158,54 126,8 84,-14 C52,-30 8,34 -30,-15 Z"/>
+          <path transform="scale(.82)" d="M-30,-15 C-95,-75 -175,-45 -160,35 C-148,98 -62,88 -22,138 C12,180 96,158 128,104 C158,54 126,8 84,-14 C52,-30 8,34 -30,-15 Z"/>
+          <path transform="scale(.64)" stroke-dasharray="5 6" d="M-30,-15 C-95,-75 -175,-45 -160,35 C-148,98 -62,88 -22,138 C12,180 96,158 128,104 C158,54 126,8 84,-14 C52,-30 8,34 -30,-15 Z"/>
+          <path transform="scale(.45)" stroke="#ffffff" stroke-opacity=".25" d="M-30,-15 C-95,-75 -175,-45 -160,35 C-148,98 -62,88 -22,138 C12,180 96,158 128,104 C158,54 126,8 84,-14 C52,-30 8,34 -30,-15 Z"/>
+          <path transform="scale(.26)" fill="#ffd800" fill-opacity=".5" stroke="#ffd800" stroke-width="1.6" d="M-30,-15 C-95,-75 -175,-45 -160,35 C-148,98 -62,88 -22,138 C12,180 96,158 128,104 C158,54 126,8 84,-14 C52,-30 8,34 -30,-15 Z"/>
+          <path d="M-190,150 L-70,70 L30,26 L170,-60" stroke="#ffffff" stroke-opacity=".35" stroke-width="1.2" stroke-dasharray="2 7"/>
+          <path d="M30,12 L30,40 M16,26 L44,26" stroke="#ffd800" stroke-width="1.6"/>
+        </g>
+      </svg>
+      <img class="mascot" src="mascot/thumbsup.webp" alt="">
+      <div class="slab"></div>
+      <div class="cross"></div>
+      <div class="chip"></div>
+      <div class="serial">UNIT-FY-03 // DESKTOP COMPANION</div>
+      <div class="barcode"></div>
+    </div>
+
+    <div class="wrap hero-inner">
+      <div class="hero-tag">FEIYANG CLUB // DESKTOP COMPANION</div>
+      <h1 class="hero-title">飞扬娘<br><span class="mark">桌面助手</span></h1>
+      <div class="hero-en">FEIYANG PET <i>//</i> DESKTOP COMPANION FOR WINDOWS</div>
+      <p class="hero-desc">四川大学飞扬俱乐部打造的<b>桌面助手</b>：课表、考表、文件中转与番茄钟，都交给住在桌面角落的她。</p>
+      <div class="hero-tags">
+        <span class="skewtag accent"><span>完全免费</span></span>
+        <span class="skewtag"><span>WINDOWS 10 · 11</span></span>
+        <span class="skewtag"><span>开源 · AGPL-3.0</span></span>
+      </div>
+      <div class="hero-cta">
+        <a class="btn-dl" href="https://pet.feiyang.ac.cn/dl/FeiyangPet-v0.1.0-windows-x64-Setup.exe" download>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          下载安装版
+        </a>
+        <a class="btn-acc" href="https://pet.feiyang.ac.cn/dl/FeiyangPet-v0.1.0-windows-x64.zip" download>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          下载绿色版
+        </a>
+        <a class="btn-gh" href="https://github.com/gkxqh/Feiyang_pet" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+          GITHUB · 源码仓库
+        </a>
+      </div>
+      <div class="hero-meta">
+        <span>VERSION <b>v0.1.0</b></span>
+        <span>PLATFORM <b>Windows 10 / 11 x64</b></span>
+        <span>LICENSE <b>AGPL-3.0</b></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="hazard" aria-hidden="true"></div>
+
+  <!-- ============ 01 她能做什么 ============ -->
+  <section id="features">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="sec-bignum" aria-hidden="true">01</span>
+        <div class="sec-no">SECTION 01 // FEATURES</div>
+        <h2 class="sec-title">她能做什么<small>What She Does</small></h2>
+        <p class="sec-sub">不是又一款待办清单，而是一位蹲在桌面角落、记得你课表和考试周的伙伴。</p>
+      </div>
+      <div class="grid reveal">
+        <div class="card">
+          <div class="idx"><span><i>FT-01</i>SCHEDULE</span><span class="g">▤</span></div>
+          <h3>课表随手翻<small>Timetable</small></h3>
+          <p>川大统一认证一键拉取，7 天 × 12 节的大字周视图，方向键切周；开课前 15 分钟她会高亮提醒。</p>
+          <div class="bar"></div>
+        </div>
+        <div class="card">
+          <div class="idx"><span><i>FT-02</i>CALENDAR</span><span class="g">◎</span></div>
+          <h3>校历与考表<small>Calendar &amp; Exams</small></h3>
+          <p>自动识别开学日期、算好教学周；倒计时可关可开，考表平时收起，到了考试周自动展开。</p>
+          <div class="bar"></div>
+        </div>
+        <div class="card">
+          <div class="idx"><span><i>FT-03</i>DROP HUB</span><span class="g">▦</span></div>
+          <h3>接住你的文件<small>Drop Hub</small></h3>
+          <p>把文件拖到她身上，侧边抽屉展开接住，随时再拖到别的 App 或文件夹；自带 PDF 去水印与文件占用急救。</p>
+          <div class="bar"></div>
+        </div>
+        <div class="card">
+          <div class="idx"><span><i>FT-04</i>FOCUS</span><span class="g">◔</span></div>
+          <h3>陪你专注<small>Focus Timer</small></h3>
+          <p>15 / 25 / 50 分钟番茄钟；专注时自动换姿态陪你干活，一轮结束先点赞，再提醒你起来休息。</p>
+          <div class="bar"></div>
+        </div>
+        <div class="card">
+          <div class="idx"><span><i>FT-05</i>COMPANION</span><span class="g">♡</span></div>
+          <h3>有反应的她<small>Reactive Companion</small></h3>
+          <p>摸头、戳脸各有回应，连戳会生气，拖动会惊讶；校历节日问候，深夜会抱着咖啡犯困。</p>
+          <div class="bar"></div>
+        </div>
+        <div class="card">
+          <div class="idx"><span><i>FT-06</i>TOOLBOX</span><span class="g">⚙</span></div>
+          <h3>工具箱<small>Toolbox</small></h3>
+          <p>装机、启动盘、运行库与驱动的官方入口，加网络诊断和排障命令；只给链接和说明，不替你改系统。</p>
+          <div class="bar"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 02 界面与形态 ============ -->
+  <section id="interface" class="ef">
+    <svg class="contour-bg" viewBox="0 0 500 380" aria-hidden="true">
+      <g fill="none" stroke="#17181c" stroke-opacity=".18" stroke-width="1.2" transform="translate(250,190)">
+        <path d="M-30,-15 C-95,-75 -175,-45 -160,35 C-148,98 -62,88 -22,138 C12,180 96,158 128,104 C158,54 126,8 84,-14 C52,-30 8,34 -30,-15 Z"/>
+        <path transform="scale(1.35)" d="M-30,-15 C-95,-75 -175,-45 -160,35 C-148,98 -62,88 -22,138 C12,180 96,158 128,104 C158,54 126,8 84,-14 C52,-30 8,34 -30,-15 Z"/>
+        <path transform="scale(1.7)" stroke-dasharray="5 6" d="M-30,-15 C-95,-75 -175,-45 -160,35 C-148,98 -62,88 -22,138 C12,180 96,158 128,104 C158,54 126,8 84,-14 C52,-30 8,34 -30,-15 Z"/>
+        <path transform="scale(.6)" fill="#ffd800" fill-opacity=".6" stroke="#17181c" stroke-width="1.5" d="M-30,-15 C-95,-75 -175,-45 -160,35 C-148,98 -62,88 -22,138 C12,180 96,158 128,104 C158,54 126,8 84,-14 C52,-30 8,34 -30,-15 Z"/>
+        <path d="M-210,150 L-80,60 L40,10 L180,-70" stroke="#17181c" stroke-width="1.4" stroke-dasharray="2 6"/>
+        <path d="M40,-4 L40,24 M26,10 L54,10" stroke="#17181c" stroke-width="1.4"/>
+      </g>
+    </svg>
+    <div class="wrap" style="position:relative">
+      <div class="sec-head reveal">
+        <span class="sec-bignum" aria-hidden="true">02</span>
+        <div class="sec-no">SECTION 02 // INTERFACE</div>
+        <h2 class="sec-title">界面与形态<small>Three Forms</small></h2>
+        <p class="sec-sub">同一个窗口，三种形态：平时蹲在桌角，有文件拖来时伸出抽屉，双击展开成完整面板。以下均为 v0.1.0 实机截图，课表与文件名是示例数据。</p>
+      </div>
+
+      <div class="eng-panel">
+        <i class="ck tl"></i><i class="ck tr"></i><i class="ck bl"></i><i class="ck br"></i>
+        <div class="eng-top">
+          <span>DWG-FY-2026-12 //</span>
+          <span style="display:flex;gap:10px;align-items:center"><i class="rev">REV.2026-12</i></span>
+        </div>
+
+        <figure class="reveal">
+          <span class="frame"><img src="img/panel-schedule.png" width="2080" height="1480" alt="面板态的课表页：顶部是第 16 周与元旦倒计时，下方是 7 天 × 12 节的周视图，排着各色课程卡片" decoding="async"></span>
+          <figcaption class="fig-cap"><span><b>FIG.1</b> 面板态 PANEL</span><span>1040 × 740 // 双击桌宠展开 · ESC 收回</span></figcaption>
+        </figure>
+
+        <div class="forms reveal">
+          <figure class="form-fig">
+            <span class="frame"><img src="img/pet-hello.webp" width="480" height="640" alt="桌宠态：她双手合十笑着说「摸头解决不了 bug，但算你态度不错。」" loading="lazy" decoding="async"></span>
+            <figcaption class="fig-cap"><span><b>FIG.2</b> 桌宠态 PET</span><span>240 × 320</span></figcaption>
+          </figure>
+          <figure class="form-fig">
+            <span class="frame"><img src="img/pet-menu.webp" width="480" height="640" alt="右键菜单：换姿态、换台词、开始专注、专注时长、打开中转站、打开面板、隐藏到托盘、退出" loading="lazy" decoding="async"></span>
+            <figcaption class="fig-cap"><span><b>FIG.3</b> 右键菜单 MENU</span><span>8 ROWS</span></figcaption>
+          </figure>
+          <figure class="form-fig wide">
+            <span class="frame"><img src="img/pet-shelf.webp" width="1040" height="640" alt="抽屉态：左侧中转站列着四个暂存文件与「全部复制」「多选」按钮，右侧是桌宠" loading="lazy" decoding="async"></span>
+            <figcaption class="fig-cap"><span><b>FIG.4</b> 抽屉态 SHELF</span><span>520 × 320</span></figcaption>
+          </figure>
+          <div class="form-notes" aria-hidden="true">
+            <b>NOTES</b>
+            ① 三种形态共用同一个窗口<br>
+            ② 桌宠态透明置顶，不进任务栏<br>
+            ③ 文件拖到她身上，抽屉自动伸出<br>
+            ④ 拖走后自动收回，不占地方
+          </div>
+        </div>
+
+        <div class="fig-row reveal">
+          <figure>
+            <span class="frame"><img src="img/panel-focus.webp" width="1600" height="1139" alt="面板的专注页：25:00 番茄钟、今日轮数与专注分钟、15 / 25 / 50 分钟时长切换" loading="lazy" decoding="async"></span>
+            <figcaption class="fig-cap"><span><b>FIG.5</b> 专注 FOCUS</span><span>15 / 25 / 50 MIN</span></figcaption>
+          </figure>
+          <figure>
+            <span class="frame"><img src="img/panel-toolbox.webp" width="1600" height="1139" alt="面板的工具箱页：桌宠快捷功能按钮、今日专注统计、搜索框与工具分类列表" loading="lazy" decoding="async"></span>
+            <figcaption class="fig-cap"><span><b>FIG.6</b> 工具箱 TOOLBOX</span><span>SHORTCUTS · TOOLS · DIAG</span></figcaption>
+          </figure>
+        </div>
+
+        <div class="eng-foot">
+          <span>N 30°38′ E 104°05′ // SCU CAMPUS</span>
+          <span>— — — FEIYANG PET — — —</span>
+          <span>DEVELOPING &amp; GROWING</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="hazard" aria-hidden="true"></div>
+
+  <!-- ============ 03 下载与上手 ============ -->
+  <section id="download">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="sec-bignum" aria-hidden="true">03</span>
+        <div class="sec-no">SECTION 03 // DOWNLOAD &amp; START</div>
+        <h2 class="sec-title">下载与上手<small>Get Started</small></h2>
+        <p class="sec-sub">安装版与绿色版功能相同，任选其一；都已自带 VC++ 运行库，不用另装。支持 Windows 10 / 11 x64，以及开启 x64 模拟的 Windows 11 on ARM。</p>
+      </div>
+
+      <div class="access-grid reveal">
+        <a class="acc-card" href="https://pet.feiyang.ac.cn/dl/FeiyangPet-v0.1.0-windows-x64-Setup.exe" download>
+          <span class="tape" aria-hidden="true"></span>
+          <div class="head"><span class="ch">CH-A // INSTALLER</span><span class="g">↓</span></div>
+          <h3>安装版<small>Setup · Recommended</small></h3>
+          <p><b>推荐。</b>免管理员权限，装到当前用户目录，自带完整卸载；卸载后不留程序文件、快捷方式和注册表残留。</p>
+          <span class="url"><span>FeiyangPet-<wbr>v0.1.0-<wbr>windows-x64-<wbr>Setup.exe · 68.3 MB</span><span class="arr">↓</span></span>
+        </a>
+        <a class="acc-card" href="https://pet.feiyang.ac.cn/dl/FeiyangPet-v0.1.0-windows-x64.zip" download>
+          <span class="tape" aria-hidden="true"></span>
+          <div class="head"><span class="ch">CH-B // PORTABLE</span><span class="g">↓</span></div>
+          <h3>绿色版<small>Portable ZIP</small></h3>
+          <p>解压到任意文件夹，双击即用，不写卸载项；适合 U 盘、机房电脑或不想安装的场景。</p>
+          <span class="url"><span>FeiyangPet-<wbr>v0.1.0-<wbr>windows-x64-<wbr>.zip · 81.4 MB</span><span class="arr">↓</span></span>
+        </a>
+        <a class="acc-card" href="https://github.com/gkxqh/Feiyang_pet" target="_blank" rel="noopener">
+          <span class="tape" aria-hidden="true"></span>
+          <div class="head"><span class="ch">CH-C // GITHUB</span><span class="g">↗</span></div>
+          <h3>源码仓库<small>GitHub Repo</small></h3>
+          <p>Flutter 构建，AGPL-3.0 开源；欢迎 Star、Issue 与 PR。发布页附有安装包的 SHA256 校验值。</p>
+          <span class="url"><span>github.com/gkxqh/Feiyang_pet</span><span class="arr">↗</span></span>
+        </a>
+      </div>
+
+      <div class="start-title reveal">QUICK START // <b>四步安家</b></div>
+      <div class="start-grid reveal">
+        <div class="start-step">
+          <span class="no">P1</span>
+          <div>
+            <h4>下载安装<small>INSTALL</small></h4>
+            <p>安装版双击「下一步」即可，不需要管理员权限；绿色版解压后直接运行。</p>
+          </div>
+        </div>
+        <div class="start-step">
+          <span class="no">P2</span>
+          <div>
+            <h4>导入课表<small>IMPORT</small></h4>
+            <p>双击她打开面板，在「课表」里用川大统一认证登录拉取；教务系统关站时也可以粘贴 JSON 导入。</p>
+          </div>
+        </div>
+        <div class="start-step">
+          <span class="no">P3</span>
+          <div>
+            <h4>校准校历<small>CALIBRATE</small></h4>
+            <p>到「设置」填好本学期开始日期，教学周、校历倒计时和考表会自动对齐。</p>
+          </div>
+        </div>
+        <div class="start-step">
+          <span class="no">P4</span>
+          <div>
+            <h4>安家桌面<small>SETTLE</small></h4>
+            <p>把她拖到顺眼的角落，按需打开开机自启、静音提醒和全屏自动隐身。<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>J</kbd> 随时显隐。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="reg-note reveal">
+        <img class="mascot-wink" src="mascot/wink.webp" alt="" loading="lazy" decoding="async">
+        <span class="k">FIRST RUN // 首次运行</span>
+        <span>项目暂无代码签名，首次运行时 Windows SmartScreen 可能提示「已保护你的电脑」，点<b>「更多信息」→「仍要运行」</b>即可。她没有自建服务器，不上传任何数据：课表、设置与暂存路径都只保存在本机。</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 04 关于项目 ============ -->
+  <section id="about">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="sec-bignum" aria-hidden="true">04</span>
+        <div class="sec-no">SECTION 04 // ABOUT</div>
+        <h2 class="sec-title">关于项目<small>About</small></h2>
+      </div>
+      <div class="about reveal">
+        <div class="txt">
+          <p><span class="mk">飞扬俱乐部</span>创建于 2003 年 9 月，是集技术交流、电脑维修、软件研发、网站与小程序建设维护于一体的公益 IT 社团，秉承<b>「创新实践，服务川大」</b>的理念，向川大师生提供免费的电脑维修维护及其他科技服务。</p>
+          <p><span class="mk">「飞扬娘桌面助手」</span>是俱乐部面向川大学生开发的<b>桌面助手</b>：她借用飞扬娘的形象，把课表、考表、文件中转和番茄钟做成一位住在桌面角落的伙伴。她是独立应用，不依赖云上飞扬的账号与业务接口；除教务登录外不联网，<b>所有数据只保存在本机</b>。</p>
+          <p>项目以 AGPL-3.0 开源，由俱乐部成员利用课余时间维护，仍在持续迭代。遇到问题或有建议，欢迎到 GitHub 提交 Issue。</p>
+          <p class="credit">形象初稿 <a href="https://github.com/Mrwaaaang" target="_blank" rel="noopener">MisakaMikotoOmO ↗</a> · 课表解析与统一认证 <a href="https://github.com/The-Brotherhood-of-SCU/Bugaoshan" target="_blank" rel="noopener">Bugaoshan ↗</a> · 课表相关代码同样以 AGPL-3.0 发布</p>
+        </div>
+        <div class="meta">
+          <img class="mascot-side" src="mascot/cool.webp" alt="" loading="lazy" decoding="async">
+          <i class="ck tl"></i><i class="ck bl"></i>
+          <div class="row"><span class="k">VERSION</span><span class="v">v0.1.0 · 2026.12</span></div>
+          <div class="row"><span class="k">GITHUB</span><span class="v"><a href="https://github.com/gkxqh/Feiyang_pet" target="_blank" rel="noopener">github.com/gkxqh/Feiyang_pet ↗</a></span></div>
+          <div class="row"><span class="k">RELEASES</span><span class="v"><a href="https://github.com/gkxqh/Feiyang_pet/releases" target="_blank" rel="noopener">发布页与更新日志 ↗</a></span></div>
+          <div class="row"><span class="k">PLATFORM</span><span class="v">Windows 10 / 11</span></div>
+          <div class="row"><span class="k">STACK</span><span class="v">Flutter · Dart</span></div>
+          <div class="row"><span class="k">LICENSE</span><span class="v">AGPL-3.0 开源</span></div>
+          <div class="row"><span class="k">PRIVACY</span><span class="v">数据仅存本机 · 无自建服务器</span></div>
+          <div class="row"><span class="k">RELATED</span><span class="v"><a href="https://foc.feiyang.ac.cn" target="_blank" rel="noopener">云上飞扬 foc.feiyang.ac.cn ↗</a></span></div>
+          <div class="row"><span class="k">OPERATOR</span><span class="v">四川大学飞扬俱乐部</span></div>
+          <div class="row"><span class="k">WEBSITE</span><span class="v"><a href="https://feiyang.ac.cn" target="_blank" rel="noopener">飞扬官网 feiyang.ac.cn ↗</a></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <div class="barcode-s" aria-hidden="true"></div>
+    <div class="l">© <span id="fxYear">2026</span> <b>四川大学飞扬俱乐部</b> // FEIYANG PET</div>
+    <div class="r">
+      <a href="https://foc.feiyang.ac.cn" target="_blank" rel="noopener">云上飞扬 ↗</a>
+      <a href="https://feiyang.ac.cn" target="_blank" rel="noopener">飞扬官网 ↗</a>
+      <a href="https://github.com/gkxqh/Feiyang_pet" target="_blank" rel="noopener">GITHUB ↗</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // 终端时钟
+  function tick() {
+    var el = document.getElementById('fxClock');
+    if (el) el.textContent = new Date().toTimeString().slice(0, 8);
+  }
+  tick();
+  setInterval(tick, 1000);
+
+  // 年份
+  var y = document.getElementById('fxYear');
+  if (y) y.textContent = new Date().getFullYear();
+
+  // 滚动渐显；不支持 IntersectionObserver 时直接全部显示
+  var targets = document.querySelectorAll('.reveal');
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      for (var i = 0; i < entries.length; i++) {
+        if (entries[i].isIntersecting) { entries[i].target.classList.add('on'); io.unobserve(entries[i].target); }
+      }
+    }, { threshold: 0.1 });
+    targets.forEach(function (el) { io.observe(el); });
+  } else {
+    targets.forEach(function (el) { el.classList.add('on'); });
+  }
+</script>
+</body>
+</html>
