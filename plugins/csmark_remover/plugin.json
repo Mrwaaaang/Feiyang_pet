@@ -1,0 +1,23 @@
+{
+  "protocolVersion": 1,
+  "id": "csmark_remover",
+  "name": "PDF 去扫描水印",
+  "version": "0.1.0",
+  "description": "去除 CamScanner 扫描件水印。基于 CSMarkRemover 思路与 PyMuPDF,在独立进程中运行,不覆盖原始文件。",
+  "author": "Feiyang Pet",
+  "license": "MIT / AGPL-3.0",
+  "homepage": "https://github.com/gkxqh/Feiyang_pet",
+  "platforms": {
+    "windows-x64": {
+      "entry": "csmark_remover/csmark_remover.exe",
+      "entryArgs": []
+    }
+  },
+  "actions": [
+    {
+      "id": "clean_pdf_watermark",
+      "title": "PDF 去扫描水印",
+      "accepts": ["*.pdf", "directory"]
+    }
+  ]
+}

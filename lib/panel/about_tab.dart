@@ -135,7 +135,7 @@ class AboutTab extends StatelessWidget {
               FyKV('形象初稿', 'MisakaMikotoOmO (misakamikoto.com.cn)'),
               FyKV('本项目协议', 'AGPL-3.0'),
               FyKV('课表与认证', 'Bugaoshan · AGPL-3.0'),
-              FyKV('PDF 去水印', 'CSMarkRemover (MIT) · PyMuPDF (AGPL-3.0)'),
+              FyKV('PDF 去水印（插件）', 'CSMarkRemover (MIT) · PyMuPDF (AGPL-3.0)'),
               FyKV('字体', 'Chakra Petch · IBM Plex Mono (SIL OFL 1.1)'),
               FyKV(
                 '其他依赖',

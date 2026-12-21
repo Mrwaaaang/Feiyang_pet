@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../fy/fy.dart';
+import '../plugins/plugin_registry.dart';
 import 'drop_hub_models.dart';
 import 'drop_hub_service.dart';
 
@@ -96,6 +97,7 @@ class _DropHubMiniShelfState extends State<DropHubMiniShelf> {
   Widget build(BuildContext context) {
     final colors = FyColors.of(context);
     final hub = context.watch<DropHubService>();
+    final plugins = context.watch<PluginService>();
     final stash = hub.stash;
     _syncSelection(stash);
 
@@ -469,7 +471,12 @@ class _DropHubMiniShelfState extends State<DropHubMiniShelf> {
                                           if (exists && item.isPdf) ...[
                                             const SizedBox(height: 2),
                                             Text(
-                                              'PDF · 点击可去水印',
+                                              // 只有装了能处理 PDF 的插件才提示去水印，否则只标出文件类型。
+                                              plugins
+                                                      .targetsForPaths([item.path])
+                                                      .isNotEmpty
+                                                  ? 'PDF · 点击可去水印'
+                                                  : 'PDF 文件',
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: FyType.mono(

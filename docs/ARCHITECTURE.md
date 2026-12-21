@@ -62,12 +62,17 @@ lib/
     toolbox_models.dart      工具分类、命令风险与网络检测结果
     toolbox_service.dart     用户工具目录、搜索与 HTTPS 链接
     network_diag_service.dart 固定目标 TCP 连通性检查
-    toolbox_panel.dart       工具分类、排障与桌宠快捷操作界面
-    drop_hub_models.dart     暂存项、占用进程、去水印事件模型
+    toolbox_panel.dart       工具分类、排障、桌宠快捷操作与插件管理页界面
+    drop_hub_models.dart     暂存项与占用进程模型
     drop_hub_service.dart    拖放事件、暂存持久化、原生能力封装
-    drop_hub_view.dart       完整面板中的中转站、急救箱与文本微工具界面
+    drop_hub_view.dart       完整面板中的中转站、插件动作、急救箱与文本微工具界面
     drop_hub_mini_shelf.dart 桌宠侧边抽屉态：拖入引导、暂存列表、拖出与免拖拽操作
     text_micro_tools.dart    字数统计、JSON/时间戳/URL 文本工具
+  plugins/
+    plugin_spec.dart         清单解析校验、平台键（Abi）、动作/文件匹配
+    plugin_runner.dart       请求文件、进程启动、NDJSON 事件解析与取消
+    plugin_registry.dart     扫描发现、启停持久化、动作目标匹配与运行编排
+    （插件源码与构建脚本在仓库顶层 plugins/，协议见 docs/PLUGIN_PROTOCOL.md）
   pet/
     pet_shell.dart       桌宠外壳：系统事件转发、手势、8 行右键菜单、气泡与三形态切换
     pet_lines.dart       基础台词池（冷面 / 元气各 65 句，10 个场景）
@@ -224,11 +229,11 @@ Bugaoshan ──复制 JSON──┐
         → DropHubChannel（MethodChannel feiyang_pet/drop_hub）
         → DropHubService → 本地暂存路径列表 dropHub.stash.v1
                                       │
-                                      └→ csmark worker（NDJSON 进度）→ 输出目录
+                                      └→ PluginService（按清单启动插件，NDJSON 进度）→ 输出目录
 
 拖出文件 → DropHubService.startDragOut → DoDragDrop（CF_HDROP，仅 DROPEFFECT_COPY）
 ```
 
 `WM_DROPFILES` 保留为兼容路径；拖入与拖出全程只复制、不移动源文件。
 
-除用户主动请求教务读取外，桌宠只读本地课表，不向应用自有服务器上报数据。Drop Hub 的文件路径只在本地保存与传递，去水印 worker 在应用进程外运行。
+除用户主动请求教务读取外，桌宠只读本地课表，不向应用自有服务器上报数据。Drop Hub 的文件路径只在本地保存与传递；去水印等插件以独立进程运行（目录约定与协议见 `docs/PLUGIN_PROTOCOL.md`），装在 `%APPDATA%\feiyang\Feiyang Pet\plugins`，基础发布包不内置任何插件。

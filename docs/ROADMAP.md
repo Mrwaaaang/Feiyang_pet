@@ -77,7 +77,7 @@
 
 验证手册：`docs/VERIFY_DROP_HUB_RELEASE.md`（用户亲自执行，逐项记录）。
 
-发布前需运行 `powershell -ExecutionPolicy Bypass -File tool\csmark_remover\build_worker.ps1`，把生成的 `build\worker_dist\csmark_remover` 整个目录复制到应用目录的 `tools\csmark_remover`。未打包 worker 时开发版会回退到仓库 Python 脚本（需要本机有 PyMuPDF）。
+发布前需运行 `powershell -ExecutionPolicy Bypass -File plugins\csmark_remover\build_plugin.ps1` 单独产出插件 zip（2026-12-21 起 PDF 去水印已是本地插件，基础包不再内置 worker，见下方「插件体系与去水印插件化」）。
 
 ### 近期交互与课表迭代（2026-12-19）
 
@@ -107,6 +107,21 @@ Windows 安装版用 Inno Setup 6.7.3 编译（`tool/installer/feiyang_pet.iss`�
 
 已知项：卸载器启动进程约 4 秒即返回，完整清理由 Inno 的第二阶段在后台继续（本机约 10 秒内结束），外部调用方应等全部进程退出再判定；Inno 自身会在 `%TEMP%` 留下不含产品名的 `is-XXXXXXXXXX-uninstall.tmp`，由它下次运行时清理。本机此前由早期安装包遗留的 `AppListBackup`、`UFH\SHC`、`JumplistData` 条目已在验证中一并清除。
 
+### 插件体系与去水印插件化（2026-12-21）
+
+PDF 去水印（约 69 MB）移出基础包成为首个本地插件；新增通用插件接口与协议（`docs/PLUGIN_PROTOCOL.md`，取舍见 ADR-018），其 worker 构建改为强制 x64 并做 PE 机器类型校验。
+
+| 项 | 实现 | 验证 |
+|---|---|---|
+| 插件接口 | `lib/plugins/`：`plugin_spec.dart`（清单 fail-fast 解析、`windows-x64` 平台键、entry 路径防逃逸、accepts 匹配）、`plugin_runner.dart`（`--request` 请求文件、stdout NDJSON、取消即 kill）、`plugin_registry.dart`（扫描发现、`plugin.disabled.*` 启停持久化、动作目标匹配、每插件单飞行、退出统一取消） | `test/plugin_registry_test.dart` + `test/plugin_runner_test.dart` 21 项通过（清单损坏/路径逃逸/平台不匹配/启停恢复等） |
+| 管理页 | 工具箱新增「插件管理」页（扫描、打开插件目录、启停、动作按钮、进度与输出目录）；Drop Hub 的去水印按钮改为按插件动作渲染，插件缺失时给安装指引；抽屉 PDF 角标以插件可用为前提 | `flutter analyze` 0 error；`flutter test` 全量通过 |
+| 首个插件 | `tool/csmark_remover/` 迁至 `plugins/csmark_remover/`：worker 改为 `--request` 契约（`progress`/`result` 事件），补 `plugin.json`（v1，`clean_pdf_watermark` 动作）；stdout/stderr 显式重配置为 UTF-8（管道下 Python 默认按系统 locale/GBK 编码，宿主收到的中文会乱码）；`import fitz` 改 `import pymupdf` 消除上游弃用警告 | `test_csmark_worker.py` 6 项通过（含空输入与未知协议拒绝） |
+| x64 修复 | `build_worker.ps1`：`-PythonExe` 参数，宿主 Python / venv / 产物三级 PE 机器类型校验（非 `0x8664` 即失败并给修复指引），venv 架构不符自动重建 | x64 Python 实测产出 `0x8664` worker；非 PE 输入正确拒绝 |
+| 协议端到端 | 独立 Dart 验证脚本走完整链路：真实插件目录清单加载 → 请求文件 → 真实 worker 进程处理真造的水印 PDF → NDJSON 事件 → 产物校验 → `%TEMP%` 无请求文件残留 | 16 项检查全部通过（含中文进度按 UTF-8 解码、stderr 干净、`result.outputs` 指向输出目录） |
+| 插件打包 | 新增 `build_plugin.ps1`（单测门禁 → worker 构建 → 组装 → zip + SHA256）；`package_release.ps1` 移除 worker 暂存（`-SkipPlugins`），基础包零插件；`SHA256SUMS.txt` 覆盖插件 zip | 产出 `FeiyangPet-Plugin-CsmarkRemover-v0.1.0-windows-x64.zip`（69.14 MB），顶层布局与 plugin.json/exe 位置经脚本断言 |
+| 安装版 | `feiyang_pet.iss` 新增 `PluginDataDir`：卸载删数据前圈定关闭插件目录下的进程，防止 worker 占用导致 `%APPDATA%\feiyang` 清理失败 | 逻辑就位；实机卸载轮次待复验 |
+| 待实机 | 应用内全流程：解压插件 zip → 重扫描 → 启用 → Drop Hub 去水印 → 插件页动作/取消；安装版卸载后插件目录随数据清理 | 本机 `flutter build windows` 被开发人员模式符号链接检查阻塞，开启后按上表流程补验 |
+
 ### 官网介绍页（2026-12-20）
 
 `website/` 新增挂在飞扬官网的介绍页：单个 `index.html`（内联样式与脚本）加 `fonts/`、`mascot/`、`img/`，与云上飞扬官网页同一套设计语言，整目录可直接部署。取舍见 `docs/DECISIONS.md` ADR-017，素材说明见 `docs/ASSETS.md`。
@@ -118,7 +133,7 @@ Windows 安装版用 Inno Setup 6.7.3 编译（`tool/installer/feiyang_pet.iss`�
 | 资源加载 | 6 个 woff2 字体、6 张截图、3 张立绘、内联图标 | 本地服务器日志全部 200 / 304，零 404 |
 | 待办 | 页面内下载直链指向 GitHub Release 的 v0.1.0 附件 | Release 尚未发布，发布并使用同名附件后链接才生效；`og:image` 部署后建议改为绝对地址 |
 
-扩张原则：先验证川大用户的课表闭环，再考虑 ICS/其他学校适配；工具箱优先解决常见 Windows 使用问题，不做软件托管或自动系统修改。暂不规划养成/签到、AI 聊天、账号同步、后台数据采集或插件体系。
+扩张原则：先验证川大用户的课表闭环，再考虑 ICS/其他学校适配；工具箱优先解决常见 Windows 使用问题，不做软件托管或自动系统修改。非核心重体积功能走本地插件（见「插件体系与去水印插件化」），但插件只做本地手动安装，不规划在线插件市场、养成/签到、AI 聊天、账号同步或后台数据采集。
 
 ## 阶段 0 的具体验证项
 

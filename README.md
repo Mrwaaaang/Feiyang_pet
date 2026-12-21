@@ -25,7 +25,7 @@
 
 - **看课表**：支持川大统一认证登录拉取、显示周课表和课程详情。
 - **盯校历与考表**：校历自动识别开学日期，课表顶栏的倒计时可在设置里切换 **关闭 / 全部事件 / 考试与假期**。考表平时收起在课表下方，考试周自动展开，考场、座位号、倒计时一目了然。
-- **接住你的文件**：把文件往飞扬娘身上拖，侧边抽屉展开接住，随时可以拖到其他App或文件夹中。顺便自带 PDF 去水印（扫描全能王）、文件占用急救（查占用 / 强删）和几个文本小工具。
+- **接住你的文件**：把文件往飞扬娘身上拖，侧边抽屉展开接住，随时可以拖到其他App或文件夹中。附带文件占用急救（查占用 / 强删）和几个文本小工具；PDF 去水印（扫描全能王）等重体积功能以**本地插件**形式按需安装（基础包不含，Release 页单独下载插件包，解压到插件目录即可，详见 `docs/PLUGIN_PROTOCOL.md`）。
 - **陪你专注**：内置番茄钟（15 / 25 / 50 分钟），专注中自动切换酷酷姿态陪你干活，本轮完成时先点赞夸奖再衔接端咖啡休息。
 - **有反应的情境互动**：摸头和戳脸会有不同回应，3 秒连戳会生气，拖动窗口会惊讶；还带校历节日问候（每天一次）和深夜犯困态。上课提醒与文件暂存气泡会高亮停留，不会被普通闲聊顶掉。
 - **不打扰地常驻**：托盘图标、全局热键（`Ctrl+Alt+J` 显隐 / `Ctrl+Alt+O` 专注）、开机自启、前台全屏自动隐身（打游戏看电影不遮挡）。
@@ -125,10 +125,11 @@ flutter analyze                    # 以无 error 为准
 flutter test                       # 跑单元与 Widget 测试
 flutter build windows --release    # Release 产物：build\windows\x64\runner\Release\feiyang_pet.exe
 
-# 构建 PDF 去水印 worker（发布时将 build\worker_dist\csmark_remover 复制到应用目录 tools\）
-powershell -ExecutionPolicy Bypass -File tool\csmark_remover\build_worker.ps1
+# 构建「PDF 去扫描水印」插件包（基础包不含插件；产物在 build\release\，解压到
+# %APPDATA%\feiyang\Feiyang Pet\plugins 即可使用。ARM64 设备需显式 -PythonExe 指定 x64 Python）
+powershell -ExecutionPolicy Bypass -File plugins\csmark_remover\build_plugin.ps1
 
-# 一键发布打包：检查 → 测试 → Release 构建 → 绿色 ZIP → 安装包，并生成 SHA256SUMS.txt
+# 一键发布打包：检查 → 测试 → Release 构建 → 绿色 ZIP → 插件包 → 安装包，并生成 SHA256SUMS.txt
 powershell -ExecutionPolicy Bypass -File tool\package_release.ps1
 # 只重编安装包（需要已暂存的绿色包）
 powershell -ExecutionPolicy Bypass -File tool\build_installer.ps1
@@ -183,4 +184,4 @@ website/       官网介绍页：静态单文件 HTML，与云上飞扬官网同
 - **飞扬娘形象初稿** · **MisakaMikotoOmO** ： [`GitHub`](https://github.com/Mrwaaaang) ， [`Web`](http://misakamikoto.com.cn/) 
 
 - **课表解析与统一认证** ： [Bugaoshan](https://github.com/The-Brotherhood-of-SCU/Bugaoshan)（AGPL-3.0）
-- **PDF 去水印思路与引擎** ：[CSMarkRemover](https://github.com/crabfeather/CSMarkRemover)（MIT）， [PyMuPDF](https://github.com/pymupdf/PyMuPDF)（AGPL-3.0）
+- **PDF 去水印思路与引擎**（随「PDF 去扫描水印」插件分发） ：[CSMarkRemover](https://github.com/crabfeather/CSMarkRemover)（MIT）， [PyMuPDF](https://github.com/pymupdf/PyMuPDF)（AGPL-3.0）

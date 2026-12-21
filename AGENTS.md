@@ -32,7 +32,8 @@
 | 运行产物 | `build\windows\x64\runner\Debug\feiyang_pet.exe` |
 | 热重载调试 | `D:\flutter\bin\flutter.bat run -d windows` |
 | 重新生成角色资产 | `python tool\gen_mascot.py`（`--check` 只校验不写盘） |
-| 发布打包（绿色包 + 安装包 + `SHA256SUMS.txt`） | `powershell -ExecutionPolicy Bypass -File tool\package_release.ps1`（`-SkipInstaller` 只出绿色包） |
+| 构建去水印插件包（x64 校验内建） | `powershell -ExecutionPolicy Bypass -File plugins\csmark_remover\build_plugin.ps1` |
+| 发布打包（绿色包 + 插件包 + 安装包 + `SHA256SUMS.txt`） | `powershell -ExecutionPolicy Bypass -File tool\package_release.ps1`（`-SkipInstaller` 只出绿色包与插件包，`-SkipPlugins` 不出插件包） |
 | 只重编安装包 | `powershell -ExecutionPolicy Bypass -File tool\build_installer.ps1`（需已暂存的绿色包与 Inno Setup 6） |
 | 首次生成 `windows/` 平台目录 | `powershell -ExecutionPolicy Bypass -File tool\bootstrap.ps1` |
 
@@ -51,7 +52,9 @@ lib/
     focus_provider.dart     番茄钟纯状态机（idle → focus → rest）
     schedule_provider.dart  本地课表、教学周与下一节课计算
   schedule/                 校历、考表 HTML 解析、教务认证与课表解析、节次时间表
-  toolbox/                  Drop Hub 抽屉/视图、工具目录、网络诊断、文本微工具
+  toolbox/                  Drop Hub 抽屉/视图、工具目录、网络诊断、文本微工具、插件管理页
+  plugins/                  本地插件层：plugin_spec.dart（清单解析）、plugin_runner.dart（请求文件/进程/NDJSON）、
+                            plugin_registry.dart（扫描发现、启停持久化、动作匹配与运行编排）
   core/                     系统集成层，UI 不直接调 win32
     window_service.dart     窗口尺寸、置顶、透明、显隐、桌宠 ↔ 抽屉 ↔ 面板三形态切换
     click_through.dart      点击穿透（按 PID 找窗口）
@@ -68,7 +71,9 @@ lib/
   views/common/        入场与浮动动效
 assets/                角色 webp（深浅双版）、字体、托盘 ico
 design/                美术源图（PSD 不入库）
-docs/                  路线图、架构、决策、移植清单、资产、第三方
+docs/                  路线图、架构、决策、插件协议、移植清单、资产、第三方
+plugins/               插件源码与构建脚本（如 csmark_remover/：去水印 worker + plugin.json + 打包脚本）；
+                       基础发布包不含任何插件，插件 zip 单独产出发布
 tool/                  bootstrap.ps1、gen_mascot.py、发布打包脚本、installer/（Inno Setup 脚本与中文语言文件）
 website/               官网介绍页：静态单文件 HTML（与云上飞扬官网同一设计语言），整目录可直接部署；界面截图只用虚构示例数据
 ```
@@ -89,7 +94,12 @@ website/               官网介绍页：静态单文件 HTML（与云上飞扬�
 - **状态共享**：桌宠、抽屉和面板在同一棵 Provider 树下，直接 `context.watch`，不需要跨窗口同步。
 - **纯状态机**：`FocusProvider` 只算时间与事件，不碰 UI；用 `consumeEvent()` 让桌宠交由 `PetDirector` 演出。
 - **数据本地化**：配置在 `%APPDATA%\feiyang\Feiyang Pet\shared_preferences.json`（键带 `flutter.` 前缀，
-  含 11 项 `pet.*Enabled` 行为开关与 `oncePerDay` 规则触发记忆键前缀 `pet.ruleDate.`）；课表与暂存路径存本地 JSON。除教务登录外不联网，不上报任何数据。
+  含 11 项 `pet.*Enabled` 行为开关、`oncePerDay` 规则触发记忆键前缀 `pet.ruleDate.` 与 `plugin.disabled.*` 插件停用键）；课表与暂存路径存本地 JSON。除教务登录外不联网，不上报任何数据。
+- **本地插件（壳外工具）**：去水印等非核心重体积功能是进程外插件，目录约定与运行契约见
+  `docs/PLUGIN_PROTOCOL.md`（取舍见 ADR-018）。插件装在 `%APPDATA%\feiyang\Feiyang Pet\plugins`，
+  基础包与安装包**不内置任何插件**；`lib/toolbox/drop_hub_service.dart` 不再持有任何 worker 逻辑，
+  插件进程统一由 `PluginService` 管理并在退出时取消。新增插件放 `plugins/<id>/`，worker 若是
+  PyInstaller 产物必须过 x64 PE 校验（`build_worker.ps1` 内建，ARM64 机器要显式用 x64 Python）。
 
 ## 硬约定（改代码前先读）
 

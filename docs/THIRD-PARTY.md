@@ -13,12 +13,14 @@ AGPL-3.0，见根目录 `LICENSE`。
 
 Copyright (c) The-Brotherhood-of-SCU 及贡献者。
 
-## CSMarkRemover & PyMuPDF（PDF 去水印工具）
+## CSMarkRemover & PyMuPDF（PDF 去水印工具，随「PDF 去扫描水印」插件分发）
 
 - `crabfeather/CSMarkRemover`：<https://github.com/crabfeather/CSMarkRemover>（MIT 许可）
-  - 复用范围：扫描全能王（CamScanner）PDF 水印清理思路与逻辑（`tool/csmark_remover/csmark_worker.py`）。
+  - 复用范围：扫描全能王（CamScanner）PDF 水印清理思路与逻辑（`plugins/csmark_remover/csmark_worker.py`）。
 - `PyMuPDF`（`fitz`）：<https://github.com/pymupdf/PyMuPDF>（AGPL-3.0 许可）
   - 复用范围：作为本地 PDF 处理 Worker 的底层解析与保存引擎，与本项目同为 AGPL-3.0 开源发布。
+- 分发方式：该功能自 2026-12-21 起是本地插件（协议见 `docs/PLUGIN_PROTOCOL.md`），不随基础
+  发布包分发；插件 zip 由 `plugins/csmark_remover/build_plugin.ps1` 单独构建。
 
 ## 飞扬娘形象初稿致谢
 

@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """
-Feiyang_pet PDF CamScanner Watermark Remover Worker.
+Feiyang_pet PDF CamScanner Watermark Remover Worker (plugin protocol v1).
 
 Adapted from crabfeather/CSMarkRemover (MIT License) for batch-removing
 CamScanner watermarks on single PDFs, multiple PDFs, or folders without
-overwriting original files. Emits NDJSON progress lines on stdout.
+overwriting original files. Runs as a Feiyang Pet local plugin:
+
+  csmark_remover.exe --request <request.json>
+
+The request file contains {"protocol": 1, "plugin": ..., "action": ...,
+"params": {"inputs": [...], "outputDir": ...}}. Progress is emitted as NDJSON
+on stdout: "progress" lines while working and a single "result" line at the
+end. Exit code 0 means no errors.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 from pathlib import Path
@@ -34,6 +40,22 @@ def is_camscanner_annotation(content: str, title: str = "") -> bool:
 def emit(payload: dict) -> None:
     """Write a single NDJSON event line to stdout and flush immediately."""
     print(json.dumps(payload, ensure_ascii=False), flush=True)
+
+
+def emit_result(summary: dict, output_dirs: list[str], message: str = "") -> None:
+    """Emit the final result event: ok when nothing failed, partial otherwise."""
+    errors = int(summary.get("errors", 0))
+    success = int(summary.get("success", 0))
+    status = "ok" if errors == 0 else ("partial" if success > 0 else "error")
+    payload: dict = {
+        "event": "result",
+        "status": status,
+        "summary": summary,
+        "outputs": output_dirs,
+    }
+    if message:
+        payload["message"] = message
+    emit(payload)
 
 
 def collect_pdfs(inputs: Iterable[str]) -> list[Path]:
@@ -82,7 +104,7 @@ def remove_camscanner_watermark(src: Path, dst: Path) -> tuple[bool, str]:
     Returns (success, message).
     """
     try:
-        import fitz  # PyMuPDF
+        import pymupdf as fitz  # PyMuPDF；旧名 `fitz` 已被上游弃用（会发 FutureWarning）
     except ImportError as exc:
         return False, f"缺少 PyMuPDF 依赖: {exc}"
 
@@ -152,46 +174,75 @@ def remove_camscanner_watermark(src: Path, dst: Path) -> tuple[bool, str]:
             doc.close()
 
 
+def load_request(path: str) -> dict:
+    """Read and validate the plugin request file written by the host app."""
+    request = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(request, dict):
+        raise ValueError("请求文件顶层必须是对象")
+    if request.get("protocol") != 1:
+        raise ValueError(f"不支持的插件协议版本: {request.get('protocol')}")
+    params = request.get("params")
+    if params is None:
+        params = {}
+    if not isinstance(params, dict):
+        raise ValueError("params 必须是对象")
+    return params
+
+
 def main(argv: list[str] | None = None) -> int:
+    # 协议约定 stdout/stderr 为 UTF-8；管道下 Python 默认用系统 locale
+    # （中文 Windows 是 GBK），必须在输出前显式切换，否则宿主收到的中文是乱码。
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
     parser = argparse.ArgumentParser(
         description="Feiyang_pet CamScanner PDF watermark remover worker."
     )
     parser.add_argument(
-        "--input",
-        "-i",
-        action="append",
+        "--request",
+        "-r",
         required=True,
-        help="Input PDF file or folder path (repeatable).",
-    )
-    parser.add_argument(
-        "--output-dir",
-        "-o",
-        default=None,
-        help="Optional unified output directory. Defaults to <parent>/cleaned.",
-    )
-    parser.add_argument(
-        "--suffix",
-        default="_clean",
-        help="Output filename suffix (default: _clean).",
+        help="Path to the JSON request file written by the host app.",
     )
     args = parser.parse_args(argv)
 
-    pdfs = collect_pdfs(args.input)
+    try:
+        params = load_request(args.request)
+    except (OSError, ValueError) as exc:
+        emit_result(
+            {"success": 0, "skipped": 0, "errors": 1}, [], f"无法读取请求: {exc}"
+        )
+        return 1
+
+    inputs = [str(p) for p in params.get("inputs") or []]
+    output_dir_raw = params.get("outputDir")
+    suffix = str(params.get("suffix") or "_clean")
+    output_dir = (
+        Path(str(output_dir_raw)).expanduser().resolve() if output_dir_raw else None
+    )
+
+    pdfs = collect_pdfs(inputs)
     if not pdfs:
-        emit({"event": "start", "total": 0})
         emit(
             {
-                "event": "done",
-                "success": 0,
-                "skipped": 0,
-                "errors": 0,
-                "output_dirs": [],
+                "event": "progress",
+                "current": 0,
+                "total": 0,
+                "message": "未发现可处理的 PDF 文件",
             }
         )
+        emit_result({"success": 0, "skipped": 0, "errors": 0}, [])
         return 0
 
-    output_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else None
-    emit({"event": "start", "total": len(pdfs)})
+    emit(
+        {
+            "event": "progress",
+            "current": 0,
+            "total": len(pdfs),
+            "message": f"准备处理 {len(pdfs)} 个 PDF…",
+        }
+    )
 
     success = 0
     skipped = 0
@@ -200,7 +251,7 @@ def main(argv: list[str] | None = None) -> int:
     seen_dirs: set[str] = set()
 
     for idx, src in enumerate(pdfs, start=1):
-        dst = resolve_output_path(src, output_dir, suffix=args.suffix)
+        dst = resolve_output_path(src, output_dir, suffix=suffix)
         ok, msg = remove_camscanner_watermark(src, dst)
         if ok:
             success += 1
@@ -228,14 +279,9 @@ def main(argv: list[str] | None = None) -> int:
             }
         )
 
-    emit(
-        {
-            "event": "done",
-            "success": success,
-            "skipped": skipped,
-            "errors": errors,
-            "output_dirs": output_dirs,
-        }
+    emit_result(
+        {"success": success, "skipped": skipped, "errors": errors},
+        output_dirs,
     )
     return 0 if errors == 0 else 1
 

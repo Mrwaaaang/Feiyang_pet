@@ -78,10 +78,15 @@ if (-not (Test-Path $SetupPath)) {
   throw "Installer not produced at $SetupPath"
 }
 
-# Checksums cover every artifact of this version present in build\release.
+# Checksums cover every artifact of this version present in build\release
+# (base zip, installer, and any local plugin packages).
 $ChecksumPath = Join-Path $ReleaseRoot "SHA256SUMS.txt"
 $lines = @()
-foreach ($name in @("$BundleName.zip", $SetupName)) {
+$artifactNames = @("$BundleName.zip", $SetupName)
+Get-ChildItem $ReleaseRoot -Filter "FeiyangPet-Plugin-*.zip" | ForEach-Object {
+  $artifactNames += $_.Name
+}
+foreach ($name in $artifactNames) {
   $path = Join-Path $ReleaseRoot $name
   if (Test-Path $path) {
     $lines += "{0}  {1}" -f (Get-FileHash -Path $path -Algorithm SHA256).Hash.ToLowerInvariant(), $name

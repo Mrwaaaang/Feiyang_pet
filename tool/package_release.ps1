@@ -1,13 +1,15 @@
-# Builds a reproducible Windows Release for Feiyang Pet: the portable ZIP, then the
-# installer (tool\build_installer.ps1). SHA256SUMS.txt covers both.
+# Builds a reproducible Windows Release for Feiyang Pet: the portable ZIP, the
+# optional local-plugin packages, then the installer (tool\build_installer.ps1).
+# SHA256SUMS.txt covers all of them. The base bundle ships NO plugins; users
+# install plugins by extracting their zip into %APPDATA%\feiyang\Feiyang Pet\plugins.
 # Usage (PowerShell 5+):
 #   powershell -ExecutionPolicy Bypass -File tool\package_release.ps1
 #   powershell -ExecutionPolicy Bypass -File tool\package_release.ps1 -Version 0.1.0
-#   powershell -ExecutionPolicy Bypass -File tool\package_release.ps1 -SkipWorker -SkipChecks -SkipInstaller
+#   powershell -ExecutionPolicy Bypass -File tool\package_release.ps1 -SkipPlugins -SkipChecks -SkipInstaller
 
 param(
   [string]$Version = "",
-  [switch]$SkipWorker,
+  [switch]$SkipPlugins,
   [switch]$SkipChecks,
   [switch]$SkipInstaller
 )
@@ -76,31 +78,17 @@ if (-not $SkipChecks) {
   & $Flutter test --no-pub
   if ($LASTEXITCODE -ne 0) { throw "flutter test failed." }
 
-  Write-Host "=== Step 3/6: Mascot asset & PDF worker checks ==="
+  Write-Host "=== Step 3/6: Mascot asset checks ==="
   python (Join-Path $RepoRoot "tool\gen_mascot.py") --check
   if ($LASTEXITCODE -ne 0) { throw "gen_mascot.py --check failed." }
 
   python (Join-Path $RepoRoot "tool\gen_icon.py") --check
   if ($LASTEXITCODE -ne 0) { throw "gen_icon.py --check failed." }
-
-  $prevEAP = $ErrorActionPreference
-  $ErrorActionPreference = "Continue"
-  python (Join-Path $RepoRoot "tool\csmark_remover\test_csmark_worker.py")
-  $workerTestExit = $LASTEXITCODE
-  $ErrorActionPreference = $prevEAP
-  if ($workerTestExit -ne 0) { throw "test_csmark_worker.py failed." }
 }
 
 Write-Host "=== Step 4/6: Building Flutter Windows Release ==="
 & $Flutter build windows --release --dart-define="APP_VERSION=$CleanVersion"
 if ($LASTEXITCODE -ne 0) { throw "flutter build windows --release failed." }
-
-$WorkerDist = Join-Path $RepoRoot "build\worker_dist\csmark_remover"
-if (-not $SkipWorker) {
-  Write-Host "=== Building csmark_remover worker (--noconsole) ==="
-  powershell -ExecutionPolicy Bypass -File (Join-Path $RepoRoot "tool\csmark_remover\build_worker.ps1")
-  if ($LASTEXITCODE -ne 0) { throw "build_worker.ps1 failed." }
-}
 
 Write-Host "=== Step 5/6: Staging release bundle & ZIP ==="
 $ReleaseBuildDir = Join-Path $RepoRoot "build\windows\x64\runner\Release"
@@ -127,16 +115,6 @@ Copy-Item -Path (Join-Path $ReleaseBuildDir "*") -Destination $StageDir -Recurse
 # App-local VC++ runtime so the build starts without the system-wide redistributable.
 & (Join-Path $ScriptDir "copy_vc_runtime.ps1") -Destination $StageDir
 
-# Bundle standalone PDF watermark worker if available.
-$WorkerExe = Join-Path $WorkerDist "csmark_remover.exe"
-if (Test-Path $WorkerExe) {
-  $TargetWorkerDir = Join-Path $StageDir "tools\csmark_remover"
-  New-Item -ItemType Directory -Path $TargetWorkerDir -Force | Out-Null
-  Copy-Item -Path (Join-Path $WorkerDist "*") -Destination $TargetWorkerDir -Recurse -Force
-} else {
-  Write-Warning "csmark_remover.exe not found at $WorkerExe. PDF watermark removal will require Python + PyMuPDF."
-}
-
 # Bundle open-source & font license notices.
 Copy-Item -Path (Join-Path $RepoRoot "LICENSE") -Destination (Join-Path $StageDir "LICENSE") -Force
 Copy-Item -Path (Join-Path $RepoRoot "docs\THIRD-PARTY.md") -Destination (Join-Path $StageDir "THIRD-PARTY.md") -Force
@@ -146,10 +124,29 @@ Copy-Item -Path (Join-Path $RepoRoot "assets\fonts\OFL.txt") -Destination (Join-
 
 Compress-Archive -Path $StageDir -DestinationPath $ZipPath -Force
 
+# Local plugin packages (separate downloads; the base bundle ships none).
+$PluginZipNames = @()
+if (-not $SkipPlugins) {
+  Write-Host "=== Building local plugin packages ==="
+  powershell -ExecutionPolicy Bypass -File (Join-Path $RepoRoot "plugins\csmark_remover\build_plugin.ps1") -Version $CleanVersion
+  if ($LASTEXITCODE -ne 0) { throw "build_plugin.ps1 failed." }
+  $PluginZipNames += "FeiyangPet-Plugin-CsmarkRemover-v$CleanVersion-windows-x64.zip"
+}
+
+# SHA256SUMS covers the base zip plus every plugin zip produced above;
+# build_installer.ps1 rewrites it again with the Setup EXE included.
+$ChecksumLines = @()
 $Hash = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 $ZipFileName = Split-Path -Leaf $ZipPath
-$ChecksumLine = "$Hash  $ZipFileName"
-Set-Content -Path $ChecksumPath -Value $ChecksumLine -Encoding ascii
+$ChecksumLines += "$Hash  $ZipFileName"
+foreach ($name in $PluginZipNames) {
+  $pluginZip = Join-Path $ReleaseRoot $name
+  if (Test-Path $pluginZip) {
+    $pluginHash = (Get-FileHash -Path $pluginZip -Algorithm SHA256).Hash.ToLowerInvariant()
+    $ChecksumLines += "$pluginHash  $name"
+  }
+}
+Set-Content -Path $ChecksumPath -Value $ChecksumLines -Encoding ascii
 
 $ZipSizeMb = [Math]::Round(((Get-Item $ZipPath).Length / 1MB), 2)
 Write-Host ""

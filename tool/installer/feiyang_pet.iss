@@ -81,6 +81,8 @@ const
   DataDir = '{userappdata}\feiyang';
   // 与 lib/schedule/scu_online_schedule_service.dart 的 _credentialName 保持一致。
   CredentialName = 'FeiyangPet.SCU.Schedule';
+  // 与 lib/plugins/plugin_registry.dart 的插件根目录保持一致（协议见 docs/PLUGIN_PROTOCOL.md）。
+  PluginDataDir = '{userappdata}\feiyang\Feiyang Pet\plugins';
   CRED_TYPE_GENERIC = 1;
 
   TH32CS_SNAPPROCESS = $00000002;
@@ -158,7 +160,8 @@ begin
   CloseHandle(hProcess);
 end;
 
-// 找出映像位于 BaseDir 之下的进程（桌宠本体与去水印 worker 都装在那里）。
+// 找出映像位于 BaseDir 之下的进程（桌宠本体装在 {app}；插件 worker 装在
+// 用户数据目录的 plugins 子目录，卸载删数据前单独关闭，见 PluginDataDir）。
 // 卸载器自己也在 {app} 下，必须排除。
 function ProcessesUnder(BaseDir: String): TArrayOfString;
 var
@@ -515,6 +518,9 @@ begin
     DeleteFile(ExpandConstant('{group}\{#MyAppName}.lnk'));
     DeleteFile(ExpandConstant('{autodesktop}\{#MyAppName}.lnk'));
     StopProcessesUnder(ExpandConstant('{app}'));
+    // 插件 worker 不在 {app} 下：删数据前把它也关掉，避免占用导致清理失败。
+    if DeleteUserData then
+      StopProcessesUnder(ExpandConstant(PluginDataDir));
     RemoveAppTraces(True);
     if DeleteUserData then
       RemoveUserData();

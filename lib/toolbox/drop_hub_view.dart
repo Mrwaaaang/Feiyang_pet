@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../fy/fy.dart';
+import '../plugins/plugin_registry.dart';
 import 'drop_hub_models.dart';
 import 'drop_hub_service.dart';
 import 'text_micro_tools.dart';
@@ -166,12 +167,85 @@ class _DropHubViewState extends State<DropHubView> {
     _setStatus(res.displayMessage);
   }
 
+  /// 运行一个插件动作（如 PDF 去水印）；收尾消息由插件运行状态给出。
+  Future<void> _runPluginTarget(PluginActionTarget target) async {
+    final plugins = context.read<PluginService>();
+    await plugins.runTarget(target);
+    if (!mounted) return;
+    final state = plugins.runStateOf(target.plugin.id);
+    if (state.lastError != null) {
+      _setStatus(state.lastError!);
+    } else if (state.lastResult != null) {
+      _setStatus(formatPluginResultSummary(state.lastResult!));
+    }
+  }
+
+  /// 插件动作的内联进度 / 输出目录区（运行中显示进度，结束后显示输出入口）。
+  Widget _pluginResultArea(
+    PluginService plugins,
+    DropHubService hub,
+    PluginActionTarget target,
+  ) {
+    final colors = FyColors.of(context);
+    final state = plugins.runStateOf(target.plugin.id);
+    final children = <Widget>[];
+    if (state.running && state.progress != null) {
+      children
+        ..add(
+          Text(
+            '${target.action.title}：${state.progress!.current}/${state.progress!.total} '
+            '${state.progress!.fileName}',
+            style: FyType.mono(11, color: colors.ink),
+          ),
+        )
+        ..add(const SizedBox(height: 4))
+        ..add(
+          Text(
+            state.progress!.message,
+            style: FyType.text(11, color: colors.ink2),
+          ),
+        );
+    } else if (!state.running &&
+        state.lastResult != null &&
+        state.lastResult!.outputs.isNotEmpty) {
+      children.add(
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final dir in state.lastResult!.outputs)
+              FyButton(
+                '打开输出目录',
+                kind: FyButtonKind.ghost,
+                icon: Icons.folder_open_outlined,
+                onPressed: () => hub.openInExplorer(dir),
+              ),
+          ],
+        ),
+      );
+    }
+    if (children.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: FyPanel(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: children,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = FyColors.of(context);
     final hub = context.watch<DropHubService>();
+    final plugins = context.watch<PluginService>();
     final stash = hub.stash;
-    final pdfInputs = stash
+    // 中转站里能被插件动作接住的条目（PDF、文件夹或其它被声明接受的类型）。
+    final stashedPaths = stash.map((e) => e.path).toList();
+    final targets = plugins.targetsForPaths(stashedPaths);
+    final actionablePaths = stash
         .where((e) => e.isPdf || e.isDirectory)
         .map((e) => e.path)
         .toList();
@@ -190,7 +264,7 @@ class _DropHubViewState extends State<DropHubView> {
             ),
             const SizedBox(width: 10),
             const Expanded(
-              child: FyEyebrow('drop hub // 中转站 · PDF 去水印 · 急救箱 · 文本微工具'),
+              child: FyEyebrow('drop hub // 中转站 · 插件工具 · 急救箱 · 文本微工具'),
             ),
           ],
         ),
@@ -236,34 +310,29 @@ class _DropHubViewState extends State<DropHubView> {
                       });
                     },
                   ),
-                  if (pdfInputs.isNotEmpty)
+                  for (final target in targets) ...[
                     FyButton(
-                      hub.pdfCleaning
-                          ? '正在去水印…'
-                          : 'PDF 去扫描水印 (${pdfInputs.length})',
+                      '${target.action.title} (${target.inputs.length})',
                       kind: FyButtonKind.ghost,
                       icon: Icons.auto_fix_high_outlined,
-                      busy: hub.pdfCleaning,
-                      onPressed: hub.pdfCleaning
+                      busy: plugins.runStateOf(target.plugin.id).running,
+                      onPressed: plugins.runStateOf(target.plugin.id).running
                           ? null
-                          : () async {
-                              final summary =
-                                  await hub.runPdfWatermarkRemoval(pdfInputs);
-                              if (summary != null) {
-                                _setStatus(
-                                  '去水印完成：成功 ${summary.success}，跳过 ${summary.skipped}，失败 ${summary.errors}',
-                                );
-                              } else if (hub.lastPdfError != null) {
-                                _setStatus(hub.lastPdfError!);
-                              }
-                            },
+                          : () => _runPluginTarget(target),
                     ),
-                  if (hub.pdfCleaning)
-                    FyButton(
-                      '取消去水印',
-                      kind: FyButtonKind.danger,
-                      icon: Icons.stop_circle_outlined,
-                      onPressed: hub.cancelPdfWatermarkRemoval,
+                    if (plugins.runStateOf(target.plugin.id).running)
+                      FyButton(
+                        '取消',
+                        kind: FyButtonKind.danger,
+                        icon: Icons.stop_circle_outlined,
+                        onPressed: () => plugins.cancelRun(target.plugin.id),
+                      ),
+                  ],
+                  if (actionablePaths.isNotEmpty && targets.isEmpty)
+                    FyMono(
+                      '安装「PDF 去扫描水印」等插件后可在此处理这些文件（工具箱 → 插件管理）。',
+                      size: 10,
+                      color: colors.dim,
                     ),
                   FyButton(
                     '清空中转站',
@@ -279,43 +348,7 @@ class _DropHubViewState extends State<DropHubView> {
                   ),
                 ],
               ),
-              if (hub.pdfProgress != null) ...[
-                const SizedBox(height: 10),
-                FyPanel(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'PDF 处理进度：${hub.pdfProgress!.current}/${hub.pdfProgress!.total} '
-                        '${hub.pdfProgress!.fileName}',
-                        style: FyType.mono(11, color: colors.ink),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        hub.pdfProgress!.message,
-                        style: FyType.text(11, color: colors.ink2),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              if (hub.lastPdfSummary != null &&
-                  hub.lastPdfSummary!.outputDirs.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final dir in hub.lastPdfSummary!.outputDirs)
-                      FyButton(
-                        '打开输出目录',
-                        kind: FyButtonKind.ghost,
-                        icon: Icons.folder_open_outlined,
-                        onPressed: () => hub.openInExplorer(dir),
-                      ),
-                  ],
-                ),
-              ],
+              for (final target in targets) _pluginResultArea(plugins, hub, target),
               const SizedBox(height: 10),
               for (var i = 0; i < stash.length; i++) ...[
                 _stashTile(context, hub, stash[i], i),

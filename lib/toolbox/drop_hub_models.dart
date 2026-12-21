@@ -114,38 +114,6 @@ class ForceDeleteResult {
   }
 }
 
-class PdfCleanProgress {
-  const PdfCleanProgress({
-    required this.current,
-    required this.total,
-    required this.fileName,
-    required this.status,
-    required this.message,
-    this.outputPath = '',
-  });
-
-  final int current;
-  final int total;
-  final String fileName;
-  final String status;
-  final String message;
-  final String outputPath;
-}
-
-class PdfCleanSummary {
-  const PdfCleanSummary({
-    required this.success,
-    required this.skipped,
-    required this.errors,
-    required this.outputDirs,
-  });
-
-  final int success;
-  final int skipped;
-  final int errors;
-  final List<String> outputDirs;
-}
-
 class TextStats {
   const TextStats({
     required this.totalChars,

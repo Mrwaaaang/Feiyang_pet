@@ -11,6 +11,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import csmark_worker  # noqa: E402
 
 
+def write_request(root: Path, inputs: list[str], protocol: int = 1) -> Path:
+    request = {
+        "protocol": protocol,
+        "plugin": "csmark_remover",
+        "action": "clean_pdf_watermark",
+        "params": {"inputs": inputs, "outputDir": None},
+    }
+    path = root / "request.json"
+    path.write_text(json.dumps(request), encoding="utf-8")
+    return path
+
+
 class TestCsMarkWorker(unittest.TestCase):
     def test_collect_pdfs_mixed_files_and_folder(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -40,8 +52,10 @@ class TestCsMarkWorker(unittest.TestCase):
 
     def test_main_emits_ndjson_progress(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            src = Path(tmp) / "doc1.pdf"
+            root = Path(tmp)
+            src = root / "doc1.pdf"
             src.write_bytes(b"%PDF-1.4\n")
+            request = write_request(root, [str(src)])
             buf = io.StringIO()
             with patch.object(
                 csmark_worker,
@@ -49,15 +63,46 @@ class TestCsMarkWorker(unittest.TestCase):
                 return_value=(True, "已清理 2 处水印元素"),
             ):
                 with redirect_stdout(buf):
-                    code = csmark_worker.main(["--input", str(src)])
+                    code = csmark_worker.main(["--request", str(request)])
 
             self.assertEqual(code, 0)
             events = [json.loads(line) for line in buf.getvalue().strip().splitlines()]
-            self.assertEqual(events[0], {"event": "start", "total": 1})
+            self.assertEqual(events[0]["event"], "progress")
+            self.assertEqual(events[0]["total"], 1)
             self.assertEqual(events[1]["event"], "progress")
             self.assertEqual(events[1]["status"], "ok")
-            self.assertEqual(events[2]["event"], "done")
-            self.assertEqual(events[2]["success"], 1)
+            self.assertEqual(events[-1]["event"], "result")
+            self.assertEqual(events[-1]["status"], "ok")
+            self.assertEqual(events[-1]["summary"]["success"], 1)
+            self.assertEqual(events[-1]["outputs"], [str(src.parent / "cleaned")])
+
+    def test_main_no_inputs_reports_ok_result(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            request = write_request(root, [])
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                code = csmark_worker.main(["--request", str(request)])
+
+            self.assertEqual(code, 0)
+            events = [json.loads(line) for line in buf.getvalue().strip().splitlines()]
+            self.assertEqual(events[0]["message"], "未发现可处理的 PDF 文件")
+            self.assertEqual(events[-1]["event"], "result")
+            self.assertEqual(events[-1]["status"], "ok")
+
+    def test_main_rejects_unknown_protocol(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            request = write_request(root, ["whatever.pdf"], protocol=99)
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                code = csmark_worker.main(["--request", str(request)])
+
+            self.assertEqual(code, 1)
+            events = [json.loads(line) for line in buf.getvalue().strip().splitlines()]
+            self.assertEqual(len(events), 1)
+            self.assertEqual(events[0]["event"], "result")
+            self.assertEqual(events[0]["status"], "error")
 
     def test_is_camscanner_annotation_avoids_false_positives(self) -> None:
         self.assertTrue(
