@@ -68,7 +68,7 @@ lib/
     pet_lines.dart          基础台词池（冷面 / 元气各 65 句，10 个场景）
     director/               导演核心：黑板事实、规则引擎、18 条内置规则、分拍播放器与 4 层状态栈
     renderer/               可插拔渲染后端：PetAvatarRenderer 抽象与 SpriteAvatarRenderer 实现
-  panel/                    面板壳层与 6 个 Tab（0=课表 / 1=工具箱 / 2=专注 / 3=设置 / 4=互动说明 / 5=关于）
+  panel/                    面板壳层与 7 个 Tab（课表 / 工具箱 / 对话 / 专注 / 设置 / 互动说明 / 关于；chat_tab 为插件 chat 能力通用界面）
   views/common/        入场与浮动动效
 assets/                角色 webp（深浅双版）、字体、托盘 ico、校历 JSON、README 头图
 design/                美术源图（PSD 不入库）
@@ -101,8 +101,9 @@ website/               官网介绍页：静态单文件 HTML（与云上飞扬�
   `docs/PLUGIN_PROTOCOL.md`（取舍见 ADR-018），插件开发上手、示例与联调见 `docs/PLUGIN_DEV_GUIDE.md`。
   协议已定义可选 `capabilities` 字段：进程能力 `chat`（对话后端）/`events`（事件钩子）与内容能力
   `skin`（皮肤立绘包），以及 `actions[].accepts` 留空的无输入动作；契约见协议对应章节与
-  `docs/PLUGIN_DEV_GUIDE.md`（ADR-019/020）。**宿主尚未解析 capabilities，也未实现对话界面、
-  事件推送、服务管理、皮肤渲染与无输入动作按钮**，目前只落了规范与文档。插件装在
+  `docs/PLUGIN_DEV_GUIDE.md`（ADR-019/020）。**宿主已实现 `capabilities` 解析、纯内容清单加载、
+  `chat` 常驻服务管理/对话界面（`lib/plugins/chat_service.dart`、`lib/panel/chat_tab.dart`）与
+  无输入动作；`events` 服务管理/事件推送与 `skin` 渲染仍待实现**。插件装在
   `%APPDATA%\feiyang\Feiyang Pet\plugins`，
   基础包与安装包**不内置任何插件**；`lib/toolbox/drop_hub_service.dart` 不再持有任何 worker 逻辑，
   插件进程统一由 `PluginService` 管理并在退出时取消。新增插件放 `plugins/<id>/`，worker 若是

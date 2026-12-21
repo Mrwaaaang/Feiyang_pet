@@ -8,6 +8,7 @@ import 'app.dart';
 import 'core/app_logger.dart';
 import 'core/update_service.dart';
 import 'core/window_service.dart';
+import 'plugins/chat_service.dart';
 import 'plugins/plugin_registry.dart';
 import 'providers/config_provider.dart';
 import 'providers/focus_provider.dart';
@@ -39,13 +40,18 @@ Future<void> main() async {
       final schedule = ScheduleProvider();
       final dropHub = DropHubService();
       final plugins = PluginService();
+      final chat = ChatService(plugins: plugins);
       final update = UpdateService();
       await config.load();
       await focus.load();
       await schedule.load();
       await dropHub.init();
       await plugins.init();
+      await chat.load();
       await update.load();
+
+      // 应用启动时拉起已启用且可加载的 chat 插件服务（无则保持「未启用」状态）。
+      unawaited(chat.start());
 
       await WindowService.instance.setupPetWindow(position: config.position);
 
@@ -57,6 +63,7 @@ Future<void> main() async {
             ChangeNotifierProvider<ScheduleProvider>.value(value: schedule),
             ChangeNotifierProvider<DropHubService>.value(value: dropHub),
             ChangeNotifierProvider<PluginService>.value(value: plugins),
+            ChangeNotifierProvider<ChatService>.value(value: chat),
             ChangeNotifierProvider<UpdateService>.value(value: update),
           ],
           child: const FeiyangPetApp(),

@@ -16,7 +16,7 @@
   - **动作型**(默认):`--request` 一次性运行,做文件批处理;UI 接缝是清单的 `actions`
     (接什么文件、按钮叫什么)与启停开关。
   - **常驻服务型**(`capabilities` 含 `chat` / `events`):常驻进程,stdin/stdout 双向 NDJSON
-    提供服务(对话后端或事件钩子),由宿主统一对话界面 / 事件通道接入(宿主侧尚未实现)。
+    提供服务(对话后端或事件钩子);`chat` 已接入宿主统一对话界面,`events` 事件通道待实现。
   - **内容型**(`capabilities` 含 `skin`):只有清单与素材文件,无进程。
   各能力的宿主实现状态见「宿主侧实现索引」的状态表。
 
@@ -157,8 +157,8 @@
 文件匹配里。适合「一键执行」类工具(清理缓存、打开日志目录等)。其余契约(请求文件、NDJSON
 事件、超时)与普通动作完全相同。
 
-> 宿主当前版本的「插件管理」页动作按钮仍会先弹文件选择器,需按本约定调整;排期见
-> `docs/ROADMAP.md`「插件体系与去水印插件化」节。
+> 宿主已实现无输入动作:「插件管理」页点击 `accepts` 为空的动作不再弹文件选择器,直接以
+> `params.inputs: []` 运行;Drop Hub 仍只匹配有输入规则的动作。
 
 ### stdout 事件(NDJSON,每行一个 JSON,UTF-8,写后立即 flush)
 
@@ -275,10 +275,11 @@
 - 插件若自行启动子进程(如本地推理服务),必须只监听环回地址并在退出时清理(见上「停机顺序」)。
 - 宿主不收集、不上传对话内容;模型是什么、是否联网由插件作者自负,须在插件说明中写清。
 
-> **宿主实现状态**:以上「对话服务契约」为已定稿的接口。宿主侧的对话界面、`capabilities` 解析
-> 与长驻服务管理**尚未实现**(排期见 `docs/ROADMAP.md` 的「插件体系」节);当前版本
-> (v0.1.0)的宿主只消费动作插件。开发对话插件时可按本契约实现,并用「插件开发指南」里的
-> 模拟宿主脚本联调。
+> **宿主实现状态**:已实现。宿主解析 `capabilities` 并识别已启用且可加载的 `chat` 插件;
+> 启动时自动拉起常驻服务,在面板「对话」Tab 提供统一对话界面(流式 `delta`、`cancel`/停止、
+> 完整历史、错误/fatal/崩溃提示与重试、可编辑 system 提示词),退出时先关 stdin、2 秒宽限后按
+> PID 树强杀;不下载/不管理模型与运行时(由插件自备)。实现见 `lib/plugins/chat_service.dart`、
+> `lib/panel/chat_tab.dart`。`events` 与 `skin` 的宿主实现仍待做。
 
 ## 事件服务契约(capabilities 含 `events`)
 
@@ -419,4 +420,7 @@ FeiyangPet-Plugin-CsmarkRemover-v0.1.0-windows-x64.zip
 | 管理页 UI(插件管理) | `lib/toolbox/toolbox_panel.dart` |
 | 中转站动作按钮 | `lib/toolbox/drop_hub_view.dart` |
 | 抽屉 PDF 角标与动作目标判断 | `lib/toolbox/drop_hub_mini_shelf.dart` |
-| 能力(`capabilities`:chat / events / skin)与无输入动作 | 协议见本文对应章节;**宿主实现待做**(尚未解析 `capabilities`,无服务管理/对话界面/皮肤渲染;无输入动作按钮仍会先弹文件选择器;Drop Hub 匹配天然不包含 `accepts` 为空的动作) |
+| `capabilities` 解析、纯内容插件加载、无输入动作 | `lib/plugins/plugin_spec.dart`、`lib/toolbox/toolbox_panel.dart`(`accepts` 为空直接运行,`inputs: []`) |
+| 对话服务管理、流式状态、取消/超时/停机 | `lib/plugins/chat_service.dart` |
+| 对话界面(面板「对话」Tab) | `lib/panel/chat_tab.dart`、`lib/panel/panel_view.dart` |
+| `events` 服务管理/事件推送、`skin` 渲染 | **待实现**(协议已定稿) |

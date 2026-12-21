@@ -30,6 +30,18 @@ class PluginManifestException implements Exception {
   String toString() => reason;
 }
 
+/// 宿主认识的进程能力:需要常驻 stdio 服务入口与 `platforms` 声明。
+const Set<String> kProcessPluginCapabilities = {'chat', 'events'};
+
+/// 宿主认识的内容能力:纯数据文件,可以没有可执行入口。
+const Set<String> kContentPluginCapabilities = {'skin'};
+
+/// 宿主认识的全部能力值;未知能力一律静默忽略(向前兼容)。
+const Set<String> kKnownPluginCapabilities = {
+  ...kProcessPluginCapabilities,
+  ...kContentPluginCapabilities,
+};
+
 /// 当前宿主的平台键,如 `windows-x64`;用于挑选清单里的入口。
 String currentPlatformKey() {
   final abi = Abi.current();
@@ -193,6 +205,7 @@ class FeiyangPluginManifest {
     this.homepage,
     required this.platforms,
     required this.actions,
+    this.capabilities = const <String>{},
   });
 
   static const int supportedProtocolVersion = 1;
@@ -221,14 +234,20 @@ class FeiyangPluginManifest {
     if (!_pluginIdPattern.hasMatch(id)) {
       throw PluginManifestException('插件 id 不合法: "$id"');
     }
-    final platformsRaw = map['platforms'];
-    if (platformsRaw is! Map || platformsRaw.isEmpty) {
-      throw PluginManifestException('缺少 platforms 声明');
+    final capabilitiesRaw = map['capabilities'];
+    if (capabilitiesRaw != null && capabilitiesRaw is! List) {
+      throw PluginManifestException('capabilities 必须是字符串数组');
     }
-    final platforms = <String, PluginPlatformEntry>{
-      for (final entry in platformsRaw.entries)
-        '${entry.key}'.trim(): PluginPlatformEntry.parse(entry.value),
-    };
+    final capabilities = <String>{};
+    if (capabilitiesRaw is List) {
+      for (final capability in capabilitiesRaw) {
+        if (capability is! String) {
+          throw PluginManifestException('capabilities 必须是字符串数组');
+        }
+        final trimmed = capability.trim();
+        if (trimmed.isNotEmpty) capabilities.add(trimmed);
+      }
+    }
     final actionsRaw = map['actions'];
     if (actionsRaw != null && actionsRaw is! List) {
       throw PluginManifestException('actions 必须是数组');
@@ -236,6 +255,24 @@ class FeiyangPluginManifest {
     final actions = actionsRaw is List
         ? actionsRaw.map(PluginAction.parse).toList()
         : const <PluginAction>[];
+    final hasProcessCapability = capabilities.any(
+      kProcessPluginCapabilities.contains,
+    );
+    // 协议规则:声明进程能力(chat/events)或 actions 非空时必须有 platforms;
+    // 纯内容插件(只声明 skin 等、没有动作)允许省略 platforms 与入口。
+    final needsPlatforms = hasProcessCapability || actions.isNotEmpty;
+    final platformsRaw = map['platforms'];
+    if (platformsRaw != null && platformsRaw is! Map) {
+      throw PluginManifestException('platforms 必须是对象');
+    }
+    if (needsPlatforms && (platformsRaw is! Map || platformsRaw.isEmpty)) {
+      throw PluginManifestException('缺少 platforms 声明');
+    }
+    final platforms = <String, PluginPlatformEntry>{
+      if (platformsRaw is Map)
+        for (final entry in platformsRaw.entries)
+          '${entry.key}'.trim(): PluginPlatformEntry.parse(entry.value),
+    };
     return FeiyangPluginManifest(
       id: id,
       name: _requireString(map, 'name'),
@@ -246,6 +283,7 @@ class FeiyangPluginManifest {
       homepage: _optionalString(map, 'homepage'),
       platforms: platforms,
       actions: actions,
+      capabilities: Set<String>.unmodifiable(capabilities),
     );
   }
 
@@ -258,6 +296,21 @@ class FeiyangPluginManifest {
   final String? homepage;
   final Map<String, PluginPlatformEntry> platforms;
   final List<PluginAction> actions;
+
+  /// 清单声明的能力值(已去空白;包含宿主暂不认识的未知值,宿主按需忽略)。
+  final Set<String> capabilities;
+
+  bool hasCapability(String capability) => capabilities.contains(capability);
+
+  /// 是否声明了任一进程能力(chat / events)。
+  bool get hasProcessCapability =>
+      capabilities.any(kProcessPluginCapabilities.contains);
+
+  /// 是否必须声明当前平台入口:有动作或声明了进程能力。
+  bool get requiresPlatformEntry => actions.isNotEmpty || hasProcessCapability;
+
+  /// 纯内容插件(如只有 skin、没有动作):落盘即合法,不要求平台入口。
+  bool get isContentOnly => !requiresPlatformEntry;
 }
 
 /// 一个已发现(或已损坏)的插件目录。
@@ -317,6 +370,17 @@ class FeiyangPlugin {
       );
     }
     final entry = manifest.platforms[platformKey];
+    if (entry == null && !manifest.requiresPlatformEntry) {
+      // 纯内容插件(如皮肤包):没有 platforms / 入口也能加载为可用内容。
+      return FeiyangPlugin._(
+        directory: directory,
+        id: manifest.id,
+        status: PluginStatus.ok,
+        platformKey: platformKey,
+        manifest: manifest,
+        statusReason: null,
+      );
+    }
     if (entry == null) {
       return FeiyangPlugin._(
         directory: directory,
@@ -353,13 +417,14 @@ class FeiyangPlugin {
   /// 清单;badManifest(且缺清单/解析失败)时为 null。
   final FeiyangPluginManifest? manifest;
 
-  /// 当前平台匹配的入口;仅 [PluginStatus.ok] 时非空。
+  /// 当前平台匹配的入口;进程型插件在 [PluginStatus.ok] 时非空,纯内容插件可为空。
   final PluginPlatformEntry? platformEntry;
   final PluginStatus status;
   final String platformKey;
   final String? statusReason;
 
-  bool get isLoadable => status == PluginStatus.ok && platformEntry != null;
+  /// 清单有效且可用。进程型插件一定有 [platformEntry];纯内容插件(皮肤包)可为空。
+  bool get isLoadable => status == PluginStatus.ok;
   String get displayName => manifest?.name ?? id;
   String? get description => manifest?.description;
   String? get version => manifest?.version;
