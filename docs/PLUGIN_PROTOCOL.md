@@ -60,31 +60,43 @@
 | `version` | ✅ | 任意非空字符串,建议 semver |
 | `description` / `author` / `license` / `homepage` | — | 展示用 |
 | `capabilities` | — | 能力数组,见「能力声明 capabilities」;缺省为纯动作插件 |
-| `platforms` | ✅ | 键为 `<os>-<arch>`:`windows-x64`、`windows-arm64`、`linux-x64`…宿主按自身平台取用 |
-| `platforms.<k>.entry` | ✅ | 插件目录内的**相对路径**(正斜杠);绝对路径、盘符、`..` 一律拒绝 |
+| `platforms` | 进程型 ✅ / 纯内容型 — | 键为 `<os>-<arch>`:`windows-x64`、`windows-arm64`、`linux-x64`…宿主按自身平台取用。声明了进程能力(`chat`/`events`)或 `actions` 非空时必填;只声明内容能力(`skin`)且无 `actions` 时可省略 |
+| `platforms.<k>.entry` | 进程型 ✅ | 插件目录内的**相对路径**(正斜杠);绝对路径、盘符、`..` 一律拒绝 |
 | `platforms.<k>.entryArgs` | — | 传给入口的固定参数 |
 | `actions` | — | 动作数组;为空则插件只在管理页展示,不出现在文件操作入口 |
 | `actions[].id` | ✅ | 同 `id` 规则 |
 | `actions[].title` | ✅ | 按钮文案 |
-| `actions[].accepts` | — | 接受的条目:`*`(任意文件)、`directory`(文件夹)、`*.pdf`(扩展名)、精确文件名 |
+| `actions[].accepts` | — | 接受的条目:`*`(任意文件)、`directory`(文件夹)、`*.pdf`(扩展名)、精确文件名;**省略或空数组 = 无输入动作(命令)**,见「运行契约:动作」 |
+| `skin` | — | `capabilities` 含 `skin` 时的立绘映射,见「皮肤能力」 |
 
 宿主加载失败的降级:缺文件/JSON 损坏/字段非法 → **清单无效**(展示原因);平台未声明 →
 **不支持的平台**;入口文件不存在 → **清单无效**。三种状态都不影响宿主运行。
 
 ## 能力声明 capabilities
 
-`plugin.json` 的可选字段 `capabilities` 是一个字符串数组,用于声明「动作」之外的能力。
-缺省或空数组即普通动作插件,与现有插件完全兼容。
+`plugin.json` 的可选字段 `capabilities` 是一个字符串数组,声明「动作」之外的插件能力。
+缺省或空数组即普通动作插件,与现有插件完全兼容。能力分两类:
 
-| 能力值 | 含义 | 宿主接入 |
-|---|---|---|
-| `chat` | 对话后端:常驻服务,接收消息并流式返回回复 | 宿主检测到**已启用且可加载**的 `chat` 插件时提供对话入口;界面与服务管理待宿主实现(见「对话服务契约」) |
+- **进程能力**(`chat`、`events`):宿主会启动一个常驻服务进程,需要 `platforms.<os-arch>.entry`。
+- **内容能力**(`skin`):纯数据文件,不需要可执行入口,`platforms`/`entry` 可省略。
+
+| 能力值 | 类别 | 含义 | 宿主接入 |
+|---|---|---|---|
+| `chat` | 进程服务 | 对话后端:接收消息并流式返回回复 | 宿主检测到**已启用且可加载**的 `chat` 插件时提供对话入口;界面与服务管理待宿主实现(见「对话服务契约」) |
+| `events` | 进程服务 | 事件钩子:接收宿主生命周期事件,可让桌宠冒气泡等 | 待宿主实现(见「事件服务契约」) |
+| `skin` | 内容包 | 皮肤/立绘包:提供 10 个姿态的立绘文件替换内置皮肤 | 待宿主实现(见「皮肤能力」) |
 
 - 未知的能力字符串宿主要**静默忽略**(向前兼容),插件仍按动作插件规则加载。
 - `capabilities` 必须是字符串数组;类型不对(非数组、元素非字符串)视为清单无效。
-- 声明了 `chat` 的插件,其 `entry` 是**常驻服务入口**,启动方式见「对话服务契约」
-  (不带 `--request`);它仍可同时声明 `actions`,按动作插件规则照常运行。
-- 能力可以组合,宿主只按自己认识的能力值行事。
+- **`platforms` 必填规则**:声明了任一进程能力(`chat`/`events`)或 `actions` 非空时必须提供
+  `platforms` 且当前平台的 `entry` 文件必须存在;只声明内容能力(`skin`)且没有 `actions` 时
+  可以省略 `platforms` 与入口。
+- 声明进程能力的插件,其 `entry` 是**常驻服务入口**(见各自契约,不带 `--request`);
+  仍可同时声明 `actions`,按动作插件规则照常运行。
+- 能力可以组合;同一入口同时声明 `chat` 与 `events` 时,宿主只启动一个进程并复用同一 stdin/stdout
+  通道。宿主只按自己认识的能力值行事。
+- **暂不规划**:台词包(`lines`)。内置台词是宿主代码常量并带时段/久坐关键词过滤,自定义台词包
+  需要宿主先重构台词数据源且覆盖语义复杂,仅在此登记,不定义契约。
 
 对话类插件的最小清单:
 
@@ -128,6 +140,15 @@
 - `outputDir` 目前恒为 null;动作约定输出路径(如输入文件旁的 `cleaned/`),
   并通过 `result.outputs` 告知宿主。
 - `params` 里可以有动作自定义的额外键;宿主不解释,只透传。
+
+### 无输入动作(命令)
+
+`actions[].accepts` **省略或为空数组**时,该动作是**无输入的命令**:宿主只在「插件管理」卡片上
+显示按钮,点击后不弹文件选择器,直接以 `params.inputs: []` 启动;它不会出现在 Drop Hub 的
+文件匹配里。适合「一键执行」类工具(清理缓存、打开日志目录等)。其余契约(请求文件、NDJSON
+事件、超时)与普通动作完全相同。
+
+> 宿主当前版本(v0.1.0)的动作按钮仍会先弹文件选择器,需按本约定调整;实现见 `docs/ROADMAP.md`。
 
 ### stdout 事件(NDJSON,每行一个 JSON,UTF-8,写后立即 flush)
 
@@ -245,6 +266,114 @@
 > (v0.1.0)的宿主只消费动作插件。开发对话插件时可按本契约实现,并用「插件开发指南」里的
 > 模拟宿主脚本联调。
 
+## 事件服务契约(capabilities 含 `events`)
+
+事件类插件也是**常驻 stdio NDJSON 服务**:启动、就绪、`fatal`、日志写 stderr、停机(关 stdin
+→插件清理子进程→2 秒后强杀)、不套用动作契约的 10 分钟超时等规则**与「对话服务契约」相同**。
+区别是:宿主不向它发 `chat`,而是推送宿主生命周期事件;插件可用 `say` 让桌宠冒气泡。
+
+### 事件总表
+
+方向「宿主 → 插件」(stdin):
+
+| event | 字段 | 说明 |
+|---|---|---|
+| `host_event` | `name`、`data`(对象)、可选 `ts`(ISO 8601 时间) | 宿主通知一个已发生的生命周期事件;`data` 字段见下方「宿主事件清单」 |
+
+方向「插件 → 宿主」(stdout):
+
+| event | 字段 | 说明 |
+|---|---|---|
+| `ready` | 可选 `info`(对象) | 服务就绪,可以开始接收 `host_event` |
+| `say` | `text`(必填)、可选 `durationMs`(默认 4000,宿主按 1000–15000 夹取)、可选 `highlight`(bool,默认 false)、可选 `allowWhenSilent`(bool,默认 false) | 让桌宠冒一句话气泡(走宿主现有提示气泡通道)。`highlight` 为 true 时气泡高亮;`allowWhenSilent` 为 false 时静音模式下不显示 |
+| `error` | `message`、可选 `id` | 服务级错误(非致命),宿主可展示在插件状态里 |
+| `fatal` | `message` | 服务无法工作,宿主展示后停止进程,等用户处理后重试 |
+
+约定:
+
+- **克制发言**:同一插件不要连续发 `say`(建议间隔 ≥ 10 秒);宿主可对 `say` 限流或丢弃。
+- **气泡文案要短**:`say` 的 `text` 显示在 240×320 桌宠窗口的气泡里(可用宽约 208px),建议不超过
+  约 40 个汉字(至多 2–3 行);宿主不保证超长文本完整显示。
+- 宿主不等待插件对 `host_event` 的回应;插件处理失败可发 `error`,不影响宿主。
+- 宿主可能新增事件名与字段;插件必须忽略不认识的事件名与字段(向前兼容)。
+- 与 `chat` 相同:stdout 只放协议事件、日志写 stderr、UTF-8、逐行 flush。
+- 同一入口同时声明 `chat` 与 `events` 时,宿主只启动一个进程、复用同一条 stdin/stdout 通道
+  (两类事件都可能出现在 stdout,按 `event` 分发)。
+
+### 宿主事件清单(v1 稳定承诺)
+
+| `name` | 触发时机 | `data` 字段 |
+|---|---|---|
+| `app_start` | 应用启动并完成校历同步后,一次 | `timeSlot`(`morning`/`noon`/`afternoon`/`evening`/`lateNight`)、`isExamWeek`(bool)、`holidayKey`(可空)、`holidayGreeting`(可空) |
+| `day_change` | 分钟轮询发现本地日期变化、校历同步后 | `date`(`YYYY-MM-DD`)、`isExamWeek`、`holidayKey`、`holidayGreeting` |
+| `focus_started` | 番茄钟开始专注 | `focusMinutes`、`restMinutes`、`rounds`、`todayMinutes` |
+| `focus_finished` | 专注倒计时结束、进入休息 | 同上 |
+| `rest_finished` | 休息倒计时结束 | 同上 |
+| `focus_stopped` | 用户手动结束本轮专注 | 同上 |
+| `course_reminder` | 上课前 15 分钟内首次提醒 | `courseName`、可选 `teacher`、可选 `location`、`startSection`、`endSection`、`startsAt`(ISO 8601)、`endsAt`(ISO 8601)、`remainingMinutes` |
+| `file_dropped` | 文件拖到桌宠并暂存成功 | `count`、`paths`(字符串数组) |
+
+可见性说明(沿用宿主现有触发条件):`course_reminder` 与 `file_dropped` 只在桌宠可见且不在面板态
+时产生(隐藏 / 全屏暂隐 / 面板打开期间不发);`focus_*` 不受面板态影响;`app_start` 只发一次;
+`day_change` 在跨过本地午夜后的分钟轮询里检测,可能在 00:00–00:01 之间到达。
+
+> **宿主实现状态**:事件服务与 `events` 能力同样属于已定稿、**宿主尚未实现**的接口
+> (`capabilities` 解析、服务管理、事件推送都待做);`say` 对应的宿主气泡通道
+> (`PetDirector.sayNotice`)已存在。
+
+## 皮肤能力(capabilities 含 `skin`)
+
+皮肤是**纯内容插件**:不需要可执行入口(可不写 `platforms`/`entry`),宿主读取插件目录里的
+图片替换内置立绘。协议 v1 的皮肤只覆盖**桌宠 10 个姿态立绘**;表情(`expr`)与全身立绘
+(`figure`)宿主暂未使用,不在本能力定义内。
+
+### 清单字段 `skin`
+
+```json
+{
+  "protocolVersion": 1,
+  "id": "my_skin",
+  "name": "示例皮肤",
+  "version": "0.1.0",
+  "description": "给飞扬娘换一套立绘",
+  "capabilities": ["skin"],
+  "skin": {
+    "poses": {
+      "stand":    { "file": "pose/stand.webp", "dark": "pose/stand_dark.webp" },
+      "smile":    { "file": "pose/smile.webp", "dark": "pose/smile_dark.webp" },
+      "coffee":   { "file": "pose/coffee.webp" },
+      "thumbsup": { "file": "pose/thumbsup.webp", "dark": "pose/thumbsup_dark.webp" }
+    }
+  }
+}
+```
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `skin.poses` | ✅ | 对象:键为姿态名,值为 `{ "file": "...", "dark": "..." }`;至少提供 1 个姿态 |
+| `poses.<姿态>.file` | ✅ | 浅色主题用的图片,插件目录内相对路径(同 `entry` 的防逃逸校验) |
+| `poses.<姿态>.dark` | — | 深色主题用的图片;省略时回退 `file`。宿主默认主题是深色,建议同时提供 |
+
+- 姿态名取值:`stand` `smile` `thumbsup` `salute` `cool` `lively` `coffee` `wink` `angry` `shocked`
+  (对应中文:站立/微笑/点赞/敬礼/酷/挥手/咖啡/眨眼/生气/震惊)。不认识的键宿主忽略。
+- **缺失回退**:未声明的姿态、文件缺失或解码失败的姿态,宿主回退内置立绘;插件停用或移除后
+  整体回退内置。因此皮肤可以只替换部分姿态。
+- **同一时间只应用一个皮肤**:宿主在插件管理页让用户选择当前皮肤(待实现);未选择时使用内置皮肤。
+- 皮肤不修改内置资产(`assets/mascot/` 仍由 `tool/gen_mascot.py` 生成);宿主运行时直接从插件
+  目录读取图片。
+
+### 素材要求(建议;宿主不做强制校验)
+
+- 透明背景 PNG / WebP;背景必须透明。
+- 角色底对齐、裁掉多余透明区域;各姿态人物在画面中的比例一致。
+- 建议像素高度 360–720px(参考内置:站立 172×360、点赞 360×720、酷 274×480);整套皮肤总大小
+  建议 ≤ 2MB。
+- 命中分区提示:桌宠的摸头/戳脸/身体判定按立绘高度比例计算(顶部 28% 为头、52% 以上为身体),
+  构图差异过大会影响点击判定,请让角色在画面中的位置与内置立绘接近。
+
+> **宿主实现状态**:`skin` 能力、清单校验放宽(纯内容插件可无 `platforms`)、本地图片渲染与
+> 皮肤选择界面均为**待实现**。
+
 ## 打包与分发
 
 插件 zip 的布局(**顶层必须有 id 同名目录**,解压后 `plugin.json` 落在二级):
@@ -272,4 +401,4 @@ FeiyangPet-Plugin-CsmarkRemover-v0.1.0-windows-x64.zip
 | 扫描发现、启停持久化、动作匹配、运行编排 | `lib/plugins/plugin_registry.dart` |
 | 管理页 UI | `lib/toolbox/toolbox_panel.dart`(插件管理) |
 | 中转站动作按钮 | `lib/toolbox/drop_hub_view.dart` |
-| 对话能力(`capabilities: ["chat"]`) | 协议见本文「对话服务契约」;**宿主实现待做**(尚未解析 capabilities、无对话界面/服务管理) |
+| 能力(`capabilities`:chat / events / skin)与无输入动作 | 协议见本文对应章节;**宿主实现待做**(尚未解析 `capabilities`,无服务管理/对话界面/皮肤渲染;无输入动作按钮仍会先弹文件选择器) |

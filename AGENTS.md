@@ -97,9 +97,11 @@ website/               官网介绍页：静态单文件 HTML（与云上飞扬�
   含 11 项 `pet.*Enabled` 行为开关、`oncePerDay` 规则触发记忆键前缀 `pet.ruleDate.` 与 `plugin.disabled.*` 插件停用键）；课表与暂存路径存本地 JSON。除教务登录外不联网，不上报任何数据。
 - **本地插件（壳外工具）**：去水印等非核心重体积功能是进程外插件，目录约定与运行契约见
   `docs/PLUGIN_PROTOCOL.md`（取舍见 ADR-018），插件开发上手、示例与联调见 `docs/PLUGIN_DEV_GUIDE.md`。
-  协议已定义可选 `capabilities` 字段（首个能力 `chat` = 常驻 stdio NDJSON 对话后端，契约见协议
-  「对话服务契约」，ADR-019）；**宿主尚未解析 capabilities 也未实现对话界面/服务管理**，本轮只落
-  协议与文档。插件装在 `%APPDATA%\feiyang\Feiyang Pet\plugins`，
+  协议已定义可选 `capabilities` 字段：进程能力 `chat`（对话后端）/`events`（事件钩子）与内容能力
+  `skin`（皮肤立绘包），以及 `actions[].accepts` 留空的无输入动作；契约见协议对应章节与
+  `docs/PLUGIN_DEV_GUIDE.md`（ADR-019/020）。**宿主尚未解析 capabilities，也未实现对话界面、
+  事件推送、服务管理、皮肤渲染与无输入动作按钮**，目前只落了规范与文档。插件装在
+  `%APPDATA%\feiyang\Feiyang Pet\plugins`，
   基础包与安装包**不内置任何插件**；`lib/toolbox/drop_hub_service.dart` 不再持有任何 worker 逻辑，
   插件进程统一由 `PluginService` 管理并在退出时取消。新增插件放 `plugins/<id>/`，worker 若是
   PyInstaller 产物必须过 x64 PE 校验（`build_worker.ps1` 内建，ARM64 机器要显式用 x64 Python）；

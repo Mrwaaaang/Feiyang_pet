@@ -260,3 +260,22 @@ Python 架构，在 ARM64 设备上会静默产出无法在 x64 机器运行的 
 **权衡**：接口先行意味着在宿主实现之前无法端到端验证，只能按文档用模拟宿主脚本联调；实现时若契约需调整，按协议版本演进。旧版宿主无视未知字段：chat 插件在旧宿主里只会作为无动作插件显示卡片，不影响现有功能。
 
 **验证**：纯文档变更，无代码改动；对示例 `plugin.json` 与 NDJSON 事件做 JSON 解析抽检、`PLUGIN_PROTOCOL.md` 与 `PLUGIN_DEV_GUIDE.md` 事件/字段名逐一对照、相对链接存在性检查（记录见 `docs/ROADMAP.md`「插件体系」节）。
+
+## ADR-020 扩展插件能力规范：events 事件服务、skin 内容包与无输入动作
+
+**背景**：对话能力协议（ADR-019）定稿后，插件协议还只有「动作」与「对话」两类能力。用户希望先把其他类型的插件规范写好，方便以后开发。经代码探索确认宿主已有可承接的接缝：桌宠生命周期事件集中在 `PetShell`，气泡通道 `PetDirector.sayNotice` 现成（但托盘无通知 API、右键菜单 8 行已满，均不承诺）；立绘是 10 个 `MascotPose` 枚举 + 单一图片加载入口（`MascotWidget` → `FloatingMascot`），皮肤包可只替换部分姿态；动作按钮目前总会弹文件选择器，适合补「无输入命令」约定；台词是 Dart 静态常量 + 关键词过滤 + 规则内联文案，自定义台词包需先重构宿主。
+
+**决定**：
+- 能力分两类写入 `docs/PLUGIN_PROTOCOL.md`：**进程能力**（`chat`、`events`，需要 `platforms.entry`）与**内容能力**（`skin`，纯数据可省略 `platforms`）；`platforms` 必填规则同步调整（只声明内容能力且无 `actions` 时可省略）。
+- **`events` 事件服务**：复用对话服务的常驻 stdio NDJSON 生命周期（`ready`/`fatal`、日志走 stderr、EOF 停机、不套用动作契约的 10 分钟超时）；宿主→插件 `host_event{name,data,ts?}`，插件→宿主 `say{text,durationMs,highlight,allowWhenSilent}`（走现有提示气泡通道）与 `error`/`fatal`。v1 稳定承诺 8 个事件：`app_start`、`day_change`、`focus_started`、`focus_finished`、`rest_finished`、`focus_stopped`、`course_reminder`（结构化字段）、`file_dropped`；未知事件名/字段向前兼容；`say` 约束文案长度（约 40 汉字）与频率（建议 ≥10 秒）。
+- **`skin` 皮肤（立绘）包**：清单 `skin.poses.<姿态> = {file, dark?}`，键为 10 个姿态名；缺省/缺失/解码失败回退内置立绘；同一时间只应用一个皮肤；素材规格（透明底、底对齐、360–720px、整包建议 ≤2MB、命中区提示）为建议而非强校验；不修改内置 `assets/mascot/`（仍由 `gen_mascot.py` 生成）。
+- **无输入动作**：`actions[].accepts` 省略或空数组 = 命令按钮，只在插件管理卡片显示，点击直接以 `params.inputs: []` 运行，不进 Drop Hub 匹配。
+- **台词包（`lines`）仅登记为「暂不规划」**，不定义契约（需先重构 `PetLines` 数据源，且规则内联文案无法覆盖）。
+- `docs/PLUGIN_DEV_GUIDE.md` 同步：概览表、字段/契约速查、事件插件 Python 骨架、皮肤包清单/目录/素材规格、状态表（各能力宿主实现待做）。
+- 本轮仍为**纯文档/规范**，不改宿主代码；`capabilities` 解析、服务管理、皮肤渲染、无输入动作按钮调整均待后续实现。
+
+**理由**：先把可承接的能力边界定清楚，后续宿主实现与第三方插件才有依据；事件服务与皮肤包成本低、价值明确；`lines` 需要宿主重构，不硬写空契约。
+
+**权衡**：`course_reminder`/`file_dropped` 仅在桌宠可见且非面板态产生，需在文档写明；`say` 受气泡优先级仲裁与静音开关影响，插件不保证一定显示；皮肤只覆盖 10 姿态（`expr`/`figure` 宿主暂未消费，不纳入）；协议事件字段与宿主现实现存在差异（`course_reminder` 现 payload 只有文本，结构化字段待实现时补齐）。
+
+**验证**：纯文档自检——示例 `plugin.json`/NDJSON 可解析、Python 骨架可编译、事件/字段名跨两份文档一致、相对链接存在；记录见 `docs/ROADMAP.md`「插件体系」节。

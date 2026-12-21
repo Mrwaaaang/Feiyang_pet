@@ -10,8 +10,11 @@ stdout NDJSON。插件安装是纯本地的(解压到目录),宿主不联网下�
 
 | 形态 | 声明方式 | 做什么 | 宿主接入 |
 |---|---|---|---|
-| **动作型**(默认) | 清单里的 `actions` | 一次性文件批处理:输入文件 → 输出结果 | 「工具箱 → 插件管理」动作按钮;Drop Hub 里对暂存文件出按钮。参考实现 `plugins/csmark_remover/` |
+| **动作型**(默认) | 清单里的 `actions` | 一次性文件批处理:输入文件 → 输出结果(`accepts` 留空 = 无输入命令) | 「工具箱 → 插件管理」动作按钮;Drop Hub 里对暂存文件出按钮。参考实现 `plugins/csmark_remover/` |
 | **对话型** | `capabilities: ["chat"]` | 常驻服务:接收对话消息并流式返回回复 | **协议已定稿,宿主尚未实现**(见 [协议](PLUGIN_PROTOCOL.md)「对话服务契约」与本文第 5 节) |
+| **事件型** | `capabilities: ["events"]` | 常驻服务:接收宿主生命周期事件,可让桌宠冒气泡(`say`) | **协议已定稿,宿主尚未实现**(协议「事件服务契约」、本文第 6 节) |
+| **皮肤包** | `capabilities: ["skin"]` | 纯内容包(无进程):替换 10 个姿态的立绘文件 | **协议已定稿,宿主尚未实现**(协议「皮肤能力」、本文第 7 节) |
+| **台词包** | — | 自定义台词 | **暂不规划**:台词是宿主代码常量并带关键词过滤,需先重构宿主;仅在协议里登记 |
 
 插件目录:
 
@@ -97,10 +100,14 @@ onedir 构建 → **PE 机器类型校验(必须 x64,0x8664)** → 组装 zip + 
 
 完整字段语义见 [PLUGIN_PROTOCOL.md](PLUGIN_PROTOCOL.md)「清单 plugin.json」。要点:
 
-- 必填:`protocolVersion`(=1)、`id`、`name`、`version`、`platforms`。
+- 必填:`protocolVersion`(=1)、`id`、`name`、`version`;`platforms` 仅在进程型插件
+  (声明 `chat`/`events` 或 `actions` 非空)时必填——纯内容包(`skin` 且无 `actions`)可省略
+  `platforms` 与入口。
 - `platforms.<os-arch>.entry` 必须是**插件目录内的相对路径**(正斜杠,拒绝绝对路径、盘符、`..`)。
-- `actions[].accepts` 取值:`*`(任意文件)、`directory`(文件夹)、`*.pdf`(扩展名,不区分大小写)、精确文件名。
-- `capabilities` 是可选字符串数组,目前只定义了 `chat`(见第 5 节)。
+- `actions[].accepts` 取值:`*`(任意文件)、`directory`(文件夹)、`*.pdf`(扩展名,不区分大小写)、
+  精确文件名;**省略或空数组 = 无输入动作(命令)**,见 3.4。
+- `capabilities` 是可选字符串数组:`chat`(第 5 节)、`events`(第 6 节)、`skin`(第 7 节);
+  未知值宿主忽略,类型非法按清单无效处理。`skin` 能力另有顶层 `skin` 字段(见 7.1)。
 - 解析是 fail-fast:任何字段非法整个插件显示「清单无效」并给出原因(不会半加载)。
 
 ## 3. 运行契约速查
@@ -125,6 +132,23 @@ stderr 只在「没有 result 且非 0 退出」时展示。
 
 stdin/stdout 双向 NDJSON:`ready` → 循环(`chat` → `delta`×N → `chat_done`/`error`)→
 stdin EOF 时清理子进程退出。
+
+### 3.3 事件型(宿主待实现,接口已定稿,见第 6 节)
+
+```
+<插件目录>/<entry> [entryArgs…]          ← 不带 --request,常驻
+```
+
+与对话型的进程/生命周期规则相同,但方向是:宿主往 stdin 发
+`{"event":"host_event","name":"<事件名>","data":{…}}`;插件往 stdout 回 `ready` / `say`
+(桌宠气泡:`text` + 可选 `durationMs`/`highlight`/`allowWhenSilent`)/ `error` / `fatal`。
+事件名与 `data` 字段见协议「事件服务契约」。
+
+### 3.4 无输入动作(宿主待实现,已定稿)
+
+`actions[].accepts` 省略或为空数组 → 该动作是**无输入命令**:宿主只在插件管理卡片上出按钮,
+点击直接运行(`params.inputs: []`),不弹文件选择器、不进 Drop Hub 匹配。其余同 3.1。
+宿主 v0.1.0 的按钮仍会先弹文件选择器,待宿主按约定调整。
 
 ## 4. 本地联调(动作插件)
 
@@ -298,7 +322,120 @@ except subprocess.TimeoutExpired:
 逐项检查:有 `ready`、`delta` 拼起来等于完整回复、恰好一条 `chat_done`、`cancel` 有响应、
 关 stdin 后进程退出且无残留子进程。
 
-## 6. 打包与分发
+## 6. 事件/提醒插件开发(`capabilities: ["events"]`)
+
+> 状态:协议已定稿,宿主尚未实现(与第 5 节对话能力同批待做)。可按契约先写、用模拟宿主联调。
+
+### 6.1 契约要点(详见协议「事件服务契约」)
+
+1. 清单加 `"capabilities": ["events"]`;入口是常驻服务(与对话插件相同的启动/就绪/停机规则:
+   不带 `--request`、`ready`/`fatal`、stdout 只放 JSON 行、日志走 stderr、stdin EOF 时清理子进程退出)。
+2. 宿主推事件:`{"event":"host_event","name":"focus_finished","data":{…},"ts":"…"}`;无需回应。
+   宿主可能新增事件名/字段,不认识的直接忽略。
+3. 要提醒用户就发 `{"event":"say","text":"…","durationMs":4000,"highlight":false}`;`text` 控制在
+   约 40 个汉字内(240×320 桌宠窗气泡只放得下 2–3 行);静音模式下默认不显示,除非
+   `allowWhenSilent: true`。别刷屏(建议间隔 ≥ 10 秒)。
+4. 宿主当前承诺的事件:`app_start`、`day_change`、`focus_started`、`focus_finished`、
+   `rest_finished`、`focus_stopped`、`course_reminder`、`file_dropped`(字段见协议表)。
+
+### 6.2 最小事件插件骨架(Python)
+
+```python
+#!/usr/bin/env python3
+"""事件插件示例:番茄钟结束时让桌宠冒一句话。"""
+import json, sys
+
+def emit(payload: dict) -> None:
+    print(json.dumps(payload, ensure_ascii=False), flush=True)
+
+def main() -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    emit({"event": "ready"})
+    for line in sys.stdin:                 # EOF = 宿主在停机
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(ev, dict) or ev.get("event") != "host_event":
+            continue
+        name, data = ev.get("name"), ev.get("data") or {}
+        if name == "focus_finished":
+            emit({"event": "say",
+                  "text": f"专注完成了,已经 {data.get('todayMinutes', 0)} 分钟啦,起来休息一下~",
+                  "durationMs": 6000, "highlight": True})
+        elif name == "course_reminder":
+            emit({"event": "say",
+                  "text": f"下节课:{data.get('courseName', '')} {data.get('remainingMinutes', '')} 分钟后开始"})
+        # 不认识的事件名 / 字段:忽略
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+
+联调方式同 5.4:用模拟宿主脚本往 stdin 写
+`{"event":"host_event","name":"focus_finished","data":{"todayMinutes":50}}`,看 stdout 是否回 `say`;
+再关 stdin 看进程是否干净退出。
+
+## 7. 皮肤(立绘)包开发(`capabilities: ["skin"]`)
+
+> 状态:协议已定稿,宿主尚未实现皮肤能力解析与渲染。皮肤是纯内容包,不需要可执行文件。
+
+### 7.1 清单
+
+```json
+{
+  "protocolVersion": 1,
+  "id": "my_skin",
+  "name": "示例皮肤",
+  "version": "0.1.0",
+  "description": "给飞扬娘换一套立绘",
+  "capabilities": ["skin"],
+  "skin": {
+    "poses": {
+      "stand":  { "file": "pose/stand.webp", "dark": "pose/stand_dark.webp" },
+      "smile":  { "file": "pose/smile.webp", "dark": "pose/smile_dark.webp" },
+      "coffee": { "file": "pose/coffee.webp" }
+    }
+  }
+}
+```
+
+- 姿态名(10 个):`stand`(站立)· `smile`(微笑)· `thumbsup`(点赞)· `salute`(敬礼)· `cool`(酷)·
+  `lively`(挥手)· `coffee`(咖啡)· `wink`(眨眼)· `angry`(生气)· `shocked`(震惊);未提供的姿态
+  宿主回退内置立绘,所以可以只替换你要改的几个。
+- 每个姿态:`file`(浅色主题,必填)、`dark`(深色主题,可选;缺省回退 `file`)。宿主默认主题是深色,
+  建议两份都给。
+- 路径必须是插件目录内相对路径(不能绝对路径/盘符/`..`;与 `entry` 同样的防逃逸校验)。
+
+### 7.2 目录与打包(zip)
+
+```
+FeiyangPet-Plugin-MySkin-v0.1.0.zip
+└── my_skin/
+    ├── plugin.json
+    └── pose/
+        ├── stand.webp
+        ├── stand_dark.webp
+        └── …
+```
+
+纯内容包没有 `platforms`/构建脚本,直接压缩目录即可,不需要 PE 校验。
+
+### 7.3 素材规格(建议)
+
+- 透明背景 PNG / WebP;角色底对齐、裁掉多余透明边;各姿态人物比例一致。
+- 高度约 360–720px(参考内置:站立 172×360、点赞 360×720、酷 274×480);整套建议 ≤ 2MB。
+- 桌宠的摸头/戳脸/身体判定按立绘高度比例计算(上 28% 为头、52% 以上为身体),构图与内置差别
+  太大将影响点击判定。
+- 不要修改仓库 `assets/mascot/`(生成物,由 `tool/gen_mascot.py` 生成);皮肤全部放在插件目录。
+
+## 8. 打包与分发
 
 - 构建产物:PyInstaller `--onedir` 可执行目录(参考 `plugins/csmark_remover/build_worker.ps1`)。
 - **架构校验**:插件可执行文件必须是 x64 PE(`0x8664`);打包脚本里做 PE 机器类型检查
@@ -310,7 +447,7 @@ except subprocess.TimeoutExpired:
   插件目录的约定子目录;插件启动时检查缺失并发 `fatal`。
 - 清单里可写 `homepage` 指向插件说明/发布页。
 
-## 7. 常见坑
+## 9. 常见坑
 
 - **管道编码**:Python 在管道下按系统 locale(中文 Windows=GBK)输出,中文事件会乱码。
   启动时 `stream.reconfigure(encoding="utf-8")`(本例已做)。
@@ -320,14 +457,22 @@ except subprocess.TimeoutExpired:
 - **action 加了 `--request` 忘记解析**:请求文件是 UTF-8 JSON,路径可能是中文,按 UTF-8 读。
 - **超时**:动作插件 10 分钟一刀切;长任务按文件粒度发 `progress` 让用户能取消。
 - **入口路径**:必须相对插件目录;`..`、绝对路径会被清单校验拒绝。
-- **对话服务的子进程**:用户按 Ctrl+C 或宿主强杀时,记得先关掉 llama-server 之类子进程。
+- **对话/事件服务的子进程**:用户按 Ctrl+C 或宿主强杀时,记得先关掉 llama-server 之类子进程。
+- **事件插件的 `say` 刷屏**:宿主可能限流/丢弃;控制频率与文案长度。
+- **皮肤路径**:沿用 `file`/`dark` 相对插件目录的路径,别写绝对路径;只改插件目录,别碰
+  `assets/mascot/`(脚本生成物)。
 
-## 8. 当前状态与路线
+## 10. 当前状态与路线
 
 | 能力 | 协议 | 宿主实现 |
 |---|---|---|
 | 动作型(`actions`,一次性文件工具) | 已定稿 | **已实现**(v0.1.0) |
+| 无输入动作(`accepts` 省略/空) | 已定稿(协议「无输入动作」) | **待实现**:宿主动作按钮当前仍会先弹文件选择器 |
 | 对话型(`capabilities: ["chat"]`) | 已定稿(本文第 5 节 + 协议「对话服务契约」) | **待实现**:capabilities 解析、对话界面、长驻服务管理与启停;排期见 `docs/ROADMAP.md` |
+| 事件型(`capabilities: ["events"]`) | 已定稿(本文第 6 节 + 协议「事件服务契约」) | **待实现**:宿主事件推送、服务管理、气泡回调(气泡通道 `sayNotice` 已存在) |
+| 皮肤包(`capabilities: ["skin"]`) | 已定稿(本文第 7 节 + 协议「皮肤能力」) | **待实现**:清单校验放宽、本地图片渲染与皮肤选择界面 |
+| 台词包(`lines`) | **暂不规划**(仅登记) | — |
 
-宿主实现对话能力时,会按 [PLUGIN_PROTOCOL.md](PLUGIN_PROTOCOL.md) 的契约解析
-`capabilities`、管理 `chat` 服务进程并在面板接入统一对话界面;已按本指南开发的插件无需改动。
+宿主实现这些能力时,会按 [PLUGIN_PROTOCOL.md](PLUGIN_PROTOCOL.md) 的契约解析
+`capabilities`、管理常驻服务进程、接入对话界面 / 事件推送 / 皮肤渲染;已按本指南开发的插件
+无需改动。
