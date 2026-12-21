@@ -20,6 +20,7 @@ import 'drop_hub_view.dart';
 import 'network_diag_service.dart';
 import 'toolbox_models.dart';
 import 'toolbox_service.dart';
+import 'tubatu_catalog.dart';
 
 class ToolboxPanel extends StatefulWidget {
   const ToolboxPanel({
@@ -415,7 +416,11 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
 
   Widget _toolRow(ToolboxItem item) => FyActionRow(
     item.name,
-    meta: !item.isOfficialSource
+    meta: item.tags.contains(kTubatuCatalogTag)
+        ? (item.isOfficialSource
+              ? kTubatuCatalogTag
+              : '$kTubatuCatalogTag · 第三方来源')
+        : !item.isOfficialSource
         ? '第三方来源'
         : item.isOpenSource
         ? '开源'

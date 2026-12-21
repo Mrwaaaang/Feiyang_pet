@@ -1,7 +1,14 @@
 enum ToolboxCategory {
   system('装机与启动盘', 'Windows 原版镜像、PE 与启动盘工具'),
   runtimes('常用运行库', 'VC++、DirectX、.NET 与 Java 等运行环境'),
-  software('实用软件', '压缩、文件搜索、卸载与硬件检测工具'),
+  software('实用软件', '压缩、文件搜索、卸载与日常效率工具'),
+  cpu('处理器工具', '图吧收录：频率、温度、跑分与稳定性工具'),
+  memory('内存工具', '图吧收录：内存 SPD、时序、稳定性与内存盘'),
+  gpu('显卡工具', '图吧收录：显卡信息、驱动清理与视频解码检测'),
+  storage('硬盘工具', '图吧收录：硬盘 SMART、测速、分区与空间分析'),
+  display('显示与外设', '图吧收录：屏幕测试、色域与键鼠外设检测'),
+  stress('烤机与综合检测', '图吧收录：烤机压力测试、温度监控与整机信息'),
+  maintenance('系统维护', '图吧收录：电池、蓝屏、进程与系统修复工具'),
   drivers('显卡驱动', 'NVIDIA、AMD 与 Intel 官方驱动入口');
 
   const ToolboxCategory(this.label, this.description);
