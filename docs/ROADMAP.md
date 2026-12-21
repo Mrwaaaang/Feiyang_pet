@@ -120,7 +120,8 @@ PDF 去水印（约 69 MB）移出基础包成为首个本地插件；新增通�
 | 协议端到端 | 独立 Dart 验证脚本走完整链路：真实插件目录清单加载 → 请求文件 → 真实 worker 进程处理真造的水印 PDF → NDJSON 事件 → 产物校验 → `%TEMP%` 无请求文件残留 | 16 项检查全部通过（含中文进度按 UTF-8 解码、stderr 干净、`result.outputs` 指向输出目录） |
 | 插件打包 | 新增 `build_plugin.ps1`（单测门禁 → worker 构建 → 组装 → zip + SHA256）；`package_release.ps1` 移除 worker 暂存（`-SkipPlugins`），基础包零插件；`SHA256SUMS.txt` 覆盖插件 zip | 产出 `FeiyangPet-Plugin-CsmarkRemover-v0.1.0-windows-x64.zip`（69.14 MB），顶层布局与 plugin.json/exe 位置经脚本断言 |
 | 安装版 | `feiyang_pet.iss` 新增 `PluginDataDir`：卸载删数据前圈定关闭插件目录下的进程，防止 worker 占用导致 `%APPDATA%\feiyang` 清理失败 | 逻辑就位；实机卸载轮次待复验 |
-| 待实机 | 应用内全流程：解压插件 zip → 重扫描 → 启用 → Drop Hub 去水印 → 插件页动作/取消；安装版卸载后插件目录随数据清理 | 本机 `flutter build windows` 被开发人员模式符号链接检查阻塞，开启后按上表流程补验 |
+| 应用内全流程 | 解压插件 zip → 插件管理页重扫描 → 卡片（可用标签/启用开关/动作按钮）→ 启停即时生效（停用置灰动作、重启用恢复）→ 插件页动作按钮经原生文件选择器选 PDF 运行（结果「成功 1,跳过 0,失败 0」+ 打开输出目录）→ Drop Hub 按清单渲染「PDF 去扫描水印 (1)」按钮并运行成功 → 抽屉条目显示「PDF · 点击可去水印」门禁提示 | debug 与 release 双构建实机逐屏截图验证（2026-12-21，x64/125% 缩放）；安装版卸载轮次仍待复验 |
+| 新发现：debug 抽屉黑屏 | debug 构建在本机抽屉态 Flutter 表面不重绘（整面黑屏）；release 构建同操作完全正常。已试 1px 尺寸脉冲与「先关分层再 resize」两种顺序调整均无效，试验改动已回退 | 归入阶段 0 遗留的「x64 透明/穿透复验」专项，复现路径：debug 构建 → 右键 → 打开中转站；修复方向待查（疑与 Impeller GL 交换链在分层窗口 resize 时相关） |
 
 ### 官网介绍页（2026-12-20）
 
