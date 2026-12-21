@@ -5,8 +5,8 @@
 
 ## 0. 概览
 
-插件是**进程外**的独立可执行程序:宿主不加载插件代码,只按清单启动进程、读它的
-stdout NDJSON。插件安装是纯本地的(解压到目录),宿主不联网下载任何东西。
+动作型与常驻服务型插件是**进程外**的独立可执行程序:宿主不加载插件代码,只按清单启动进程、读它的
+stdout NDJSON;皮肤包是纯内容包(无进程、无 stdout 契约)。插件安装是纯本地的(解压到目录),宿主不联网下载任何东西。
 
 | 形态 | 声明方式 | 做什么 | 宿主接入 |
 |---|---|---|---|
@@ -58,7 +58,7 @@ def emit(payload: dict) -> None:
 
 def main() -> int:
     # 管道下 Python 默认按系统 locale(中文 Windows 是 GBK)输出,必须显式切 UTF-8
-    for stream in (sys.stdout, sys.stderr):
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
         if stream is not None and hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
 
@@ -102,13 +102,17 @@ onedir 构建 → **PE 机器类型校验(必须 x64,0x8664)** → 组装 zip + 
 
 - 必填:`protocolVersion`(=1)、`id`、`name`、`version`;`platforms` 仅在进程型插件
   (声明 `chat`/`events` 或 `actions` 非空)时必填——纯内容包(`skin` 且无 `actions`)可省略
-  `platforms` 与入口。
-- `platforms.<os-arch>.entry` 必须是**插件目录内的相对路径**(正斜杠,拒绝绝对路径、盘符、`..`)。
-- `actions[].accepts` 取值:`*`(任意文件)、`directory`(文件夹)、`*.pdf`(扩展名,不区分大小写)、
-  精确文件名;**省略或空数组 = 无输入动作(命令)**,见 3.4。
+  `platforms` 与入口(该校验放宽待宿主实现)。
+- `platforms.<os-arch>.entry` 必须是**插件目录内的相对路径**(推荐正斜杠,反斜杠会被规范化接受;
+  拒绝绝对路径、盘符、`..`)。
+- `actions[].accepts` 取值:`*`(任意文件,不匹配文件夹)、`directory`(磁盘上存在的文件夹)、
+  `*.pdf`(按文件名匹配扩展名)、精确文件名(按文件名匹配);规则不区分大小写、首尾空白忽略。
+  **省略或空数组 = 无输入动作(命令)**,见 3.4。
 - `capabilities` 是可选字符串数组:`chat`(第 5 节)、`events`(第 6 节)、`skin`(第 7 节);
   未知值宿主忽略,类型非法按清单无效处理。`skin` 能力另有顶层 `skin` 字段(见 7.1)。
-- 解析是 fail-fast:任何字段非法整个插件显示「清单无效」并给出原因(不会半加载)。
+  当前宿主尚未解析 `capabilities`/`skin`,它们是协议预留(第 10 节)。
+- 解析是 fail-fast:必填字段缺失/类型错误、JSON 解析失败或字段值非法时,整个插件显示
+  「清单无效」并给出原因(不会半加载)。
 
 ## 3. 运行契约速查
 
@@ -121,8 +125,9 @@ onedir 构建 → **PE 机器类型校验(必须 x64,0x8664)** → 组装 zip + 
 请求文件:`{"protocol":1,"plugin":"<id>","action":"<actionId>","params":{"inputs":[...],"outputDir":null}}`。
 stdout 逐行 NDJSON:`progress`(`current`/`total`/`message`,可选 `file`/`status`/`output`)
 可发多次;`result`(`status`: `ok`/`partial`/`error`,`summary` 对象,`outputs` 目录数组,
-可选 `message`)收尾一次。退出码 0 无错误。宿主 10 分钟兜底超时,取消=直接 kill。
-stderr 只在「没有 result 且非 0 退出」时展示。
+可选 `message`)收尾一次。退出码 0 无错误。宿主 10 分钟兜底超时,取消=直接 kill(不清理子进程);
+同一插件同一时刻只跑一个动作(单飞行,重复触发被忽略)。stderr 只在「没有 result 且非 0 退出」时
+作为错误展示(stderr 为空时显示「插件异常退出(code=…)」)。
 
 ### 3.2 对话型(宿主待实现,接口已定稿,见第 5 节)
 
@@ -148,7 +153,7 @@ stdin EOF 时清理子进程退出。
 
 `actions[].accepts` 省略或为空数组 → 该动作是**无输入命令**:宿主只在插件管理卡片上出按钮,
 点击直接运行(`params.inputs: []`),不弹文件选择器、不进 Drop Hub 匹配。其余同 3.1。
-宿主 v0.1.0 的按钮仍会先弹文件选择器,待宿主按约定调整。
+宿主当前版本的「插件管理」页动作按钮仍会先弹文件选择器,待宿主按约定调整。
 
 ## 4. 本地联调(动作插件)
 
@@ -162,10 +167,13 @@ mkdir build\plugins\hello_tool
 flutter run -d windows
 ```
 
-单独跑 worker 不需要宿主(便于调试协议):
+单独跑 worker 不需要宿主(便于调试协议)。注意 Windows PowerShell 5 的 `echo '…' > 文件` 默认写
+UTF-16LE 带 BOM,worker 按 UTF-8 读会失败;用 .NET 写无 BOM 的 UTF-8:
 
 ```powershell
-echo '{"protocol":1,"plugin":"hello_tool","action":"list_files","params":{"inputs":["C:\\Windows\\win.ini"]}}' > req.json
+[System.IO.File]::WriteAllText("$PWD\req.json",
+  '{"protocol":1,"plugin":"hello_tool","action":"list_files","params":{"inputs":["C:\\Windows\\win.ini"]}}',
+  [System.Text.UTF8Encoding]::new($false))
 hello_tool.exe --request req.json
 ```
 
@@ -218,7 +226,7 @@ def run_chat(req_id: str, messages: list) -> None:
         _cancels.pop(req_id, None)
 
 def main() -> int:
-    for stream in (sys.stdout, sys.stderr):
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
         if stream is not None and hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
 
@@ -287,7 +295,7 @@ if __name__ == "__main__":
 
 ```python
 #!/usr/bin/env python3
-"""模拟宿主:喂一条 chat、打印事件、最后关 stdin 模拟停机。"""
+"""模拟宿主:喂一条 chat 并验证取消,打印事件,最后关 stdin 模拟停机。"""
 import json, subprocess
 
 proc = subprocess.Popen(
@@ -299,19 +307,27 @@ def send(obj) -> None:
     proc.stdin.write(json.dumps(obj, ensure_ascii=False) + "\n")
     proc.stdin.flush()
 
+def wait_terminal(req_id: str) -> None:
+    for line in proc.stdout:
+        line = line.strip()
+        if not line:
+            continue
+        print(line)
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if ev.get("id") == req_id and ev.get("event") in ("chat_done", "error"):
+            return
+
 send({"event": "chat", "id": "1",
       "messages": [{"role": "user", "content": "你好"}]})
-for line in proc.stdout:
-    line = line.strip()
-    if not line:
-        continue
-    print(line)
-    try:
-        ev = json.loads(line)
-    except ValueError:
-        continue
-    if ev.get("id") == "1" and ev.get("event") in ("chat_done", "error"):
-        break
+wait_terminal("1")
+# 取消路径:发一条长回答后立刻 cancel,应尽快收到 chat_done{cancelled:true}
+send({"event": "chat", "id": "2",
+      "messages": [{"role": "user", "content": "数到一百"}]})
+send({"event": "cancel", "id": "2"})
+wait_terminal("2")
 proc.stdin.close()          # EOF:模拟宿主停机
 try:
     proc.wait(timeout=5)
@@ -319,8 +335,8 @@ except subprocess.TimeoutExpired:
     proc.kill()
 ```
 
-逐项检查:有 `ready`、`delta` 拼起来等于完整回复、恰好一条 `chat_done`、`cancel` 有响应、
-关 stdin 后进程退出且无残留子进程。
+逐项检查:有 `ready`、`delta` 拼起来等于完整回复、恰好一条 `chat_done`、第二条收到
+`chat_done` 且 `cancelled` 为 true、关 stdin 后进程退出且无残留子进程。
 
 ## 6. 事件/提醒插件开发(`capabilities: ["events"]`)
 
@@ -349,7 +365,7 @@ def emit(payload: dict) -> None:
     print(json.dumps(payload, ensure_ascii=False), flush=True)
 
 def main() -> int:
-    for stream in (sys.stdout, sys.stderr):
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
         if stream is not None and hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     emit({"event": "ready"})
@@ -398,9 +414,10 @@ if __name__ == "__main__":
   "capabilities": ["skin"],
   "skin": {
     "poses": {
-      "stand":  { "file": "pose/stand.webp", "dark": "pose/stand_dark.webp" },
-      "smile":  { "file": "pose/smile.webp", "dark": "pose/smile_dark.webp" },
-      "coffee": { "file": "pose/coffee.webp" }
+      "stand":    { "file": "pose/stand.webp", "dark": "pose/stand_dark.webp" },
+      "smile":    { "file": "pose/smile.webp", "dark": "pose/smile_dark.webp" },
+      "coffee":   { "file": "pose/coffee.webp" },
+      "thumbsup": { "file": "pose/thumbsup.webp", "dark": "pose/thumbsup_dark.webp" }
     }
   }
 }
@@ -429,28 +446,33 @@ FeiyangPet-Plugin-MySkin-v0.1.0.zip
 
 ### 7.3 素材规格(建议)
 
-- 透明背景 PNG / WebP;角色底对齐、裁掉多余透明边;各姿态人物比例一致。
-- 高度约 360–720px(参考内置:站立 172×360、点赞 360×720、酷 274×480);整套建议 ≤ 2MB。
-- 桌宠的摸头/戳脸/身体判定按立绘高度比例计算(上 28% 为头、52% 以上为身体),构图与内置差别
-  太大将影响点击判定。
+规格以 [协议](PLUGIN_PROTOCOL.md)「皮肤能力 → 素材要求」为准(透明底、底对齐、约 360–720px、
+整套建议 ≤ 2MB、命中区 28% / 52% 建议)。补充两条:
+
+- 当前宿主默认主题是深色,`dark` 变体建议务必提供。
 - 不要修改仓库 `assets/mascot/`(生成物,由 `tool/gen_mascot.py` 生成);皮肤全部放在插件目录。
 
-## 8. 打包与分发
+## 8. 进程型插件打包与分发
+
+(纯内容包 `skin` 不走本节流程,见 7.2 与协议「打包与分发」的例外说明。)
 
 - 构建产物:PyInstaller `--onedir` 可执行目录(参考 `plugins/csmark_remover/build_worker.ps1`)。
 - **架构校验**:插件可执行文件必须是 x64 PE(`0x8664`);打包脚本里做 PE 机器类型检查
   (参考 `plugins/csmark_remover/build_worker.ps1` 的 `Assert-X64Pe`,ARM64 机器需显式
-  使用 x64 Python)。
+  使用 x64 Python)。宿主清单校验不检查 PE,启动失败时显示「启动插件失败」。
 - zip 顶层是 `<id>/` 目录,内含 `plugin.json` 与载荷;命名建议
-  `FeiyangPet-Plugin-<Name>-v<ver>-windows-x64.zip`,附 SHA256。
+  `FeiyangPet-Plugin-<Name>-v<ver>-windows-x64.zip`,构建脚本打印 SHA256(汇总写入
+  `SHA256SUMS.txt` 由 `tool/package_release.ps1` 完成)。
 - 大资源(模型/运行时)**不要打进插件 zip**:让用户按插件自带说明(如 `README.md`)自行下载放到
-  插件目录的约定子目录;插件启动时检查缺失并发 `fatal`。
+  插件目录的约定子目录。常驻服务型(`chat`/`events`)插件启动时检查缺失并发 `fatal`;动作型插件
+  用 `result` 的 `error` 状态 + `message`(或 stderr + 非 0 退出)报告缺失。
 - 清单里可写 `homepage` 指向插件说明/发布页。
 
 ## 9. 常见坑
 
-- **管道编码**:Python 在管道下按系统 locale(中文 Windows=GBK)输出,中文事件会乱码。
-  启动时 `stream.reconfigure(encoding="utf-8")`(本例已做)。
+- **管道编码**:Python 在管道下按系统 locale(中文 Windows=GBK)编解码,中文事件会乱码、读 stdin
+  时可能直接报解码错误。启动时把 `sys.stdin` / `sys.stdout` / `sys.stderr` 都
+  `reconfigure(encoding="utf-8")`(本例已做)。
 - **stdout 混入日志**:宿主只认 JSON 行,非 JSON 行会丢;调试打印一律走 stderr。
 - **忘了 flush**:每行写完要 flush,否则宿主收不到。
 - **一行太长/无换行**:NDJSON 必须以 `\n` 结束;一个 JSON 对象占一行。

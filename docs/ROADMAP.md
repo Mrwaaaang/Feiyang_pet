@@ -12,7 +12,7 @@
 | 5 | 课表·粘贴 | 校验/预览、自动选周、7 天 × 12 节周视图、今日/下一节提示 | 可导入、纠错、重启恢复；下一节判断经实机验证 | 已完成（周视图与测试已通过；校区时刻已与上游 Bugaoshan 预设逐节交叉验证一致） |
 | 6 | 课表·在线 | 统一认证、验证码 OCR、学期/课表读取、凭据安全保存与有限自动续期 | 模拟响应测试与真实账号/校园网手动验证通过；风险提示与 JSON 降级保留 | 已完成 |
 | 7 | 工具箱 | 补齐 FOC 常用系统镜像、运行库、软件、显卡驱动、网络诊断与排障命令，并增加桌宠快捷功能 | 来源清晰标注；命令只复制、不执行并标注权限/风险；国际节点不影响国内网络结论；交互手动验证通过 | 已完成 |
-| 8 | 收尾 | 打包、许可文本、稳定性与无障碍复查 | 干净机器安装可运行；常见 DPI/多屏场景通过 | 进行中（P0/P1 发布加固、文件粉碎引擎、OFL、打包脚本、安装版与零残留卸载已落地；x64 透明与点击穿透已复验、江安/望江时刻已与上游交叉验证一致、debug 抽屉黑屏已修复、安装版含插件进程圈定的卸载轮次通过；剩余：干净机实跑与 GitHub Release v0.1.0 发布） |
+| 8 | 收尾 | 打包、许可文本、稳定性与无障碍复查 | 干净机器安装可运行；常见 DPI/多屏场景通过 | 进行中（P0/P1 发布加固、文件粉碎引擎、OFL、打包脚本、安装版与零残留卸载、本地插件体系与去水印插件化、官网介绍页、对话/events/skin 插件能力规范（仅文档）已落地；x64 透明与点击穿透已复验、江安/望江时刻已与上游交叉验证一致、debug 抽屉黑屏已修复、安装版含插件进程圈定的卸载轮次通过；剩余：干净机实跑与 GitHub Release v0.1.0 发布） |
 
 ## 产品方向与执行顺序
 
@@ -70,20 +70,20 @@
 | 强制复制语义 | `DragEnter` / `DragOver` / `Drop` 与 `DoDragDrop` 只返回 `DROPEFFECT_COPY`，剪贴板 `CF_HDROP` 同时写入 `CFSTR_PREFERREDDROPEFFECT = COPY`；拖入与拖出都不移动源文件 | release 实机验证：同盘拖入、跨应用拖出源文件均未被移动 |
 | 拖出 | `DoDragDrop` 提供 `CF_HDROP`，可拖到资源管理器/微信/IDE；支持多选批量拖出 | 实机验证跨应用拖出与多选拖出正常 |
 | 免拖拽路径 | 抽屉顶栏「添加」走 `IFileOpenDialog`、「添加剪贴板中的项目」读 `CF_HDROP`；按钮热区 ≥44×44，窗口仅顶部 Grip 可拖动 | 实机验证添加与剪贴板粘贴正常 |
-| PDF 去水印 | 本地 Python + PyMuPDF worker，逐文件输出 NDJSON 进度；优先用随包 `tools/csmark_remover/csmark_remover.exe`，开发期回退仓库脚本 | `tool/csmark_remover/test_csmark_worker.py` 3 项通过；release 实机验证通过 |
+| PDF 去水印（历史：2026-12-21 起已迁至 `plugins/csmark_remover/` 成为本地插件，基础包不再随包 worker，见下方「插件体系与去水印插件化」） | 当时：本地 Python + PyMuPDF worker，逐文件输出 NDJSON 进度；随包 `tools/csmark_remover/csmark_remover.exe`，开发期回退仓库脚本 | 当时：`test_csmark_worker.py` 3 项通过；release 实机验证通过（现为 6 项） |
 | 急救箱 | Restart Manager 查询占用进程、可结束进程、可绕过回收站强删；系统盘根目录与 Windows/Program Files 等目录拒绝删除 | release 实机验证通过 |
 | 文本微工具 | 字数统计、JSON 格式化、时间戳转换、URL 解码 | `test/text_micro_tools_test.dart` 通过；release 实机验证通过 |
 | 持久化与稳定性 | 暂存路径重启恢复、失效路径检测、透明与置顶在桌宠/抽屉态保持 | release 实机验证通过 |
 
-验证手册：`docs/VERIFY_DROP_HUB_RELEASE.md`（用户亲自执行，逐项记录）。
+验证手册：`docs/VERIFY_DROP_HUB_RELEASE.md`（已按插件化后的流程更新，可作为 release 回归清单逐项执行记录）。
 
-发布前需运行 `powershell -ExecutionPolicy Bypass -File plugins\csmark_remover\build_plugin.ps1` 单独产出插件 zip（2026-12-21 起 PDF 去水印已是本地插件，基础包不再内置 worker，见下方「插件体系与去水印插件化」）。
+2026-12-21 起 PDF 去水印已是本地插件、基础包不再内置 worker（见下方「插件体系与去水印插件化」）。`tool\package_release.ps1` 默认会自动调用 `plugins\csmark_remover\build_plugin.ps1` 产出插件 zip（`-SkipPlugins` 可跳过）；仅在需要单独构建插件包时才手动运行 `build_plugin.ps1`。
 
 ### 近期交互与课表迭代（2026-12-19）
 
 | 项 | 实现 | 验证 |
 |---|---|---|
-| 桌面端面板重构 | 面板放大至 `1040×740`（按 DPI 工作区收敛），左侧栏收窄为 `132px`；导航顺序调整为 **课表 → 工具箱 → 专注 → 设置 → 关于**；待机时隐藏顶栏「待机」角标，仅专注中显示「计时中」 | 实机截图确认 |
+| 桌面端面板重构 | 面板放大至 `1040×740`（按 DPI 工作区收敛），左侧栏收窄为 `132px`；导航顺序为 **课表 → 工具箱 → 专注 → 设置 → 互动说明 → 关于**；顶栏状态角标仅在专注 / 休息 / 暂停时显示「专注中 / 休息中 / 已暂停」，待机时隐藏 | 实机截图确认 |
 | 跨行大字课表 | 改用 `Stack` 跨行课程卡片，1–12 节一屏完整呈现，表头附带具体日期；左侧节次横线与右侧网格严丝合缝对齐；支持 `←` / `→` 方向键快速切换上下周 | `weekly_timetable_widget_test.dart` 通过（无渲染溢出） |
 | 模块化拆分 | 将原 `panel_view.dart` 按职责拆分为 `panel_view.dart`、`schedule_tab.dart`、`weekly_timetable_grid.dart`、`focus_tab.dart`、`settings_tab.dart`、`about_tab.dart` | `flutter analyze` 0 error |
 | 校历与倒计时设置 | 接入内置 `academic_calendar.json`，自动匹配开学日期（显示 `（自动识别）`，按钮改为 `手动选择日期`）；设置页新增 **事件倒计时**：`关闭 / 全部事件 / 考试与假期` 三档切换 | `academic_calendar_test.dart` 通过 |
@@ -113,14 +113,14 @@ PDF 去水印（约 69 MB）移出基础包成为首个本地插件；新增通�
 
 | 项 | 实现 | 验证 |
 |---|---|---|
-| 插件接口 | `lib/plugins/`：`plugin_spec.dart`（清单 fail-fast 解析、`windows-x64` 平台键、entry 路径防逃逸、accepts 匹配）、`plugin_runner.dart`（`--request` 请求文件、stdout NDJSON、取消即 kill）、`plugin_registry.dart`（扫描发现、`plugin.disabled.*` 启停持久化、动作目标匹配、每插件单飞行、退出统一取消） | `test/plugin_registry_test.dart` + `test/plugin_runner_test.dart` 21 项通过（清单损坏/路径逃逸/平台不匹配/启停恢复等） |
+| 插件接口 | `lib/plugins/`：`plugin_spec.dart`（清单 fail-fast 解析、`windows-x64` 平台键、entry 路径防逃逸、accepts 匹配）、`plugin_runner.dart`（`--request` 请求文件、stdout NDJSON、取消即 kill）、`plugin_registry.dart`（扫描发现、`plugin.disabled.*` 启停持久化、动作目标匹配、每插件单飞行、退出统一取消） | `test/plugin_registry_test.dart`（16 项）+ `test/plugin_runner_test.dart`（7 项，含后补的 2 项超时单测）= 23 项通过（清单损坏/路径逃逸/平台不匹配/启停恢复/取消与超时等） |
 | 管理页 | 工具箱新增「插件管理」页（扫描、打开插件目录、启停、动作按钮、进度与输出目录）；Drop Hub 的去水印按钮改为按插件动作渲染，插件缺失时给安装指引；抽屉 PDF 角标以插件可用为前提 | `flutter analyze` 0 error；`flutter test` 全量通过 |
 | 首个插件 | `tool/csmark_remover/` 迁至 `plugins/csmark_remover/`：worker 改为 `--request` 契约（`progress`/`result` 事件），补 `plugin.json`（v1，`clean_pdf_watermark` 动作）；stdout/stderr 显式重配置为 UTF-8（管道下 Python 默认按系统 locale/GBK 编码，宿主收到的中文会乱码）；`import fitz` 改 `import pymupdf` 消除上游弃用警告 | `test_csmark_worker.py` 6 项通过（含空输入与未知协议拒绝） |
 | x64 修复 | `build_worker.ps1`：`-PythonExe` 参数，宿主 Python / venv / 产物三级 PE 机器类型校验（非 `0x8664` 即失败并给修复指引），venv 架构不符自动重建 | x64 Python 实测产出 `0x8664` worker；非 PE 输入正确拒绝 |
 | 协议端到端 | 独立 Dart 验证脚本走完整链路：真实插件目录清单加载 → 请求文件 → 真实 worker 进程处理真造的水印 PDF → NDJSON 事件 → 产物校验 → `%TEMP%` 无请求文件残留 | 16 项检查全部通过（含中文进度按 UTF-8 解码、stderr 干净、`result.outputs` 指向输出目录） |
-| 插件打包 | 新增 `build_plugin.ps1`（单测门禁 → worker 构建 → 组装 → zip + SHA256）；`package_release.ps1` 移除 worker 暂存（`-SkipPlugins`），基础包零插件；`SHA256SUMS.txt` 覆盖插件 zip | 产出 `FeiyangPet-Plugin-CsmarkRemover-v0.1.0-windows-x64.zip`（69.14 MB），顶层布局与 plugin.json/exe 位置经脚本断言 |
+| 插件打包 | 新增 `build_plugin.ps1`（单测门禁 → worker 构建 → 组装 → zip + SHA256）；`package_release.ps1` 移除 worker 暂存、默认自动调用 `build_plugin.ps1` 产出插件 zip（`-SkipPlugins` 才跳过），基础包零插件；`SHA256SUMS.txt` 覆盖插件 zip | 产出 `FeiyangPet-Plugin-CsmarkRemover-v0.1.0-windows-x64.zip`（69.14 MB），顶层布局与 plugin.json/exe 位置经脚本断言 |
 | 安装版 | `feiyang_pet.iss` 新增 `PluginDataDir`：卸载删数据前圈定关闭插件目录下的进程，防止 worker 占用导致 `%APPDATA%\feiyang` 清理失败 | 2026-12-21 本机 x64 静默安装/卸载轮次（Inno 6.7.3，安装包 12.5 MB / 57 个文件、不含 tools/）：启动已装应用并在插件目录放一个长驻探针进程（`plugins\plugin_probe.exe`，复制自 ping）→ 静默卸载（默认删数据）→ 应用与探针进程均被关闭（**插件目录进程圈定生效**）、安装目录与 `%APPDATA%\feiyang`（含 plugins）消失、卸载键/自启值/开始菜单组无残留；MuiCache 仅剩开发版 build 目录的记账（卸载器按设计不碰便携版/调试版）；`%TEMP%` 残留 Inno 自留 `is-*.tmp`（已知项） |
-| 应用内全流程 | 解压插件 zip → 插件管理页重扫描 → 卡片（可用标签/启用开关/动作按钮）→ 启停即时生效（停用置灰动作、重启用恢复）→ 插件页动作按钮经原生文件选择器选 PDF 运行（结果「成功 1,跳过 0,失败 0」+ 打开输出目录）→ Drop Hub 按清单渲染「PDF 去扫描水印 (1)」按钮并运行成功 → 抽屉条目显示「PDF · 点击可去水印」门禁提示 | debug 与 release 双构建实机逐屏截图验证（2026-12-21，x64/125% 缩放）；安装版卸载轮次仍待复验 |
+| 应用内全流程 | 解压插件 zip → 插件管理页重扫描 → 卡片（可用标签/启用开关/动作按钮）→ 启停即时生效（停用置灰动作、重启用恢复）→ 插件页动作按钮经原生文件选择器选 PDF 运行（结果「成功 1,跳过 0,失败 0」+ 打开输出目录）→ Drop Hub 按清单渲染「PDF 去扫描水印 (1)」按钮并运行成功 → 抽屉条目显示「PDF · 点击可去水印」门禁提示 | debug 与 release 双构建实机逐屏截图验证（2026-12-21，x64/125% 缩放）；安装版卸载见上一节「安装版」。 |
 | debug 抽屉黑屏（已修复，2026-12-21） | 根因两层，均为 debug 断言中断整帧（release 把断言编译掉了所以正常）：① Flutter 3.50 语义碎片化断言 `!semantics.parentDataDirty`——桌宠↔抽屉「条件切换子树结构」触发 `flushSemantics` 抛异常（语义树被 UIA/读屏客户端开启时命中）；改为**结构恒定**的 `Stack + Positioned + Offstage`，只改位置与可见性。② 潜伏布局 bug：抽屉「添加」按钮内部 Row 含 `Flexible` 却从外层 Row 拿到无界宽度，debug 布局断言再次中断帧；用 `ConstrainedBox(maxWidth: 64)` 给有界约束并让其收缩排版。另：中转站多输出目录不再出现一排同名「打开输出目录」按钮（去重；多目录带目录名，尾名相撞带父目录） | x64/125% 实机：debug 构建右键→打开中转站抽屉正常渲染并往返重复通过、抽屉→面板→Esc 回桌宠正常；release 回归正常；两个不同目录的 PDF 跑去水印后按钮显示「打开 pet-e2e/cleaned」「打开 pet-e2e2/cleaned」。遗留：面板→桌宠切换瞬态有既有 debug 溢出警告（与本次改动无关，未处理）。尝试过但无效并已回退：runner ForceRedraw 通道、FLUTTERVIEW 子窗口 1px 脉冲、禁用 Impeller（Skia 同样复现，非渲染后端问题） |
 | 对话能力协议（2026-12-21，仅接口与文档） | 插件协议 v1 追加可选 `capabilities` 字段（首个能力 `chat`）与「对话服务契约」：常驻 stdio NDJSON 双向协议（`ready`/`delta`/`chat_done`/`error`/`fatal` ↔ `chat`/`cancel`）、生命周期（不套用 10 分钟超时；停机先关 stdin、插件须清理子进程、2s 后强杀）、模型/运行时由用户自备；新增 `docs/PLUGIN_DEV_GUIDE.md`（插件开发指南：最小动作插件、对话插件 Python 骨架、llama.cpp 配方、模拟宿主联调脚本、常见坑）；取舍见 ADR-019。**宿主对 `capabilities` 的解析、对话界面、长驻服务管理与 llama.cpp 参考插件本轮未实现** | 纯文档自检：示例 JSON/NDJSON 可解析、两份文档事件与字段名一致、相对链接存在；无代码改动 |
 | 插件能力规范扩展（2026-12-21，仅接口与文档） | `docs/PLUGIN_PROTOCOL.md` 能力分「进程能力（chat/events，需 entry）」与「内容能力（skin，可无 platforms）」；新增「事件服务契约」（`host_event{name,data,ts?}` ↔ `say{text,durationMs,highlight,allowWhenSilent}`/`error`/`fatal`，v1 承诺 8 个宿主事件：app_start/day_change/focus_*/course_reminder/file_dropped）、「皮肤能力」（`skin.poses.<姿态>={file,dark?}` 10 姿态映射、缺失回退内置、单皮肤激活、素材建议）、动作契约补充「无输入动作」（`accepts` 省略/空 = 命令按钮）；台词包 `lines` 仅登记「暂不规划」；开发指南新增第 6/7 节（事件插件 Python 骨架、皮肤包清单/目录/规格）与状态表；取舍见 ADR-020。**宿主实现（capabilities 解析、事件推送、皮肤渲染、无输入动作按钮）均待做** | 纯文档自检：示例 JSON/NDJSON 可解析、Python 骨架可编译、两份文档事件与字段名一致、相对链接存在；无代码改动 |
@@ -134,7 +134,7 @@ PDF 去水印（约 69 MB）移出基础包成为首个本地插件；新增通�
 | 页面结构 | 状态条、编号导航、Hero、01 她能做什么、02 界面与形态（浅色图纸区，放实机截图）、03 下载与上手、04 关于 | 桌面 1440 / 1280 / 1100、平板 820、手机 390 / 360 六种宽度逐屏截图检查，无横向溢出，导航在 1060 以上完整显示 |
 | 界面截图 | v0.1.0 暂存 release 构建在 200% 缩放下实机截取：课表 / 专注 / 工具箱面板，桌宠气泡、右键菜单与抽屉态；透明窗口的色键底已抠除 | 预置的示例课表、教师名与文件名均为虚构；截图完成后已删除临时数据目录 |
 | 资源加载 | 6 个 woff2 字体、6 张截图、3 张立绘、内联图标 | 本地服务器日志全部 200 / 304，零 404 |
-| 待办 | 页面内下载直链指向 GitHub Release 的 v0.1.0 附件 | Release 尚未发布，发布并使用同名附件后链接才生效；`og:image` 部署后建议改为绝对地址 |
+| 下载与部署 | 页面内下载直链指向自有服务器 `https://pet.feiyang.ac.cn/dl/` 的同名附件（GitHub Release 直链备用）；`og:image` 已为绝对地址 `https://pet.feiyang.ac.cn/img/og.jpg` | 2026-12-21 核对：`website/index.html` 顶部注释与各下载链接一致；部署时把 `build/release/` 的安装包 / 绿色包 / 插件包上传到 `/dl/` |
 
 扩张原则：先验证川大用户的课表闭环，再考虑 ICS/其他学校适配；工具箱优先解决常见 Windows 使用问题，不做软件托管或自动系统修改。非核心重体积功能走本地插件（见「插件体系与去水印插件化」），但插件只做本地手动安装，不规划在线插件市场、养成/签到、账号同步或后台数据采集。对话（本地大模型聊天）以后端插件能力（`capabilities: ["chat"]`）的形式可选提供——协议与开发文档已定稿，宿主界面与服务管理待实现；宿主本体不内置聊天功能。
 
@@ -142,7 +142,7 @@ PDF 去水印（约 69 MB）移出基础包成为首个本地插件；新增通�
 
 | 验证项 | 实现 | 风险 |
 |---|---|---|
-| 透明窗口 | 无边框 + `WS_EX_LAYERED` 色键 + DWM 全客户区扩展；面板态关闭分层 | 当前设备普通桌宠态通过；点击穿透与 x64 待复验 |
+| 透明窗口 | 无边框 + `WS_EX_LAYERED` 色键 + DWM 全客户区扩展；面板态关闭分层 | x64/125% 透明复验通过（2026-12-21）；点击穿透受控复验通过、产品尚未接线启用 |
 | 置顶 | `setAlwaysOnTop(true)` | 低 |
 | 拖拽 | `startDragging()` | 低 |
 | 点击穿透 | `win32` 设置 `WS_EX_TRANSPARENT \| WS_EX_LAYERED` | 恢复交互时必须保留 `WS_EX_LAYERED`，只清除 `WS_EX_TRANSPARENT` |
@@ -183,13 +183,13 @@ Flutter 所有应用的窗口类名都是 `FLUTTER_RUNNER_WIN32_WINDOW`，
 
 | 项 | 实现 | 验证 |
 |---|---|---|
-| 姿态切换 | 右键菜单循环 10 种姿态（站立/微笑/点赞/敬礼/酷/挥手/咖啡/眨眼/生气/震惊），持久化 `pet.pose` | 咖啡姿态实机确认 |
+| 姿态切换 | 右键菜单循环 10 种姿态（站立/微笑/点赞/敬礼/酷/挥手/咖啡/眨眼/生气/震惊），持久化 `pet.pose`（当时版本；现为 8 行菜单 + 姿态子菜单直选） | 咖啡姿态实机确认 |
 | 台词风格 | 冷面 / 元气 / 混合 / 关闭，持久化 `pet.tone` | 开场问候随语气变化 |
-| 台词库 | `lib/pet/pet_lines.dart`，两种人格各 30 句以上，按 9 个场景分组 | 不涉及工单/校园事务 |
+| 台词库 | `lib/pet/pet_lines.dart`，两种人格各 65 句，按 10 个场景分组 | 不涉及工单/校园事务 |
 | 尺寸 | 小 0.8 / 中 1.0 / 大 1.2 | — |
 | 待机呼吸 | ±4px、2600ms；系统「减少动态效果」时静止 | 视觉确认 |
 | 气泡 | 单击说话，4 秒收起；开场按时段问候；拖动时说一句 | 实机确认 |
-| 生成脚本 | `tool/gen_mascot.py` 入库，覆盖 10 姿态 / 1 表情 / 1 立绘，共 1.09MB | `--check` 通过 |
+| 生成脚本 | `tool/gen_mascot.py` 入库，覆盖 10 姿态 / 1 表情 / 1 立绘，共约 1.06MB（2026-12-21 实测 `--check`：1088.4 KB / 3072 KB 预算） | `--check` 通过 |
 | 位置记忆 | 拖动停止 500ms 后落盘，启动时恢复并夹回屏幕内 | 拖到 (2038,922)，重启精确恢复 |
 | 应用标识 | 数据目录 `%APPDATA%\feiyang\Feiyang Pet` | 已生效 |
 
@@ -206,14 +206,14 @@ Flutter 所有应用的窗口类名都是 `FLUTTER_RUNNER_WIN32_WINDOW`，
 |---|---|---|
 | 阶段 | 待机 → 专注 → 休息 → 待机 | 用 1 分钟时长跑通全流程 |
 | 倒计时 | 顶部 `// FOCUS` / `// REST` / `// PAUSED` + mm:ss 等宽数字 | 实机确认 |
-| 暂停 / 继续 / 结束 | 右键菜单第一项随状态切换 | 暂停后时间停住 |
+| 暂停 / 继续 / 结束 | 右键菜单第一项随状态切换（当时版本；现专注控制位于右键菜单第 3 行） | 暂停后时间停住 |
 | 时长 | 15 / 25 / 50 分钟循环切换，`pet.focusMinutes` | — |
 | 休息 | 默认 5 分钟，专注结束自动进入 | 实机确认 |
 | 统计 | 当日轮数与分钟数，跨天自动清零 | `statsRounds=1`、`statsMinutes=1` 落盘 |
 | 姿态联动 | 专注强制 `cool`，休息强制 `coffee`，待机跟随用户选择 | 实机确认 |
 | 台词联动 | 开始 / 结束 / 休息 / 停止分别取对应场景台词 | 实机确认 |
 
-注意：菜单改成 7 行内的紧凑布局，才能放进 240×320 的窗口。
+注意：菜单需紧凑布局才能放进 240×320 的窗口；当前为 8 行上限（每行 36 高），与 AGENTS.md 硬约定一致。
 
 ## 阶段 3 已完成的内容
 
@@ -244,6 +244,8 @@ Flutter 所有应用的窗口类名都是 `FLUTTER_RUNNER_WIN32_WINDOW`，
 | 收回桌宠 | 返回箭头 / Esc，恢复小窗尺寸与上次位置 | 往返实测：360×480 物理（240×320 逻辑）、右下角原位 |
 | 位置保护 | 切面板前先落盘桌宠坐标；面板拖动不覆盖桌宠位置 | 代码约束（`onWindowMove` / `_savePosition` 均判断 `_panelMode`） |
 
+> 上表为阶段 4 当时的形态；2026-12-19 面板重构后为 `1040×740`、6 个 Tab（含「互动说明」）、左侧 132px 紧凑侧栏（非 `FyRail`），关于页已移除「后续阶段」区块。
+
 **为什么放弃多窗口**：按原方案接入 `desktop_multi_window 0.2.1` 后，
 第二窗口能创建、能设置标题，但 Flutter 视图始终不绘制（白板），
 随后整个进程以 `0xC0000005`（访问冲突）退出。两个引擎都起得来（日志里两条
@@ -256,4 +258,4 @@ Impeller 初始化），因此判定为插件与当前 Flutter/Impeller 不兼�
 
 ## 可以砍掉的部分
 
-多宠同屏、皮肤包、插件沙箱、系统监控、媒体歌词、系统通知、Linux 支持、后台定时刷新课表。这些都不进 MVP。
+多宠同屏、皮肤包（2026-12-21 已作为 `skin` 内容能力插件登记规范，宿主未实现）、插件沙箱、系统监控、媒体歌词、系统通知、Linux 支持、后台定时刷新课表。这些都不进 MVP。

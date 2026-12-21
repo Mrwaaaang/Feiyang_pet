@@ -11,7 +11,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# Exactly the DLLs that feiyang_pet.exe and the plugin DLLs import.
+# Exactly the DLLs that feiyang_pet.exe imports.
 $RuntimeDlls = @("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 
 function Resolve-VcRedistDir {

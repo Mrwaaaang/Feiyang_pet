@@ -8,7 +8,7 @@ AGPL-3.0，见根目录 `LICENSE`。
 
 - 项目：<https://github.com/The-Brotherhood-of-SCU/Bugaoshan>
 - 许可：AGPL-3.0
-- 复用范围：教务系统登录、Cookie 会话、课表接口调用与解析（`scu_backend/core`、`scu_backend/zhjw` 的部分文件，以及课程/配置模型）
+- 复用范围：教务系统登录、Cookie 会话、课表接口调用与解析（`scu_backend/core`、`scu_backend/zhjw` 的部分文件，以及课程/配置模型；上游分支口径见 `docs/PORTING.md`）、考表 HTML 解析思路（`lib/schedule/exam_info.dart`）与校历资源 `academic_calendar.json`（`assets/academic_calendar.json`）
 - 要求：本项目因此以 AGPL-3.0 开源；修改后的源码需按许可提供
 
 Copyright (c) The-Brotherhood-of-SCU 及贡献者。
@@ -50,19 +50,23 @@ SIL OFL 1.1 许可全文及版权声明已随仓库存放于 `assets/fonts/OFL.t
 
 `website/fonts/` 下的同名 `.woff2` 是这两套字体的 latin 子集，供官网介绍页自托管使用，许可相同。
 
-## 在线导入使用的依赖
+## 第三方依赖
 
 | 依赖 | 许可 | 用途 |
 |---|---|---|
 | `window_manager` | MIT | 窗口控制 |
-| `win32` / `ffi` | BSD-3 / MIT | 点击穿透、Windows 凭据管理器 |
+| `win32` / `ffi` | BSD-3-Clause | 点击穿透、Windows 凭据管理器、窗口句柄等原生调用 |
 | `provider` | MIT | 状态管理 |
 | `shared_preferences` | BSD-3 | 本地设置 |
 | `http` | BSD-3 | 教务接口请求 |
+| `tray_manager` | MIT | 托盘图标与菜单 |
+| `hotkey_manager` | MIT | 全局热键 |
+| `path_provider` | BSD-3-Clause | 应用数据目录 |
 | `dart_sm` | Apache-2.0 | SM2 密码加密 |
 | `scu_ocr_lite` | Apache-2.0 | 本机验证码 OCR |
 
 `scu_ocr_lite` 固定到上游 Git commit `6fa09e88676505e2e55376456c1b7716f07a6112`。其 README 标注 MIT，但仓库内 LICENSE 文件标注 Apache-2.0；以上按 LICENSE 文件记录，分发前应再次核验。
+开发期另用 `flutter_lints`（BSD-3-Clause，仅构建期检查，不随产物分发）。
 
 ## 安装包构建工具
 
@@ -74,4 +78,4 @@ SIL OFL 1.1 许可全文及版权声明已随仓库存放于 `assets/fonts/OFL.t
 
 - 来源：Visual Studio 2022 生成工具附带的可再发行目录 `VC\Redist\MSVC\<版本>\x64\Microsoft.VC143.CRT`
 - 文件：`msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`
-- 复用范围：`feiyang_pet.exe` 与插件 DLL 动态链接的 C++ 运行库。以应用本地部署方式随绿色包与安装包分发（`tool/copy_vc_runtime.ps1`），使未安装 VC++ 2015-2022 x64 运行库的机器也能直接运行。
+- 复用范围：`feiyang_pet.exe` 动态链接的 C++ 运行库。以应用本地部署方式随绿色包与安装包分发（`tool/copy_vc_runtime.ps1`），使未安装 VC++ 2015-2022 x64 运行库的机器也能直接运行。

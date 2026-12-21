@@ -23,7 +23,7 @@ Flutter 桌面（Windows 首发）。选它的原因不是跨平台，而是三�
 └──────────────┬─────────────────────────┘
                ↓
 ┌─ 面板窗：常规窗口 ─────────────────────┐
-│  [课表] [工具箱] [专注] [设置] [关于]   │
+│  [课表] [工具箱] [专注] [设置] [互动说明] [关于] │
 └────────────────────────────────────────┘
 ```
 
@@ -33,11 +33,16 @@ Flutter 桌面（Windows 首发）。选它的原因不是跨平台，而是三�
 
 ```
 lib/
-  main.dart              初始化窗口后启动
-  app.dart               Provider + MaterialApp + fy 主题
+  main.dart              读取配置、创建 Provider 树、初始化窗口后启动
+  app.dart               MaterialApp + fy 主题 + 全局事件
   core/
     window_service.dart  窗口尺寸、置顶、透明、拖拽、显隐
     click_through.dart   Windows 点击穿透（win32）
+    fullscreen_watcher.dart 前台全屏检测
+    tray_service.dart    托盘图标与菜单
+    hotkey_service.dart  全局热键
+    autostart_service.dart 开机自启（HKCU Run）
+    app_logger.dart      全局异常日志（crash.log）
   providers/
     config_provider.dart 主题、台词风格、显示开关、持久化
     focus_provider.dart  番茄钟状态机与统计
@@ -55,7 +60,7 @@ lib/
     schedule_tab.dart        课表页、可折叠考表区、登录教务与 JSON 导入
     weekly_timetable_grid.dart Stack 跨行周课表网格与课程详情弹窗
     focus_tab.dart           番茄钟倒计时与今日统计
-    settings_tab.dart        外观、人格、11 项互动与提醒开关、校历倒计时模式、窗口设置
+    settings_tab.dart        外观、人格、互动与提醒 10 项开关、校历倒计时模式、桌宠窗口设置（尺寸 / 双击打开面板 / 开机自启）
     pet_guide_tab.dart       面向用户的互动与姿态说明页（实时状态、10 姿态图鉴、触发条件与 FAQ）
     about_tab.dart           应用简介、快捷键与仓库地址
   toolbox/
@@ -72,7 +77,8 @@ lib/
     plugin_spec.dart         清单解析校验、平台键（Abi）、动作/文件匹配
     plugin_runner.dart       请求文件、进程启动、NDJSON 事件解析与取消
     plugin_registry.dart     扫描发现、启停持久化、动作目标匹配与运行编排
-    （插件源码与构建脚本在仓库顶层 plugins/，协议见 docs/PLUGIN_PROTOCOL.md）
+    （当前宿主只实现动作型插件；`capabilities: chat/events/skin` 为协议预留、宿主待实现。
+      插件源码与构建脚本在仓库顶层 plugins/；协议见 docs/PLUGIN_PROTOCOL.md，开发见 docs/PLUGIN_DEV_GUIDE.md）
   pet/
     pet_shell.dart       桌宠外壳：系统事件转发、手势、8 行右键菜单、气泡与三形态切换
     pet_lines.dart       基础台词池（冷面 / 元气各 65 句，10 个场景）
@@ -85,7 +91,7 @@ lib/
     renderer/
       pet_avatar_renderer.dart  与后端解耦的 PetAvatarState 与抽象渲染器接口
       sprite_avatar_renderer.dart WebP 姿态投影、部位判定与呼吸/微动效渲染器
-  fy/                    设计系统（原样）
+  fy/                    设计系统（原样复用于 foc_app，仅少量上游同步修复）
   mascot/                资产清单、台词、配色
   views/common/          入场弹跳与浮动待机
 ```
@@ -108,8 +114,9 @@ lib/
 
 `PetWorldState` 保存当前世界事实：
 
-- **已接入字段**：`now`（衍生 `timeSlot` 与 `YYYY-MM-DD` `dateKey`）、`tone`（`cold` / `lively` / `mixed` / `silent`）、`basePose`（用户手选常驻姿态）、`focusPhase`（`idle` / `focus` / `rest`）、`focusRunning`（区分运行中与暂停态提示）、`isDraggingFileOver`、`isExamWeek`、`holidayKey`、`holidayGreeting`、`sessionMinutes`（未接键鼠传感器前兜底过滤久坐闲聊），以及 11 项持久化行为开关（`silentCourseReminderEnabled` 默认 `false`，其余默认 `true`）：
-  `bootGreetingEnabled`、`courseReminderEnabled`、`silentCourseReminderEnabled`、`focusPoseOverrideEnabled`、`lateNightSleepyEnabled`、`hitZoneReactionsEnabled`、`rapidTapAngryEnabled`、`dragReactionEnabled`、`animationsEnabled`、`floatingEnabled`、`doubleTapPanelEnabled`。
+- **已接入字段**：`now`（衍生 `timeSlot` 与 `YYYY-MM-DD` `dateKey`）、`tone`（`cold` / `lively` / `mixed` / `silent`）、`basePose`（用户手选常驻姿态）、`focusPhase`（`idle` / `focus` / `rest`）、`focusRunning`（区分运行中与暂停态提示）、`isDraggingFileOver`、`isExamWeek`、`holidayKey`、`holidayGreeting`、`sessionMinutes`（未接键鼠传感器前兜底过滤久坐闲聊），以及 10 项持久化行为开关（`silentCourseReminderEnabled` 默认 `false`，其余默认 `true`）：
+  `bootGreetingEnabled`、`courseReminderEnabled`、`silentCourseReminderEnabled`、`focusPoseOverrideEnabled`、`lateNightSleepyEnabled`、`hitZoneReactionsEnabled`、`rapidTapAngryEnabled`、`dragReactionEnabled`、`animationsEnabled`、`floatingEnabled`。
+  第 11 项行为开关 `doubleTapPanelEnabled` 不进导演黑板，由 `PetShell` 直接读 `ConfigProvider` 传给 `PetTapArbiter`。
 - **预留字段（暂无传感器写入）**：`idleMinutes`、`continuousActiveMinutes`（用于后续键鼠空闲打盹与久坐提醒；`resolveAvatarState()` 已消费 `idleMinutes >= 10`，`effectiveActiveMinutes` 取 `continuousActiveMinutes` 与 `sessionMinutes` 较大值）。
 
 `PetTimeSlot` 按小时划分：`05:00–10:59` `morning`、`11:00–13:59` `noon`、`14:00–17:59` `afternoon`、`18:00–22:59` `evening`、`23:00–04:59` `lateNight`。
@@ -122,13 +129,13 @@ lib/
 | 单击角色 | `onTapUp` 经 `PetTapArbiter`（`300ms` 窗口）仲裁：无后续点击后调用 `avatarRenderer.hitTest()` 派发 | `tap`（含 `hitZone`） |
 | 连续点击 | 快速连击（间隔 `≤ 300ms`）由 `PetTapArbiter` 在第 3 下及后续直接派发并抑制双击开面板；慢速 3 连击（`3s` 窗口内）由 `PetDirector._previewNormalizedEvent()` 预判升级，仅在演出实际启动时提交滑窗（触发 `rapidTap` 后清空） | `rapidTap`（含 `tapStreak`） |
 | 拖动窗口 | `onPanStart` 先取消待定点击仲裁；抽屉态下阻止桌宠侧拖动并提示先收起抽屉，否则调用 `windowManager.startDragging()` | `dragStart` |
-| 双击角色 | `PetTapArbiter` 识别间隔 `≤ 300ms` 的 2 次点击；开启 `rapidTapAngryEnabled` 且非静音时再等 `300ms` 确认无第 3 次点击 | 打开完整面板（不走导演层） |
+| 双击角色 | `PetTapArbiter` 识别间隔 `≤ 300ms` 的 2 次点击；开启 `rapidTapAngryEnabled` 且非静音时再等 `300ms` 确认无第 3 次点击；受设置「双击打开面板」(`doubleTapPanelEnabled`) 控制 | 打开完整面板（不走导演层；开关关闭时退化为普通点击） |
 | 右键 / 长按 | `onSecondaryTap` / `onLongPress` 先调用 `_director.refreshClock()`，再弹出菜单 | 打开 8 行菜单（姿态/台词直选子菜单、专注控制、中转站、面板、隐藏到托盘、退出） |
 | 文件拖入悬停 | `DropHubService.isDraggingOver` 由 `false` 变 `true` 且不在面板态 | 更新黑板 + `fileDragEnter`（带 `count`）+ 自动展开侧边抽屉 |
 | 文件拖入离开 | 悬停结束且 `_shelfAutoOpened && stash.isEmpty` | 延迟 `300ms` 自动收起抽屉 |
 | 文件暂存完成 | `DropHubService.dropSignal` 变化且不在面板态 | `fileDropped`（带 `count`）+ 固定打开侧边抽屉 |
 | 番茄钟切换 | `FocusProvider` 变更时同步 `focusPhase`/`focusRunning` 并按文案变化节流刷新托盘菜单（避免每秒重建），消费状态事件 | `focusStarted` / `focusFinished` / `restFinished` / `focusStopped` |
-| 分钟轮询 / 恢复可见 | 每 `1` 分钟 `_onMinuteTick()`（及收起面板/恢复显示时）刷新黑板时钟、跨午夜重算校历，并执行 `_checkCourseReminder()`；仅在 `!_panelMode && !_userHidden && !_autoHidden && courseReminderEnabled && tone != silent` 时检查 `(0, 15m]` 窗口，按 `reminderKey` 去重 | `courseReminder`（带 `text`） |
+| 分钟轮询 / 恢复可见 | 每 `1` 分钟 `_onMinuteTick()`（及收起面板/恢复显示时）刷新黑板时钟、跨午夜重算校历，并执行 `_checkCourseReminder()`；仅在 `!_panelMode && !_userHidden && !_autoHidden && courseReminderEnabled && (tone != silent || silentCourseReminderEnabled)` 时检查 `(0, 15m]` 窗口，按 `reminderKey` 去重 | `courseReminder`（带 `text`） |
 | 菜单 / 抽屉反馈 | 切换姿态/台词、抽屉操作反馈均以 `PetPriority.system` 发出（姿态提示与切回有声设 `allowWhenSilent: false`，切到静音与抽屉反馈保留 `allowWhenSilent: true`） | `systemNotice` |
 
 > `PetEventType.dragEnd` 与 `PetEventType.hourTick` 当前仅在枚举中预留，尚未绑定派发源。
@@ -168,7 +175,7 @@ lib/
 | `focus.finished` | `focusFinished` | 无（1） | 无冷却 | `system` | 双拍：`happy/thumbsUp`（3s）→ `happy/sipCoffee`（4s） | 自动衔接休息态 |
 | `focus.rest_finished` | `restFinished` | 无（1） | 无冷却 | `system` | `happy/wave`（5s） | 复用 `PetMoment.breakTime` |
 | `focus.stopped` | `focusStopped` | 无（1） | 无冷却 | `system` | `neutral/idle`（4s） | `PetLines.pickTap` 按时段/活跃时长过滤 |
-| `schedule.course_reminder` | `courseReminder` | `payload['text']` 非空（1）；受 `courseReminderEnabled` 控制 | 无冷却 | `critical` | `cool/salute`（10s） | `highlight`；目前 `silent` 时不触发 |
+| `schedule.course_reminder` | `courseReminder` | `payload['text']` 非空（1）；受 `courseReminderEnabled` 与 `silentCourseReminderEnabled` 控制 | 无冷却 | `critical` | `cool/salute`（10s） | `highlight`；开启 `silentCourseReminderEnabled` 时 `silent` 下也可触发（`allowWhenSilent` 取该开关） |
 | `system.notice` | `systemNotice` | `payload['text']` 非空（1） | 无冷却 | 默认 `interaction` | 取 payload 指定，默认 4s | 由 `payload['allowWhenSilent']`（默认 `true`）决定 |
 
 通用单击（`tap.general`）按文案关键词推断表情与动作，未命中时高冷风格取 `cool/idle`、其余取 `wink/nod`：
@@ -202,10 +209,10 @@ lib/
 
 ### 6. 用户侧说明页与 Live2D 预留边界
 
-面板新增独立 **「互动说明」** Tab（`lib/panel/pet_guide_tab.dart`，索引 `4`；`关于` 顺延至索引 `5`），以用户视角展示当前覆盖层状态、10 种姿态立绘说明（缩略图固定传 `floating: false` 不上下浮动）、触发条件与 FAQ，并与「设置 → 互动与提醒」中的 9 项开关互跳。持续覆盖判定统一抽取为 `PetPoseOverride`（位于 `lib/pet/director/pet_facts.dart`，优先级 `fileDragOver > focus/focusPaused > rest/restPaused > lateNight > idleSleepy`），供 `PetDirector`、`PetShell` 右键菜单、`SettingsTab`、`ToolboxPanel`、`PetGuideTab` 与 `AboutTab` 共享同一份真值：
+面板新增独立 **「互动说明」** Tab（`lib/panel/pet_guide_tab.dart`，索引 `4`；`关于` 顺延至索引 `5`），以用户视角展示当前覆盖层状态、10 种姿态立绘说明（缩略图固定传 `floating: false` 不上下浮动）、触发条件与 FAQ，并提供到设置页的单入口（阅读时可对照「设置 → 互动与提醒」10 项与「设置 → 桌宠窗口」1 项行为开关的文字标注）。持续覆盖判定统一抽取为 `PetPoseOverride`（位于 `lib/pet/director/pet_facts.dart`，优先级 `fileDragOver > focus/focusPaused > rest/restPaused > lateNight > idleSleepy`），供 `PetDirector`、`PetShell` 右键菜单、`SettingsTab`、`ToolboxPanel`、`PetGuideTab` 与 `AboutTab` 共享同一份真值：
 
 - **右键菜单锁定与说明**：`PetShell._showMenu()` 先调用 `_director.refreshClock()`；当 `poseOverride.isActive` 时置灰禁用 `换姿态` 并显示对应锁定原因（如 `深夜犯困锁定` / `专注中锁定` / `专注暂停锁定` / `休息中锁定`）。姿态子菜单顶部在覆盖期补防御性说明行，勾选项目标注 `默认`，切换通知使用 `PetPriority.system` 与 `allowWhenSilent: false`。
-- **设置 / 工具箱 / 关于同步提示**：改标「默认姿态」，工具箱与关于页立绘直接回显 `override.displayPose` 与桌宠一致，处于覆盖期时展示 `editDefaultHint` / 警告标签与切换 Toast（设置页切台词风格与默认姿态同样弹 Toast，校历倒计时注明不影响启动问候）。`SettingsTab` 在 `MascotTone.silent` 下将受影响的 5 项开关置灰并标 `已静音暂停`，在系统开启「减少动态效果」时于「呼吸与微动效」旁标 `系统已减弱`；`FocusTab` 在计时期间用 `IgnorePointer` + `Opacity(0.45)` + `Semantics(enabled: false)` 禁用时长分段控件并显示 `计时中锁定` 标签（不修改 `lib/fy`）。
+- **设置 / 工具箱 / 关于同步提示**：改标「默认姿态」，工具箱与关于页立绘直接回显 `override.displayPose` 与桌宠一致，处于覆盖期时展示 `editDefaultHint` / 警告标签与切换 Toast（设置页切台词风格与默认姿态同样弹 Toast，校历倒计时注明不影响启动问候）。`SettingsTab` 在 `MascotTone.silent` 下默认将受影响的 5 项开关置灰并标 `已静音暂停`（开启「关闭说话时仍提醒上课」后课前提醒不置灰，仅其余 4 项置灰），在系统开启「减少动态效果」时于「呼吸与微动效」旁标 `系统已减弱`；`FocusTab` 在计时期间用 `IgnorePointer` + `Opacity(0.45)` + `Semantics(enabled: false)` 禁用时长分段控件并显示 `计时中锁定` 标签（不修改 `lib/fy`）。
 - **气泡防误触与全屏托盘**：专注条与气泡容器拦截点击防穿透到角色头顶；全屏暂隐期间点击托盘或显隐热键改为临时解除暂隐（`_suppressAutoHide`），不再误置 `_userHidden`，并在退出全屏后自动恢复默认策略；托盘菜单文案支持 `显示桌宠` / `显示桌宠（全屏暂隐）` / `隐藏到托盘`。
 - **动效全链路同步**：`MascotWidget` 读取 `ConfigProvider.petAnimationsEnabled` 与 `petFloatingEnabled` 并传给 `FloatingMascot`（结合组件级 `floating` 参数），后者同时监听 `animationsEnabled`、`floatingEnabled` 与动态变化的 `MediaQuery.disableAnimationsOf(context)`。
 
@@ -216,7 +223,7 @@ lib/
 | 层 | 位置 | 内容 |
 |---|---|---|
 | L1 | 桌宠气泡 | 一句话、专注倒计时、下一节提醒、收到文件提示 |
-| L2 | 今日卡 | 今日下一节（当前节与剩余节数待实现） |
+| L2 | 课表页顶栏「下一节」与工具箱「桌宠快捷功能」的下一节课程（原「今日卡」规划项已并入，无独立组件） | 今日下一节课程名、时间与地点 |
 | L3 | 面板周视图 | 7 天 × 12 节网格；按教学周展示课程，冲突课程分列 |
 
 ## 数据流

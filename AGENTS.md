@@ -45,7 +45,7 @@
 lib/
   main.dart            读配置 → 建桌宠窗 → 挂 Provider
   app.dart             MaterialApp + fy 主题 + 全局事件
-  fy/                  飞扬设计系统（从 foc_app 原样复制，尽量不改）
+  fy/                  飞扬设计系统（从 foc_app 原样复制，只接受同步回上游的小修复）
   mascot/              角色资产清单、配色、台词、交互组件
   providers/
     config_provider.dart    外观 / 台词风格 / 姿态 / 缩放 / 窗口位置 / 11 项互动与提醒开关
@@ -62,6 +62,7 @@ lib/
     tray_service.dart       托盘图标与菜单
     hotkey_service.dart     全局热键
     autostart_service.dart  开机自启（写 HKCU Run）
+    app_logger.dart         全局异常日志（crash.log）
   pet/
     pet_shell.dart          桌宠外壳：系统事件转发、手势、8 行右键菜单、气泡与三形态切换
     pet_lines.dart          基础台词池（冷面 / 元气各 65 句，10 个场景）
@@ -69,12 +70,13 @@ lib/
     renderer/               可插拔渲染后端：PetAvatarRenderer 抽象与 SpriteAvatarRenderer 实现
   panel/                    面板壳层与 6 个 Tab（0=课表 / 1=工具箱 / 2=专注 / 3=设置 / 4=互动说明 / 5=关于）
   views/common/        入场与浮动动效
-assets/                角色 webp（深浅双版）、字体、托盘 ico
+assets/                角色 webp（深浅双版）、字体、托盘 ico、校历 JSON、README 头图
 design/                美术源图（PSD 不入库）
-docs/                  路线图、架构、决策、插件协议与插件开发指南、移植清单、资产、第三方
+docs/                  路线图、架构、决策、插件协议与插件开发指南、移植清单、资产、第三方、验证手册
 plugins/               插件源码与构建脚本（如 csmark_remover/：去水印 worker + plugin.json + 打包脚本）；
                        基础发布包不含任何插件，插件 zip 单独产出发布
-tool/                  bootstrap.ps1、gen_mascot.py、发布打包脚本、installer/（Inno Setup 脚本与中文语言文件）
+tool/                  bootstrap.ps1、gen_mascot.py、gen_icon.py、copy_vc_runtime.ps1、发布/安装包脚本、
+                       installer/（Inno Setup 脚本、中文语言文件与许可协议）、scu_schedule_export.js（教务 JSON 导出脚本）
 website/               官网介绍页：静态单文件 HTML（与云上飞扬官网同一设计语言），整目录可直接部署；界面截图只用虚构示例数据
 ```
 
@@ -149,7 +151,7 @@ website/               官网介绍页：静态单文件 HTML（与云上飞扬�
 
 ## 不要做
 
-- 不要顺手重构 `lib/fy`；它原样复用于 foc_app，改样式请在调用处覆盖（当前仅 `lib/fy/fy_primitives.dart` 调整了一处 `FyPanel` 切角为 `bottomRight: Fy.cutLarge`）。
+- 不要顺手重构 `lib/fy`；它原样复用于 foc_app，改样式请在调用处覆盖。目前已同步的小修复仅限：`FyPanel` 切角改为 `bottomRight: Fy.cutLarge`、`FyButton` / `FyPressRow` 禁用后释放悬停/按下高亮（PR #1）、`fy_theme_reveal.dart` 的 `late` 变量声明顺序；再改之前先确认上游是否也该有同样修复。
 - 不要把临时脚本、截图、日志留在仓库里（`build/` 与 `*.log` 已被忽略，但仍别提交）。
 - 不要新增说明性 `.md` 文档，除非用户明确要求。
 - 除 `lib/pet/director/` 与 `lib/pet/renderer/` 已明确预留的屏幕感知与 Live2D 边界外，不要为了「将来可能需要」额外加抽象层、配置项或兼容分支。

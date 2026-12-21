@@ -31,6 +31,8 @@
 
 **决定**：一个小窗口承载桌宠，展开时把同一窗口放大为面板。稳定后再评估第二窗口。
 
+**后续（2026-12-21 核对）**：ADR-013 已固定为单窗口三形态；`AGENTS.md` 硬约定禁止重新引入 `desktop_multi_window`（实测崩溃，见 `docs/ROADMAP.md` 阶段 4）。
+
 **代价**：打开面板时桌宠暂时不可见，可接受。
 
 **验证（阶段 4）**：先按第二窗口方案接了 `desktop_multi_window 0.2.1`，
@@ -62,7 +64,7 @@
 
 **权衡**：密码落盘带来风险，但川大 token 只有 1 小时且无 refresh token，不存密码就必须每小时重登。
 
-**验证范围**：自动化测试使用模拟 HTTP 响应验证认证、Cookie 隔离、验证码重试与续期上限；真实账户登录与校园网环境仍需本机手动验证。
+**验证范围**：自动化测试使用模拟 HTTP 响应验证认证、Cookie 隔离、验证码重试与续期上限；真实川大账号与校园网环境已由用户于 2026-12-16 手动验证通过（见 `docs/ROADMAP.md` 阶段 6）。
 
 ## ADR-007 不接入任何 foc_app 业务
 
@@ -72,7 +74,7 @@
 
 ## ADR-008 Windows 桌宠态采用色键透明
 
-**状态**：当前 Windows 11 ARM64 设备普通桌宠态通过；标准 x64 与点击穿透状态待复验。
+**状态（2026-12-21 更新）**：Windows 11 ARM64 设备普通桌宠态通过；x64/125% 透明复验通过；点击穿透受控复验通过（样式位与行为均成立，产品尚未接线启用）。详见 `docs/ROADMAP.md` 阶段 0 复验记录。
 
 **背景**：`window_manager.setBackgroundColor(Colors.transparent)` 使用的旧式 Accent Policy、
 DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展本身不足以让 Flutter 表面按预期透明。
@@ -85,8 +87,8 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 **理由**：色键方式已在当前设备消除黑底；分层合成只在小尺寸桌宠态需要，面板为不透明窗口，不应持续承担该开销。
 
 **权衡与验证**：近黑色键减少了亮色边缘污染，但色键透明可能仍有抗锯齿边缘差异。用户确认当前设备普通桌宠态透明正常；
-在 Release 版切换面板后关闭分层样式，用户确认面板明显更流畅。点击穿透与标准 x64 设备仍需实机复验，
-构建和单元测试不能代替这些验证。
+在 Release 版切换面板后关闭分层样式，用户确认面板明显更流畅。x64/125% 下透明复验通过（2026-12-21）；
+点击穿透受控复验通过、尚未在产品接线启用；构建和单元测试不能代替这些实机验证。
 
 ## ADR-009 教学周按学期开始日期在本地计算
 
@@ -102,11 +104,11 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 
 **背景**：教务导入数据提供星期、周次、节次和地点，但不含课程的实际起止时刻。
 
-**决定**：按课程地点识别江安、望江或华西校区，并使用相应的 12 节预设时间表；只在学期开始日期已设置、当前教学周仍有课程数据且地点/节次可识别时计算下一节。桌宠在开课前 15 分钟气泡提醒，同一运行周期内每节课最多一次；静音、隐藏或打开面板时不提醒。未知校区或无效节次不猜测时刻。
+**决定**：按课程地点识别江安、望江或华西校区，并使用相应的 12 节预设时间表；只在学期开始日期已设置、当前教学周仍有课程数据且地点/节次可识别时计算下一节。桌宠在开课前 15 分钟气泡提醒，同一运行周期内每节课最多一次；静音、隐藏或打开面板时不提醒（静音默认不提醒，但开启「关闭说话时仍提醒上课」`silentCourseReminderEnabled` 后允许）。未知校区或无效节次不猜测时刻。
 
 **依据**：时间表预设参考 Bugaoshan 的 [`ScheduleConfig`](https://github.com/The-Brotherhood-of-SCU/Bugaoshan/blob/69e37b32575e585a2263421762047671e69d9bfa/lib/models/schedule_config.dart)；提醒逻辑仅在本地运行，不增加通知插件或网络请求。
 
-**权衡与验证**：提醒提前量暂固定为 15 分钟；江安、望江/华西预设及边界逻辑已加入定向测试，但真实课表时刻仍待用户实机核对。
+**权衡与验证**：提醒提前量暂固定为 15 分钟；江安、望江/华西预设及边界逻辑已加入定向测试；两套 12 节时刻已与上游 Bugaoshan `models/schedule_config.dart`（main @ `5760c5f`）逐节交叉验证一致（2026-12-21，见 `docs/ROADMAP.md` 阶段 5 记录）；在校生实机抽验仍欢迎。
 
 ## ADR-011 工具箱面向日常用户并保持操作可控
 
@@ -116,9 +118,11 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 
 **理由**：满足日常用户查找工具和基础排障的需求，同时避免自动修改系统、引入账号同步或新的依赖。
 
-**权衡与验证**：工具链接和版本需要随时间维护；第三方镜像/安装合集须由用户自行核对校验值与适用性。TCP 可达性不能判断认证或服务可用性，目标也可能被网络策略屏蔽。Windows 剪贴板、默认浏览器和网络检查仍需手动验证。
+**权衡与验证**：工具链接和版本需要随时间维护；第三方镜像/安装合集须由用户自行核对校验值与适用性。TCP 可达性不能判断认证或服务可用性，目标也可能被网络策略屏蔽。Windows 剪贴板、默认浏览器和网络检查已由用户于 2026-12-16 手动验证通过（见 `docs/ROADMAP.md` 阶段 7）。
 
 ## ADR-012 Drop Hub 用原生拖放 + 本地 worker，不引入 Flutter 拖拽依赖
+
+**后续（2026-12-21 核对）**：拖放链路已由 ADR-013 升级为 OLE `IDropTarget` 与单窗口三形态；去水印 worker 已由 ADR-018 迁至 `plugins/csmark_remover/` 成为本地插件，基础包不再随包 worker。以下为当时的决策原文。
 
 **背景**：需要一个跨应用的中转区：把文件从浏览器/微信拖到桌宠，再从桌宠拖到其它应用；同时提供 PDF 去水印与文件占用急救。
 
@@ -156,13 +160,15 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 
 ## ADR-015 发布加固：单实例保护、真正解除占用粉碎与异常兜底
 
-**背景**：首次公开 Release 前的质量审计发现多项隐患：缺乏单实例互斥导致双开互抢热键与配置；`main.cpp` 首帧抢先 `Show()` 产生大窗闪烁；无全局异常日志与透明降级；`DeleteDirectoryRecursive` 未拦截符号链接/目录联接且强删只是简单删除而非解除占用粉碎；`csmark_worker.py` 宽泛匹配 `"cs"` 可能误删批注且 `--console` 弹黑框；开机自启调用 `reg` 子进程且未校验便携版路径变化；多屏与任务栏工作区未按显示器 DPI 独立折算。
+**背景**：首次公开 Release 前的质量审计发现多项隐患：缺乏单实例互斥导致双开互抢热键与配置；`flutter_window.cpp` 的 `SetNextFrameCallback` 首帧抢先 `Show()` 产生大窗闪烁；无全局异常日志与透明降级；`DeleteDirectoryRecursive` 未拦截符号链接/目录联接且强删只是简单删除而非解除占用粉碎；`csmark_worker.py` 宽泛匹配 `"cs"` 可能误删批注且 `--console` 弹黑框；开机自启调用 `reg` 子进程且未校验便携版路径变化；多屏与任务栏工作区未按显示器 DPI 独立折算。
 
 **决定**：
 - **单实例与防闪烁**：`windows/runner/main.cpp` 使用 `Local\FeiyangPet_SingleInstance_Mutex` 保证单实例，二次启动通过自定义消息 `FeiyangPet_ActivateInstance` 唤起已有窗口；移除 `flutter_window.cpp` 中 `SetNextFrameCallback` 的抢先 `Show()`，完全交由 `window_manager.waitUntilReadyToShow` 控制首次显身。
+  **现状核对（2026-12-21）**：`windows/runner/flutter_window.cpp` 仍保留模板自带的 `SetNextFrameCallback(... Show())` 回调；实际生效的防闪烁改动是 `main.cpp` 初始窗口设为 240×320 与 `waitUntilReadyToShow` 时序。若要彻底移除该回调需另做并实机复验。
 - **真正解除占用并粉碎**：`windows/runner/drop_hub_channel.cpp` 对路径剥离 `\\?\` / `\\?\UNC\` 前缀后保护系统目录与用户根目录（profile/desktop/documents 根本身），递归操作全面拦截 `FILE_ATTRIBUTE_REPARSE_POINT`（仅移除链接节点本身）；`GetLockingProcesses` 扩展支持目录枚举；`ForceDeletePath` 按「直接粉碎（≤64MB 普通文件单遍零覆写 + 截断）→ 自动结束非系统/非 Explorer 占用进程并等待句柄释放重试 → 可选 `MOVEFILE_DELAY_UNTIL_REBOOT` 重启后删除兜底」执行，返回结构化结果给 Dart 层展示。
 - **异常兜底、多屏与系统集成**：新增 `lib/core/app_logger.dart` 并接入 `runZonedGuarded` / `FlutterError.onError` / `PlatformDispatcher.instance.onError` 落盘 `crash.log`（256KB 限容）；透明合成失败降级记录日志而不崩溃；`WindowService` 改为按 `MonitorFromPoint` + `rcWork` + `GetDpiForMonitor` 计算多屏工作区；`AutostartService` 改用 Win32 注册表 API 并校验 exe 路径一致性；`PetShell` 开启 `setPreventClose(true)` 处理面板/桌宠关闭清理。
 - **Worker 与打包合规**：`csmark_worker.py` 收紧批注匹配规则避免误删，`build_worker.ps1` 改 `--noconsole`，`DropHubService` 持有进程句柄支持取消与退出清理；补齐 `assets/fonts/OFL.txt`、`AboutTab` 的 `--dart-define=APP_VERSION` 注入与开源致谢，并新增 `tool/package_release.ps1` 一键产出便携 ZIP 与 `SHA256SUMS.txt`。
+  **后续**：worker 管理与运行逻辑已由 ADR-018 迁至 `PluginService`（`DropHubService` 不再持有 worker 逻辑），worker 脚本迁至 `plugins/csmark_remover/`。
 
 **权衡**：零字节单遍覆写主要针对机械盘/基础文件粉碎，在 SSD 损耗均衡与日志型文件系统下不能保证物理介质绝对不可恢复；重启后删除需要管理员权限，界面已给出明确提示。
 
@@ -185,7 +191,7 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 - Inno 6.7 的卸载器分两阶段：外部看到的启动进程约 4 秒即返回，真正的清理在隐藏的第二阶段完成，所以清理主体放在 `usUninstall`；调用方必须等全部卸载进程退出再判定结果。
 - `Setup.exe` 启动器会派生 `Setup.tmp` 子进程承载安装向导窗口（与卸载器两阶段同理），自动化脚本应按窗口类全局找向导，而不是盯启动器 pid；新编译出的安装包首次启动可能因杀软扫描明显变慢。
 
-**验证**：本机（Windows 11 ARM64）保留数据与删除数据两种模式共 9 轮静默安装 / 卸载，证据见 `docs/ROADMAP.md`「安装版与零残留卸载」。
+**验证**：本机（Windows 11 ARM64）保留数据与删除数据两种模式共 9 轮静默安装 / 卸载，证据见 `docs/ROADMAP.md`「安装版与零残留卸载」。另于 2026-12-21 在本机 x64 完成静默安装 / 卸载轮次（含插件目录进程圈定），见 `docs/ROADMAP.md`「插件体系与去水印插件化」。
 
 **残留的已知项**：Inno 会在 `%TEMP%` 留下 `is-XXXXXXXXXX-uninstall.tmp\_unins.tmp`（卸载器自己的副本，运行中无法自删，Inno 设计为下次运行时清理），目录名不含产品名，卸载工具不会归到本应用；应用本地运行库不随 Windows Update 更新，换工具链版本时需重新打包。
 
@@ -198,6 +204,7 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 - 字体用 Chakra Petch 与 IBM Plex Mono 的 latin woff2 子集（与应用自带的是同两套 OFL 字体），立绘是 `assets/mascot/pose/*_dark.webp` 的原样副本，保证目录自包含、可挂在任意路径。
 - 界面图是 release 构建的真实截图，不是拼出来的示意图；课表、教师名、文件名全部是虚构的示例数据，不使用任何人的真实课表。
 - 下载地址写死为 GitHub Release 的版本化直链，版本号同时出现在地址里，发新版时全局搜索版本号即可全部找到。
+  **现状（2026-12-21 核对）**：页面下载链接指向自有服务器 `https://pet.feiyang.ac.cn/dl/` 的同名附件（GitHub Release 直链备用）；`og:image` 已为绝对地址 `https://pet.feiyang.ac.cn/img/og.jpg`。
 
 **权衡**：立绘与字体在仓库里各多了一份副本，重新生成角色资产后需要重新复制；GitHub 直链在国内可能较慢，需要时可换成自有服务器镜像；截图会随界面改版过时，更新步骤记在 `docs/ASSETS.md`。
 
@@ -232,14 +239,19 @@ Python 架构，在 ARM64 设备上会静默产出无法在 x64 机器运行的 
 - **借鉴来源**：GitHub 开放 PR #2 的清单描述符 fail-fast 解析与 PE 机器类型校验思路被采纳；其
   默认远程更新源、启动联网检查与 Ed25519 信封明确不采纳（政策冲突）。PR #1（fy 按钮悬停态修复）
   与插件无关，属 `lib/fy` 上游问题，本仓库未动。
+  **后续**：PR #1 已于 `48fc730` 合并（`lib/fy/fy_button.dart` / `lib/fy/fy_primitives.dart`
+  的悬停修复与 `test/fy_button_hover_test.dart` 回归测试）。
 
 **理由**：Flutter 没有安全的进程内插件机制；进程外可执行 + 文本协议是唯一既零依赖又稳定的方案，
 且与既有 worker 实现同构，迁移成本最低。体积上，基础包直减约 69 MB。
 
 **权衡**：手动解压的安装体验不如应用内下载；插件 zip 与基础包分开下载，Release 页多一个附件；
-契约只覆盖「命令式文件工具」，UI 扩展类插件（自绘界面）不在本协议内，将来有需求时另立扩展点。
+契约只覆盖「命令式文件工具」，UI 扩展类插件（自绘界面）不在本协议内，将来有需求时另立扩展点
+（**后续**：能力扩展见 ADR-019 / ADR-020——`chat`、`events`、`skin` 与无输入动作，协议已定义、
+宿主待实现）。
 
-**验证**：`flutter analyze` 0 error；`flutter test` 全量（含 21 项插件新测试）通过；worker 单测
+**验证**：`flutter analyze` 0 error；`flutter test` 全量（含 21 项插件新测试；后续补 2 项超时单测，
+共 23 项）通过；worker 单测
 6 项通过；`build_worker.ps1` 在 x64 Python 上产出 PE 机器 `0x8664` 的 worker（实测），非 PE 输入
 正确拒绝；`build_plugin.ps1` 产出 69.14 MB 插件 zip，布局（顶层 id 目录 + plugin.json + onedir）
 经脚本断言验证。实机安装/运行插件的验证记录见 `docs/ROADMAP.md`「插件体系与去水印插件化」。
@@ -259,7 +271,7 @@ Python 架构，在 ARM64 设备上会静默产出无法在 x64 机器运行的 
 
 **权衡**：接口先行意味着在宿主实现之前无法端到端验证，只能按文档用模拟宿主脚本联调；实现时若契约需调整，按协议版本演进。旧版宿主无视未知字段：chat 插件在旧宿主里只会作为无动作插件显示卡片，不影响现有功能。
 
-**验证**：纯文档变更，无代码改动；对示例 `plugin.json` 与 NDJSON 事件做 JSON 解析抽检、`PLUGIN_PROTOCOL.md` 与 `PLUGIN_DEV_GUIDE.md` 事件/字段名逐一对照、相对链接存在性检查（记录见 `docs/ROADMAP.md`「插件体系」节）。
+**验证**：纯文档变更，无代码改动；对示例 `plugin.json` 与 NDJSON 事件做 JSON 解析抽检、`PLUGIN_PROTOCOL.md` 与 `PLUGIN_DEV_GUIDE.md` 事件/字段名逐一对照、相对链接存在性检查（记录见 `docs/ROADMAP.md`「插件体系与去水印插件化」节）。
 
 ## ADR-020 扩展插件能力规范：events 事件服务、skin 内容包与无输入动作
 
@@ -278,4 +290,4 @@ Python 架构，在 ARM64 设备上会静默产出无法在 x64 机器运行的 
 
 **权衡**：`course_reminder`/`file_dropped` 仅在桌宠可见且非面板态产生，需在文档写明；`say` 受气泡优先级仲裁与静音开关影响，插件不保证一定显示；皮肤只覆盖 10 姿态（`expr`/`figure` 宿主暂未消费，不纳入）；协议事件字段与宿主现实现存在差异（`course_reminder` 现 payload 只有文本，结构化字段待实现时补齐）。
 
-**验证**：纯文档自检——示例 `plugin.json`/NDJSON 可解析、Python 骨架可编译、事件/字段名跨两份文档一致、相对链接存在；记录见 `docs/ROADMAP.md`「插件体系」节。
+**验证**：纯文档自检——示例 `plugin.json`/NDJSON 可解析、Python 骨架可编译、事件/字段名跨两份文档一致、相对链接存在；记录见 `docs/ROADMAP.md`「插件体系与去水印插件化」节。

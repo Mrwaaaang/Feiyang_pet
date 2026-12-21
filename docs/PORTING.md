@@ -2,7 +2,9 @@
 
 上游：<https://github.com/The-Brotherhood-of-SCU/Bugaoshan>（AGPL-3.0；本机副本路径依设备而异，不作为构建依赖）
 
-只移植**获取课表数据**的部分，界面全部自己实现。
+本清单里的 `scu_backend/...` 等路径（相对上游 `lib/`）按上游分支 **`preview`** 记录；`main` 上这些模块已迁到 `lib/services/...` 等新路径，核对时注意分支（2026-12-21 核对：`preview/lib/scu_backend/core/scu_auth.dart` 存在，`main` 下为 `lib/services/auth/scu_auth.dart`；`models/schedule_config.dart` 两分支都有）。移植代码已在本仓库内维护，不跟随上游自动更新。
+
+只移植**获取课表 / 考表数据与相关解析**的部分（另复用其校历数据 `academic_calendar.json`），界面全部自己实现。
 
 ## 一、路径 1：在线拉取
 
@@ -28,12 +30,13 @@
        → 正则 <option>，value 即 planCode（如 2025-2026-2-1）
   POST http://zhjw.scu.edu.cn/student/courseSelect/thisSemesterCurriculum/ajaxStudentSchedule/callback
        body: planCode=...  → JSON，根字段 xkxx
-  GET  http://zhjw.scu.edu.cn/  → 正则 第(\d+)周（假期返回「当前处于假期时间」）
+  GET  http://zhjw.scu.edu.cn/student/examinationManagement/examPlan/index
+       → 考表 HTML，正则解析考试卡片（复用自 Bugaoshan 的解析思路，见 exam_info.dart）
 ```
 
-注意：`zhjw.scu.edu.cn` 是 **HTTP 明文**，仅校园网/VPN 可用，界面要写清楚。
+注意：`zhjw.scu.edu.cn` 是 **HTTP 明文**，仅校园网/VPN 可用，界面要写清楚。教学周不再从教务首页正则抓取，改为按内置校历 / 用户设置的学期开始日期在本地计算（`semester_week.dart`）。
 
-当前已实现：统一认证、验证码本机 OCR、SSO 建立教务会话、学期列表与课表读取。访问令牌只保存在内存；勾选记住密码后凭据保存到 Windows 凭据管理器；会话失效后最多自动重认证一次并重试请求。自动续期连续认证失败 3 次后关闭。验证码只在服务端明确返回 `invalid_captcha` 时最多重试 5 次。
+当前已实现：统一认证、验证码本机 OCR、SSO 建立教务会话、学期列表与课表读取、考表在线读取（离线持久化到 `schedule.exams.v1`）与内置校历读取。访问令牌只保存在内存；勾选记住密码后凭据保存到 Windows 凭据管理器；会话失效后最多自动重认证一次并重试请求。自动续期连续认证失败 3 次后关闭。验证码只在服务端明确返回 `invalid_captcha` 时重试——最多尝试 5 次（首次 + 4 次重试）。
 
 SSO 跳转仅允许 `id.scu.edu.cn` HTTPS 与 `zhjw.scu.edu.cn` HTTP；Bearer Token 不会发送到 HTTP 教务主机，Cookie 按来源主机和路径限制。空响应、登录页及认证状态码会被视为会话失效。HTTP 请求可能暴露课表数据与会话 Cookie，因此登录前必须提示用户；JSON 粘贴导入仍可独立使用。
 
@@ -43,8 +46,9 @@ SSO 跳转仅允许 `id.scu.edu.cn` HTTPS 与 `zhjw.scu.edu.cn` HTTP；Bearer To
 |---|---|
 | `scu_backend/core/scu_auth.dart`、`scu_backend/core/sm2_crypto.dart` | 统一认证、SM2 密码加密 |
 | `scu_backend/core/cookie_client.dart`、`scu_backend/zhjw/zhjw_auth.dart` | SSO 重定向与教务 Cookie 会话 |
-| `scu_backend/zhjw/zhjw_api_service.dart` | 学期和课表接口 |
+| `scu_backend/zhjw/zhjw_api_service.dart` | 学期和课表接口（考表解析思路见 `exam_info.dart` 注释） |
 | `utils/secure_storage.dart` | 凭据保存策略 |
+| `assets/academic_calendar.json`（上游同名资源） | 内置校历数据（复制到本仓库 `assets/academic_calendar.json`） |
 
 ## 二、路径 2：教务处 JSON 粘贴
 
@@ -78,7 +82,7 @@ SSO 跳转仅允许 `id.scu.edu.cn` HTTPS 与 `zhjw.scu.edu.cn` HTTP；Bearer To
 | 文件 | 行数 | 改造 |
 |---|---:|---|
 | `models/course.dart` | 301 | `formatWeeks` 依赖 l10n，改为纯 Dart |
-| `models/schedule_config.dart` | 551 | 原样（含江安/望江两套时间表） |
+| `models/schedule_config.dart` | 551 | 原样（含江安、望江/华西两套时间表预设，覆盖三校区） |
 | `utils/class_week_parser.dart` | 46 | 原样 |
 | `utils/semester_week.dart` | 47 | 原样 |
 | `pages/course/import/jwxt_parser.dart` | 185 | 去掉 Material 颜色依赖 |
@@ -105,4 +109,4 @@ access token → 仅驻留内存
 连续 3 次自动续期认证失败 → 关闭自动续期，提示手动登录
 ```
 
-验证码 OCR 仅在本机运行；只对服务端明确返回的 `invalid_captcha` 最多重试 5 次，账号或密码错误不重试。取消记住密码会移除已保存凭据并关闭自动续期。日志禁止记录密码、验证码、token、课表原文。
+验证码 OCR 仅在本机运行；只对服务端明确返回的 `invalid_captcha` 重试，最多尝试 5 次（首次 + 4 次重试），账号或密码错误不重试。取消记住密码会移除已保存凭据并关闭自动续期。日志禁止记录密码、验证码、token、课表原文。

@@ -7,32 +7,29 @@
 ## 已入库
 
 ```
-assets/mascot/pose/       6 个姿态 × 深浅双版（webp）
-assets/mascot/expr/       1 个表情 × 双版
-assets/mascot/figure/     1 个全身立绘 × 双版
+assets/mascot/pose/       10 个姿态 × 深浅双版（webp，20 个文件）
+assets/mascot/expr/       1 个表情 × 双版（已生成，当前 UI 未使用）
+assets/mascot/figure/     1 个全身立绘 × 双版（已生成，当前 UI 未使用）
 assets/fonts/             Chakra Petch 400/600/700、IBM Plex Mono 400/500/600
 design/png/chibi/         Q 版源图 10 张
 design/png/normal/        正常比例源图 14 张（含色板）
 design/Feiyang_Showcase_Board.png   4K 展示板
 ```
 
-webp 由 `foc_app/tool/gen_mascot.py` 生成（Pillow，quality 90，method 6，总量控制在 2MB 内）。深色版是程序化加浅色描边，避免黑外套糊在深色底上。
+webp 由仓库内 `tool/gen_mascot.py` 生成（Pillow，quality 90，method 6，脚本预算 3MB，当前约 1.06MB / 24 个文件）。深色版是程序化加浅色描边，避免黑外套糊在深色底上。
+生成方式与约定（`design/png/chibi|normal` → `assets/mascot/` + `lib/mascot/mascot_assets.dart`，不要手改生成物）以 `AGENTS.md` 硬约定第 8 条为准。
 
 ## 未使用资产与用途规划
 
-当前只用了 8 张源图，剩 17 张可在后续阶段变成状态语汇：
+当前已用到 12 张源图（全部 10 张 `chibi/` 对应 10 个姿态，`normal/01_Front_View` → `figure/front_lg`，`normal/07_Expr_Normal` → `expr/normal_sm`），剩余 12 张可在后续阶段变成状态语汇：
 
 | 源图 | 规划用途 |
 |---|---|
-| `07_Chibi_Coffee` | 深夜状态（23:00 后仍在操作） |
-| `08_Chibi_Wink_Smirk` | 被逗、连续点击 |
-| `09_Chibi_Angry` | 连续戳、专注被打断 |
-| `10_Chibi_Shocked` | 出错、网络异常 |
 | `02_Side_View` / `03_Back_View` | 关于页、周视图空态 |
 | `04_Head_Neck_Detail` | 关于页 |
 | `05_Leg_Armor_Detail` | 技术展示 |
-| `08`–`14_Expr_*` | 今日卡与气泡的表情切换 |
 | `06_Color_Palette` | 设计参考，不进应用 |
+| `08`–`14_Expr_*` | 表情切换（当前 UI 尚未使用 `expr`/`figure` 资产） |
 
 ## Photoshop 源文件
 
@@ -49,14 +46,14 @@ Feiyang_Showcase_Board_4K_Dark.psd
 
 ## 重新生成 webp
 
-`gen_mascot.py` 的上游路径是硬编码的旧机器路径。在新项目中执行时用环境变量覆盖：
+在仓库根目录运行（`--check` 只校验存在与预算，不写盘）：
 
 ```powershell
-$env:FOC_MASCOT_SOURCE = "D:\feiyang_pet\design\png"
+python tool\gen_mascot.py --check
 python tool\gen_mascot.py
 ```
 
-注意源图目录结构（`chibi_png_layers/`、`normal_png_layers/`）与原脚本期望不同，移植脚本时需要改 `JOBS` 表的相对路径。
+源图目录为 `design/png/chibi/` 与 `design/png/normal/`，与脚本 `JOBS` 表的相对路径一致，无需环境变量。修改源图或增删差分后重跑脚本，它会同时重写 `lib/mascot/mascot_assets.dart`。
 
 ## 官网介绍页素材（website/）
 
@@ -64,7 +61,7 @@ python tool\gen_mascot.py
 
 - `mascot/thumbsup.webp`、`cool.webp`、`wink.webp` 是 `assets/mascot/pose/` 中 `thumbsup_lg_dark`、`cool_sm_dark`、`wink_sm_dark` 的原样副本；重新运行 `gen_mascot.py` 后记得重新复制。
 - `fonts/` 是 Chakra Petch 与 IBM Plex Mono 的 latin 子集，许可同 `assets/fonts/`（见 `docs/THIRD-PARTY.md`）。
-- `img/panel-*.png|webp` 是面板各页的真实截图；`img/pet-hello.webp`、`pet-menu.webp`、`pet-shelf.webp` 是桌宠、右键菜单与抽屉态——这三个是分层色键窗口，截图时在窗口下方垫了与色键同色的深色底板再抓屏，事后把色键底抠成透明。截图取自 2026-12-20 的 v0.1.0 暂存 release 构建，屏幕缩放 200%。
+- `img/panel-*.png|webp` 是面板的课表 / 专注 / 工具箱三页真实截图；`img/pet-hello.webp`、`pet-menu.webp`、`pet-shelf.webp` 是桌宠、右键菜单与抽屉态——这三个是分层色键窗口，截图时在窗口下方垫了与色键同色的深色底板再抓屏，事后把色键底抠成透明。截图取自 2026-12-20 的 v0.1.0 暂存 release 构建，屏幕缩放 200%。
 
 **截图里的数据都是虚构的**：课表、教师名、教室与抽屉里的文件名均为示例，不要换成任何人的真实课表。
 
@@ -74,9 +71,14 @@ python tool\gen_mascot.py
 
 | 名称 | 色值 |
 |---|---|
-| Vermilion 朱砂红（头发） | `#E8523E` |
-| Crimson 深红（领带/瞳孔） | `#C7302B` / `#8F2A26` |
-| Gloay 近黑（战斗服） | `#232225` |
-| Armor White 机甲白 | `#F3F2EC` |
+| Vermilion 朱砂红（头发） | `#E8452C` |
+| Crimson 深红（领带/瞳孔） | `#B81D24` |
+| Gloay 近黑（战斗服） | `#3A3A3A` |
+| Armor White 机甲白 | `#E8E8E8` |
+| Skin 肤色 | `#F2CDB8` |
+| Eye 瞳色 | `#7A4A2A` |
+| Nose Patch 鼻贴绿 | `#A8D44A` |
+
+以上为 `lib/mascot/mascot_colors.dart`（ `FyMascotColors`，飞扬娘 v3 色板）的当前取值。
 
 角色固有色不参与 UI 语义；状态色一律走 fy 的 `ok / info / work / warn / danger`。
