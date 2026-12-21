@@ -114,13 +114,19 @@ class PluginRunOutcome {
     this.result,
     this.exitCode,
     this.cancelled = false,
+    this.timedOut = false,
     this.startError,
     this.stderrTail = '',
   });
 
   final PluginResultEvent? result;
   final int? exitCode;
+
+  /// 进程被 kill(用户取消或超时)。
   final bool cancelled;
+
+  /// 取消来自宿主超时而非用户操作。
+  final bool timedOut;
   final String? startError;
   final String stderrTail;
 
@@ -131,8 +137,8 @@ class PluginRunOutcome {
 
 /// 运行一个插件动作:写请求文件 → 启动入口进程 → 逐行解析 stdout 事件。
 ///
-/// 每个 [PluginRunner] 同时只跑一个进程;取消即 kill(与 DropHubService 旧的
-/// worker 管理方式一致)。请求文件在运行结束后删除。
+/// 每个 [PluginRunner] 同时只跑一个进程;取消与超时都是直接 kill 进程(与
+/// DropHubService 旧的 worker 管理方式一致)。请求文件在运行结束后删除。
 class PluginRunner {
   Process? _process;
   bool _cancelled = false;
@@ -155,6 +161,7 @@ class PluginRunner {
     required List<String> inputs,
     String? outputDir,
     Map<String, Object?> extraParams = const {},
+    Duration? timeout,
     void Function(Object event)? onEvent,
   }) async {
     if (_process != null) {
@@ -162,6 +169,8 @@ class PluginRunner {
     }
     _cancelled = false;
     File? requestFile;
+    Timer? timeoutTimer;
+    var timedOut = false;
     try {
       requestFile = await _writeRequestFile(
         pluginId: pluginId,
@@ -176,6 +185,12 @@ class PluginRunner {
         requestFile.path,
       ]);
       _process = process;
+      if (timeout != null) {
+        timeoutTimer = Timer(timeout, () {
+          timedOut = true;
+          cancel();
+        });
+      }
 
       final stderrBuffer = StringBuffer();
       unawaited(
@@ -200,14 +215,17 @@ class PluginRunner {
         result: result,
         exitCode: exitCode,
         cancelled: _cancelled,
+        timedOut: timedOut,
         stderrTail: stderrBuffer.toString().trim(),
       );
     } catch (e) {
       return PluginRunOutcome(
         cancelled: _cancelled,
+        timedOut: timedOut,
         startError: '启动插件失败: $e',
       );
     } finally {
+      timeoutTimer?.cancel();
       _process = null;
       final file = requestFile;
       if (file != null) {

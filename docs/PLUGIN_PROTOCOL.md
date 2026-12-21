@@ -111,6 +111,9 @@
 - **编码**:stdout 与 stderr 都必须是 UTF-8。注意 Python 等运行时在管道下默认按系统
   locale(中文 Windows 为 GBK)编码,需在进程启动时显式重配置
   (参考 `csmark_worker.py` 的 `stream.reconfigure(encoding="utf-8")`)。
+- **超时**:宿主对单次运行为 10 分钟兜底超时(`PluginService.runTimeout`),到时等同
+  取消——直接 kill 进程并在界面提示「已自动中断」。长批处理应尽量按文件粒度发
+  `progress`,让用户看到进展;协议 v1 暂不支持插件声明自定义时长。
 - **退出码**:0 表示无错误;非 0 表示有失败项。宿主在「没有 `result` 事件且非 0 退出」时,
   把 stderr 内容作为错误展示。
 - **stderr**:自由文本,只在异常路径使用;不要用它输出进度。

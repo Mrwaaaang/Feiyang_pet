@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:feiyang_pet/plugins/plugin_runner.dart';
 import 'package:feiyang_pet/plugins/plugin_spec.dart';
@@ -82,6 +83,68 @@ void main() {
       final params = request['params']! as Map<String, Object?>;
       expect(params['outputDir'], isNull);
       expect(params['suffix'], '_clean');
+    });
+  });
+
+  group('PluginRunner.run timeout', () {
+    // 用批处理包装长驻命令（waitfor 等 5 秒自然超时）：宿主契约会固定追加
+    // --request 参数，批处理恰好把它隔离掉，子命令只收到自己的参数。
+    late Directory tempDir;
+    const cmdExe = r'C:\Windows\System32\cmd.exe';
+
+    setUp(() async {
+      if (!Platform.isWindows) return;
+      tempDir = await Directory.systemTemp.createTemp('plugin_runner_test_');
+      File(
+        '${tempDir.path}${Platform.pathSeparator}slow.cmd',
+      ).writeAsStringSync('@echo off\r\nwaitfor /t 5 neverSignal\r\n');
+      File(
+        '${tempDir.path}${Platform.pathSeparator}quick.cmd',
+      ).writeAsStringSync('@echo off\r\nexit /b 0\r\n');
+    });
+
+    tearDown(() async {
+      if (!Platform.isWindows) return;
+      if (tempDir.existsSync()) await tempDir.delete(recursive: true);
+    });
+
+    test('kills a long-lived process and reports timedOut', () async {
+      if (!Platform.isWindows) {
+        return; // 该用例依赖 Windows 命令,其它平台跳过。
+      }
+      final runner = PluginRunner();
+      final outcome = await runner.run(
+        pluginId: 'demo',
+        actionId: 'act',
+        executable: cmdExe,
+        entryArgs: ['/c', '${tempDir.path}${Platform.pathSeparator}slow.cmd'],
+        inputs: const <String>[],
+        timeout: const Duration(milliseconds: 600),
+      );
+      expect(outcome.timedOut, isTrue);
+      expect(outcome.cancelled, isTrue);
+      expect(outcome.result, isNull);
+      // 远早于自然退出（约 5 秒）就返回了。
+      expect(outcome.exitCode, isNot(0));
+    });
+
+    test('a quick process finishing within timeout is not timed out',
+        () async {
+      if (!Platform.isWindows) {
+        return;
+      }
+      final runner = PluginRunner();
+      final outcome = await runner.run(
+        pluginId: 'demo',
+        actionId: 'act',
+        executable: cmdExe,
+        entryArgs: ['/c', '${tempDir.path}${Platform.pathSeparator}quick.cmd'],
+        inputs: const <String>[],
+        timeout: const Duration(seconds: 10),
+      );
+      expect(outcome.timedOut, isFalse);
+      expect(outcome.cancelled, isFalse);
+      expect(outcome.exitCode, 0);
     });
   });
 }

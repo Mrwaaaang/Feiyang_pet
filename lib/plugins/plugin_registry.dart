@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -67,6 +68,10 @@ String formatPluginResultSummary(PluginResultEvent result) {
 class PluginService extends ChangeNotifier {
   static const _kDisabledPrefix = 'plugin.disabled.';
   static const _kChannel = MethodChannel('feiyang_pet/drop_hub');
+
+  /// 单次插件动作的兜底超时：超时等同取消（kill 进程），防止插件挂死导致
+  /// 按钮永远 busy。协议 v1 暂不支持插件自定义时长，见 docs/PLUGIN_PROTOCOL.md。
+  static const runTimeout = Duration(minutes: 10);
 
   final Map<String, FeiyangPlugin> _plugins = <String, FeiyangPlugin>{};
   final Set<String> _disabledIds = <String>{};
@@ -213,6 +218,7 @@ class PluginService extends ChangeNotifier {
         executable: joinPluginPath(plugin.directory.path, entry.entry),
         entryArgs: entry.entryArgs,
         inputs: target.inputs,
+        timeout: runTimeout,
         onEvent: (event) {
           if (event is PluginProgressEvent) {
             state.progress = event;
@@ -222,7 +228,10 @@ class PluginService extends ChangeNotifier {
           notifyListeners();
         },
       );
-      if (outcome.cancelled) {
+      if (outcome.timedOut) {
+        state.lastError =
+            '「${target.action.title}」超过 ${runTimeout.inMinutes} 分钟未完成,已自动中断';
+      } else if (outcome.cancelled) {
         state.lastError = '已取消「${target.action.title}」任务';
       } else if (outcome.startError != null) {
         state.lastError = outcome.startError;
