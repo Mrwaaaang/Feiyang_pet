@@ -6,9 +6,11 @@
 #   powershell -ExecutionPolicy Bypass -File tool\package_release.ps1
 #   powershell -ExecutionPolicy Bypass -File tool\package_release.ps1 -Version 0.1.0
 #   powershell -ExecutionPolicy Bypass -File tool\package_release.ps1 -SkipPlugins -SkipChecks -SkipInstaller
+#   powershell -ExecutionPolicy Bypass -File tool\package_release.ps1 -Architecture arm64 -SkipPlugins
 
 param(
   [string]$Version = "",
+  [ValidateSet("auto", "x64", "arm64")][string]$Architecture = "auto",
   [switch]$SkipPlugins,
   [switch]$SkipChecks,
   [switch]$SkipInstaller
@@ -19,6 +21,36 @@ $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = (Resolve-Path (Join-Path $ScriptDir "..")).Path
 Set-Location $RepoRoot
+
+$HostArch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+$TargetArch = if ($Architecture -eq "auto") { $HostArch } else { $Architecture }
+if ($TargetArch -ne $HostArch) {
+  throw "Flutter 3.50 Windows desktop AOT cannot cross-build $TargetArch on a $HostArch host. Run this script on a native $TargetArch Windows machine."
+}
+$ExpectedMachine = if ($TargetArch -eq "arm64") { 0xAA64 } else { 0x8664 }
+
+function Get-PeMachine {
+  param([Parameter(Mandatory = $true)][string]$Path)
+  $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+  try {
+    $reader = New-Object System.IO.BinaryReader($stream)
+    $stream.Position = 0x3C
+    $peOffset = $reader.ReadInt32()
+    if ($peOffset -le 0 -or ($peOffset + 6) -gt $stream.Length) { throw "Invalid PE file: $Path" }
+    $stream.Position = $peOffset
+    if ($reader.ReadUInt32() -ne 0x4550) { throw "Not a PE file: $Path" }
+    return [int]$reader.ReadUInt16()
+  } finally { $stream.Dispose() }
+}
+
+function Assert-TargetPe {
+  param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$What)
+  $machine = Get-PeMachine -Path $Path
+  if ($machine -ne $ExpectedMachine) {
+    $found = switch ($machine) { 0x8664 { "x64" } 0xAA64 { "ARM64" } 0x014C { "x86" } default { "0x{0:X4}" -f $machine } }
+    throw "$What architecture mismatch: $Path is $found (0x$('{0:X4}' -f $machine)), expected $TargetArch (0x$('{0:X4}' -f $ExpectedMachine)). Rebuild on a native $TargetArch host; never rename or mix binaries from another architecture."
+  }
+}
 
 function Resolve-FlutterBat {
   $cmd = Get-Command flutter.bat -ErrorAction SilentlyContinue
@@ -60,7 +92,7 @@ $PlusIdx = $CleanVersion.IndexOf("+")
 if ($PlusIdx -ge 0) {
   $CleanVersion = $CleanVersion.Substring(0, $PlusIdx)
 }
-Write-Host "Packaging version: v$CleanVersion"
+Write-Host "Packaging version: v$CleanVersion ($TargetArch)"
 
 if (-not $SkipChecks) {
   Write-Host "=== Step 1/6: Static analysis (fail on errors only) ==="
@@ -87,17 +119,23 @@ if (-not $SkipChecks) {
 }
 
 Write-Host "=== Step 4/6: Building Flutter Windows Release ==="
-& $Flutter build windows --release --dart-define="APP_VERSION=$CleanVersion"
+& $Flutter build windows --release --no-pub --dart-define="APP_VERSION=$CleanVersion"
 if ($LASTEXITCODE -ne 0) { throw "flutter build windows --release failed." }
 
 Write-Host "=== Step 5/6: Staging release bundle & ZIP ==="
-$ReleaseBuildDir = Join-Path $RepoRoot "build\windows\x64\runner\Release"
+$ReleaseBuildDir = Join-Path $RepoRoot "build\windows\$TargetArch\runner\Release"
 if (-not (Test-Path (Join-Path $ReleaseBuildDir "feiyang_pet.exe"))) {
   throw "Release executable not found at $ReleaseBuildDir\feiyang_pet.exe"
 }
 
+# Fail before staging if Flutter produced (or reused) binaries for another architecture.
+$PeFiles = @(Get-ChildItem -LiteralPath $ReleaseBuildDir -File | Where-Object { $_.Extension -in '.exe', '.dll' })
+if ($PeFiles.Count -eq 0) { throw "No PE files found in $ReleaseBuildDir" }
+foreach ($file in $PeFiles) { Assert-TargetPe -Path $file.FullName -What "Flutter release binary" }
+Write-Host "PE check passed: $($PeFiles.Count) release binaries are $TargetArch ($('0x{0:X4}' -f $ExpectedMachine))."
+
 $ReleaseRoot = Join-Path $RepoRoot "build\release"
-$BundleName = "FeiyangPet-v$CleanVersion-windows-x64"
+$BundleName = "FeiyangPet-v$CleanVersion-windows-$TargetArch"
 $StageDir = Join-Path $ReleaseRoot $BundleName
 $ZipPath = Join-Path $ReleaseRoot "$BundleName.zip"
 $ChecksumPath = Join-Path $ReleaseRoot "SHA256SUMS.txt"
@@ -113,7 +151,7 @@ New-Item -ItemType Directory -Path $StageDir -Force | Out-Null
 Copy-Item -Path (Join-Path $ReleaseBuildDir "*") -Destination $StageDir -Recurse -Force
 
 # App-local VC++ runtime so the build starts without the system-wide redistributable.
-& (Join-Path $ScriptDir "copy_vc_runtime.ps1") -Destination $StageDir
+& (Join-Path $ScriptDir "copy_vc_runtime.ps1") -Destination $StageDir -Architecture $TargetArch
 
 # Bundle open-source & font license notices.
 Copy-Item -Path (Join-Path $RepoRoot "LICENSE") -Destination (Join-Path $StageDir "LICENSE") -Force
@@ -154,10 +192,10 @@ Write-Host "Release bundle ready:"
 Write-Host "  ZIP:    $ZipPath ($ZipSizeMb MB)"
 Write-Host "  SHA256: $Hash"
 Write-Host "  Sums:   $ChecksumPath"
-Write-Host "Note: verify on a clean x64 Windows machine (VC++ Redistributable, transparency, click-through, Drop Hub)."
+Write-Host "Note: verify on a clean $TargetArch Windows machine (VC++ Redistributable, transparency, click-through, Drop Hub)."
 
 if (-not $SkipInstaller) {
   Write-Host "=== Step 6/6: Building installer ==="
   # Rewrites SHA256SUMS.txt so it covers both the ZIP and the Setup EXE.
-  & (Join-Path $ScriptDir "build_installer.ps1") -Version $CleanVersion
+  & (Join-Path $ScriptDir "build_installer.ps1") -Version $CleanVersion -Architecture $TargetArch
 }

@@ -8,6 +8,16 @@
 #ifndef MyAppVersion
   #define MyAppVersion "0.0.0"
 #endif
+#ifndef MyArch
+  ; x64 或 arm64；由 tool\build_installer.ps1 按本机架构传入
+  #define MyArch "x64"
+#endif
+#ifndef MyArchAllowed
+  #define MyArchAllowed "x64compatible"
+#endif
+#ifndef MyArchMode
+  #define MyArchMode "x64compatible"
+#endif
 
 #define MyAppName "飞扬娘桌面助手"
 #define MyAppExeName "feiyang_pet.exe"
@@ -38,12 +48,12 @@ UninstallDisplayName={#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 ; 仅当前用户安装：不弹 UAC，装到 %LOCALAPPDATA%\Programs，注册表只写 HKCU。
 PrivilegesRequired=lowest
-; 应用是 x64：允许 x64 与支持 x64 模拟的 Windows 11 on ARM。
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+; 默认 x64 兼容包；ARM64 原生构建由构建脚本传入 arm64 常量。
+ArchitecturesAllowed={#MyArchAllowed}
+ArchitecturesInstallIn64BitMode={#MyArchMode}
 MinVersion=10.0
 OutputDir=..\..\build\release
-OutputBaseFilename=FeiyangPet-v{#MyAppVersion}-windows-x64-Setup
+OutputBaseFilename=FeiyangPet-v{#MyAppVersion}-windows-{#MyArch}-Setup
 SetupIconFile=..\..\windows\runner\resources\app_icon.ico
 ; 向导「许可协议」页：中文摘要在前、AGPL-3.0 英文原文在后（license.txt 为 UTF-8 BOM，保证中文渲染）。
 LicenseFile=license.txt
@@ -62,7 +72,7 @@ Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
-Source: "..\..\build\release\FeiyangPet-v{#MyAppVersion}-windows-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\build\release\FeiyangPet-v{#MyAppVersion}-windows-{#MyArch}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

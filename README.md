@@ -137,6 +137,8 @@ powershell -ExecutionPolicy Bypass -File tool\build_installer.ps1
 
 > 国内拉依赖慢时，可先设置 `PUB_HOSTED_URL=https://pub.flutter-io.cn` 与 `FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`。
 
+> **Windows ARM64 原生打包**：在 ARM64 主机运行 `tool\package_release.ps1 -Architecture arm64 -SkipPlugins`，会校验 release 目录内所有可执行文件/DLL 的 PE 架构并生成 `...-windows-arm64` 绿色包与安装包；x64 主机请求 arm64 会直接拒绝。当前本地插件仍为 x64 专用，详见 [docs/WIN_ON_ARM.md](docs/WIN_ON_ARM.md)。
+
 ## 项目结构
 
 ```text

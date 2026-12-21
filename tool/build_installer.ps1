@@ -5,9 +5,11 @@
 # Usage (PowerShell 5+):
 #   powershell -ExecutionPolicy Bypass -File tool\build_installer.ps1
 #   powershell -ExecutionPolicy Bypass -File tool\build_installer.ps1 -Version 0.1.0
+#   powershell -ExecutionPolicy Bypass -File tool\build_installer.ps1 -Architecture arm64
 
 param(
-  [string]$Version = ""
+  [string]$Version = "",
+  [ValidateSet("auto", "x64", "arm64")][string]$Architecture = "auto"
 )
 
 $ErrorActionPreference = "Stop"
@@ -15,6 +17,13 @@ $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = (Resolve-Path (Join-Path $ScriptDir "..")).Path
 Set-Location $RepoRoot
+
+$HostArch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+$TargetArch = if ($Architecture -eq "auto") { $HostArch } else { $Architecture }
+if ($TargetArch -ne $HostArch) {
+  throw "Flutter 3.50 Windows desktop AOT cannot cross-build $TargetArch on a $HostArch host. Run this script on a native $TargetArch Windows machine."
+}
+$ArchAllowed = if ($TargetArch -eq "arm64") { "arm64" } else { "x64compatible" }
 
 function Resolve-ISCC {
   $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
@@ -62,14 +71,14 @@ Write-Host "Using Inno Setup: $ISCC"
 Write-Host "Packaging installer version: v$CleanVersion"
 
 $ReleaseRoot = Join-Path $RepoRoot "build\release"
-$BundleName = "FeiyangPet-v$CleanVersion-windows-x64"
+$BundleName = "FeiyangPet-v$CleanVersion-windows-$TargetArch"
 $StageDir = Join-Path $ReleaseRoot $BundleName
 if (-not (Test-Path (Join-Path $StageDir "feiyang_pet.exe"))) {
   throw "Staged bundle not found at $StageDir. Run tool\package_release.ps1 first."
 }
 
 Write-Host "Compiling installer (lzma2/max, this can take a few minutes)..."
-& $ISCC "/Qp" "/DMyAppVersion=$CleanVersion" (Join-Path $ScriptDir "installer\feiyang_pet.iss")
+& $ISCC "/Qp" "/DMyAppVersion=$CleanVersion" "/DMyArch=$TargetArch" "/DMyArchAllowed=$ArchAllowed" "/DMyArchMode=$ArchAllowed" (Join-Path $ScriptDir "installer\feiyang_pet.iss")
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE." }
 
 $SetupName = "$BundleName-Setup.exe"
@@ -83,7 +92,7 @@ if (-not (Test-Path $SetupPath)) {
 $ChecksumPath = Join-Path $ReleaseRoot "SHA256SUMS.txt"
 $lines = @()
 $artifactNames = @("$BundleName.zip", $SetupName)
-Get-ChildItem $ReleaseRoot -Filter "FeiyangPet-Plugin-*.zip" | ForEach-Object {
+Get-ChildItem $ReleaseRoot -Filter "FeiyangPet-Plugin-*-windows-$TargetArch.zip" | ForEach-Object {
   $artifactNames += $_.Name
 }
 foreach ($name in $artifactNames) {
