@@ -464,6 +464,12 @@ class _FyPressRowState extends State<FyPressRow> {
   bool _pressed = false;
 
   @override
+  void didUpdateWidget(covariant FyPressRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onTap == null && _pressed) _pressed = false;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = FyColors.of(context);
     final on = _pressed || widget.current;
@@ -475,7 +481,10 @@ class _FyPressRowState extends State<FyPressRow> {
         type: MaterialType.transparency,
         child: InkWell(
           onTap: widget.onTap,
-          onHighlightChanged: (v) => setState(() => _pressed = v),
+          onHighlightChanged: (v) {
+            if (v && widget.onTap == null) return;
+            setState(() => _pressed = v);
+          },
           splashFactory: NoSplash.splashFactory,
           highlightColor: Colors.transparent,
           hoverColor: Colors.transparent,
