@@ -208,13 +208,41 @@ class _DropHubViewState extends State<DropHubView> {
     } else if (!state.running &&
         state.lastResult != null &&
         state.lastResult!.outputs.isNotEmpty) {
+      // 去重并保序；多目录时按钮文案带目录名区分（尾名相撞再带上父目录，
+      // 例如两个输入各自默认输出到 cleaned/），避免一排同名按钮。
+      final outputs = <String>{};
+      for (final dir in state.lastResult!.outputs) {
+        outputs.add(dir);
+      }
+      List<String> segmentsOf(String dir) => dir
+          .replaceAll('\\', '/')
+          .split('/')
+          .where((s) => s.isNotEmpty)
+          .toList();
+      String buttonLabel(String dir) {
+        if (outputs.length == 1) return '打开输出目录';
+        final parts = segmentsOf(dir);
+        if (parts.isEmpty) return '打开 $dir';
+        final last = parts.last;
+        final clashes =
+            outputs.where((other) {
+              final p = segmentsOf(other);
+              return p.isNotEmpty && p.last == last;
+            }).length >
+            1;
+        if (clashes && parts.length >= 2) {
+          return '打开 ${parts[parts.length - 2]}/$last';
+        }
+        return '打开 $last';
+      }
+
       children.add(
         Wrap(
           spacing: 8,
           children: [
-            for (final dir in state.lastResult!.outputs)
+            for (final dir in outputs)
               FyButton(
-                '打开输出目录',
+                buttonLabel(dir),
                 kind: FyButtonKind.ghost,
                 icon: Icons.folder_open_outlined,
                 onPressed: () => hub.openInExplorer(dir),

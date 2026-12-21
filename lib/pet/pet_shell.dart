@@ -1108,54 +1108,50 @@ class _PetShellState extends State<PetShell> with WindowListener {
     final hub = context.watch<DropHubService>();
     final colors = FyColors.of(context);
 
-    final petArea = _buildPetArea(
-      context,
-      config,
-      focus,
-      colors,
-      hub.stash.length,
-    );
-
-    if (!_shelfMode) {
-      return Material(
-        color: WindowService.transparencyKeyColor,
-        child: petArea,
-      );
-    }
-
-    final shelf = SizedBox(
-      width: WindowService.shelfWidth,
-      height: WindowService.shelfSize.height,
-      child: DropHubMiniShelf(
-        onClose: () => unawaited(_closeShelf()),
-        onOpenFullPanel: () => unawaited(
-          _openPanel(initialTab: 1, openDropHub: true),
-        ),
-        onFeedback: (text) => unawaited(
-          _director.sayNotice(text, priority: PetPriority.system),
-        ),
-      ),
-    );
+    // 桌宠↔抽屉切换必须保持 widget 树结构恒定：条件地插入/移除或重排子树
+    // 会触发 Flutter 3.50 语义碎片化的 debug 断言（!semantics.parentDataDirty
+    // 在 flushSemantics 抛异常 → 整帧中断 → 表面停在旧帧，抽屉态整面黑屏）。
+    // 这里始终同时挂载桌宠与抽屉（抽屉用 Offstage 隐藏），只改位置与可见性。
+    final shelfOnLeft = _shelfSide == ShelfSide.left;
+    final petLeft = _shelfMode && shelfOnLeft ? WindowService.shelfWidth : 0.0;
+    final shelfLeft = shelfOnLeft ? 0.0 : WindowService.petSize.width;
 
     return Material(
       color: WindowService.transparencyKeyColor,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: _shelfSide == ShelfSide.left
-            ? [
-                shelf,
-                SizedBox(
-                  width: WindowService.petSize.width,
-                  child: petArea,
+      child: Stack(
+        children: [
+          Positioned(
+            left: petLeft,
+            top: 0,
+            width: WindowService.petSize.width,
+            height: WindowService.petSize.height,
+            child: _buildPetArea(
+              context,
+              config,
+              focus,
+              colors,
+              hub.stash.length,
+            ),
+          ),
+          Positioned(
+            left: shelfLeft,
+            top: 0,
+            width: WindowService.shelfWidth,
+            height: WindowService.shelfSize.height,
+            child: Offstage(
+              offstage: !_shelfMode,
+              child: DropHubMiniShelf(
+                onClose: () => unawaited(_closeShelf()),
+                onOpenFullPanel: () => unawaited(
+                  _openPanel(initialTab: 1, openDropHub: true),
                 ),
-              ]
-            : [
-                SizedBox(
-                  width: WindowService.petSize.width,
-                  child: petArea,
+                onFeedback: (text) => unawaited(
+                  _director.sayNotice(text, priority: PetPriority.system),
                 ),
-                shelf,
-              ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

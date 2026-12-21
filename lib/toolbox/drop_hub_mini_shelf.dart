@@ -169,10 +169,16 @@ class _DropHubMiniShelfState extends State<DropHubMiniShelf> {
             ),
             child: Row(
               children: [
-                _ShelfActionButton(
-                  icon: Icons.add,
-                  label: '添加',
-                  onTap: () => _pickFiles(hub),
+                // 给「添加」按钮一个有上界的宽度约束：它内部 Row 含 Flexible 文本，
+                // 若作为 Row 的非 flex 子级拿到无界宽度，debug 断言「flex 子级
+                // 遇到无界宽度」会抛错中断整个抽屉帧；maxWidth 让它照旧收缩换行。
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 64),
+                  child: _ShelfActionButton(
+                    icon: Icons.add,
+                    label: '添加',
+                    onTap: () => _pickFiles(hub),
+                  ),
                 ),
                 const SizedBox(width: 4),
                 Expanded(
@@ -620,6 +626,7 @@ class _ShelfActionButton extends StatelessWidget {
           ),
         ),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
