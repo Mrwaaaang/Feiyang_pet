@@ -111,27 +111,54 @@ $pluginAuthor = Assert-InnoText ([string]$manifest.author) "plugin.json author" 
 if ([string]::IsNullOrWhiteSpace($pluginAuthor)) { $pluginAuthor = "Unknown" }
 $pluginUrl = Assert-InnoText ([string]$manifest.homepage) "plugin.json homepage" $false
 if ([string]::IsNullOrWhiteSpace($pluginUrl)) { $pluginUrl = "https://github.com/gkxqh/Feiyang_pet" }
-if (-not $manifest.platforms) { throw "plugin.json 缺少 platforms 声明" }
-$platformNames = @($manifest.platforms.PSObject.Properties.Name)
-$windowsPlatforms = @($platformNames | Where-Object { $_ -eq "windows-x64" -or $_ -eq "windows-arm64" })
-if ($windowsPlatforms.Count -eq 0) { throw "plugin.json 未声明 windows-x64 或 windows-arm64 平台" }
-foreach ($pf in $windowsPlatforms) {
-  $entryRaw = [string]$manifest.platforms.$pf.entry
-  $entryRel = Assert-SafeRelativePath $entryRaw "platforms.$pf.entry"
-  $entryPath = Join-Path $PluginRoot ($entryRel.Replace('/', '\'))
-  if (-not (Test-Path -LiteralPath $entryPath -PathType Leaf)) { throw "platforms.$pf.entry 指向的入口不存在：$entryRel" }
+# 插件协议 v1 能力声明：chat/events 是进程能力，skin 是内容能力；未知能力静默忽略。
+$capabilities = @()
+if ($manifest.PSObject.Properties.Name -contains "capabilities") {
+  if ($null -eq $manifest.capabilities -or -not ($manifest.capabilities -is [Array])) {
+    throw "plugin.json 的 capabilities 必须是字符串数组"
+  }
+  foreach ($cap in @($manifest.capabilities)) {
+    if (-not ($cap -is [string])) { throw "plugin.json 的 capabilities 元素必须是字符串：$cap" }
+    $capabilities += $cap
+  }
 }
-$hasArm = $windowsPlatforms -contains "windows-arm64"
-$hasX64 = $windowsPlatforms -contains "windows-x64"
-if ($hasX64 -and $hasArm) {
+$actionCount = 0
+if ($manifest.PSObject.Properties.Name -contains "actions" -and $null -ne $manifest.actions) {
+  if (-not ($manifest.actions -is [Array])) { throw "plugin.json 的 actions 必须是数组" }
+  $actionCount = @($manifest.actions).Count
+}
+$hasProcessCapability = ($capabilities -contains "chat") -or ($capabilities -contains "events")
+$needsEntry = $hasProcessCapability -or ($actionCount -gt 0)
+$hasSkin = $capabilities -contains "skin"
+$windowsPlatforms = @()
+if ($manifest.PSObject.Properties.Name -contains "platforms" -and $null -ne $manifest.platforms) {
+  $platformNames = @($manifest.platforms.PSObject.Properties.Name)
+  $windowsPlatforms = @($platformNames | Where-Object { $_ -eq "windows-x64" -or $_ -eq "windows-arm64" })
+}
+if ($needsEntry) {
+  if ($windowsPlatforms.Count -eq 0) { throw "plugin.json 声明了 actions 或进程能力(chat/events)，但未声明 windows-x64 或 windows-arm64 平台" }
+  foreach ($pf in $windowsPlatforms) {
+    $entryRaw = [string]$manifest.platforms.$pf.entry
+    $entryRel = Assert-SafeRelativePath $entryRaw "platforms.$pf.entry"
+    $entryPath = Join-Path $PluginRoot ($entryRel.Replace('/', '\'))
+    if (-not (Test-Path -LiteralPath $entryPath -PathType Leaf)) { throw "platforms.$pf.entry 指向的入口不存在：$entryRel" }
+  }
+  $hasArm = $windowsPlatforms -contains "windows-arm64"
+  $hasX64 = $windowsPlatforms -contains "windows-x64"
+  if ($hasX64 -and $hasArm) {
+    $archAllowed = "x64compatible arm64"
+    $archMode = "x64compatible arm64"
+  } elseif ($hasArm) {
+    $archAllowed = "arm64"
+    $archMode = "arm64"
+  } else {
+    $archAllowed = "x64compatible"
+    $archMode = "x64compatible"
+  }
+} else {
+  # 纯内容包（典型：capabilities ["skin"]）无需平台/入口；也可兼容无入口的展示型清单。
   $archAllowed = "x64compatible arm64"
   $archMode = "x64compatible arm64"
-} elseif ($hasArm) {
-  $archAllowed = "arm64"
-  $archMode = "arm64"
-} else {
-  $archAllowed = "x64compatible"
-  $archMode = "x64compatible"
 }
 
 # 可选 installer.json：只有带独立可启动界面的插件才需要快捷方式；纯文件动作插件不写也可。
