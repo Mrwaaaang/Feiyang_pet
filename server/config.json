@@ -1,0 +1,8 @@
+{
+  "model_dir": "models",
+  "bind_host": "0.0.0.0",
+  "data_dir": "data",
+  "port": 8787,
+  "server_name": "飞扬娘本地更新服务器",
+  "log_file": "server.log"
+}

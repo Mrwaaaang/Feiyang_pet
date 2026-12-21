@@ -1,0 +1,206 @@
+{
+  "catalogVersion": "2026.08",
+  "source": "图吧工具箱 2026.08 官方安装包",
+  "packs": [
+    {
+      "id": "tb-cpu",
+      "name": "处理器工具资源包",
+      "version": "2026.08",
+      "category": "cpu",
+      "description": "CPU-Z、Core Temp、Prime95、LinX、Super PI、wPrime、国际象棋与 C2C Latency，适合处理器验机、跑分、温度和稳定性测试。",
+      "folders": [
+        "处理器工具/CPUZ",
+        "处理器工具/CoreTemp",
+        "处理器工具/Prime95",
+        "处理器工具/LinX",
+        "处理器工具/superpi",
+        "处理器工具/wPrime",
+        "处理器工具/XIANGQI",
+        "处理器工具/C2CLatency"
+      ],
+      "tools": [
+        {"toolId": "cpuz", "name": "CPU-Z", "executable": "处理器工具/CPUZ/cpuz_x64.exe"},
+        {"toolId": "core-temp", "name": "Core Temp", "executable": "处理器工具/CoreTemp/Core Temp x64.exe"},
+        {"toolId": "prime95", "name": "Prime95", "executable": "处理器工具/Prime95/prime95.exe"},
+        {"toolId": "linx", "name": "LinX", "executable": "处理器工具/LinX/LinX.exe"},
+        {"toolId": "superpi", "name": "Super PI", "executable": "处理器工具/superpi/Superpi.exe"},
+        {"toolId": "wprime", "name": "wPrime", "executable": "处理器工具/wPrime/wPrime.exe"},
+        {"toolId": "fritz-chess", "name": "Fritz Chess Benchmark", "executable": "处理器工具/XIANGQI/xiangqi.exe"},
+        {"toolId": "c2c-latency", "name": "C2C Latency", "executable": "处理器工具/C2CLatency/C2CLatency.exe"}
+      ]
+    },
+    {
+      "id": "tb-memory",
+      "name": "内存工具资源包",
+      "version": "2026.08",
+      "category": "memory",
+      "description": "Thaiphoon Burner、ZenTimings、MemTest、MemTest64、MemTestPro、TestMem5 与魔方内存盘，覆盖 SPD 读取、时序查看、稳定性检测和内存盘。",
+      "folders": [
+        "内存工具/Thaiphoon",
+        "内存工具/ZenTimings",
+        "内存工具/memtest",
+        "内存工具/memtest64",
+        "内存工具/memtestpro",
+        "内存工具/tm5",
+        "内存工具/魔方内存盘"
+      ],
+      "tools": [
+        {"toolId": "thaiphoon-burner", "name": "Thaiphoon Burner", "executable": "内存工具/Thaiphoon/Thaiphoon.exe"},
+        {"toolId": "zentimings", "name": "ZenTimings", "executable": "内存工具/ZenTimings/ZenTimings.exe"},
+        {"toolId": "memtest-hci", "name": "MemTest（HCI Design）", "executable": "内存工具/memtest/memtest.exe"},
+        {"toolId": "memtest64", "name": "MemTest64", "executable": "内存工具/memtest64/MemTest64.exe"},
+        {"toolId": "memtestpro", "name": "MemTestPro", "executable": "内存工具/memtestpro/memtestpro.exe"},
+        {"toolId": "testmem5", "name": "TestMem5（TM5）", "executable": "内存工具/tm5/TM5.exe"},
+        {"toolId": "ruanmei-ramdisk", "name": "魔方内存盘", "executable": "内存工具/魔方内存盘/ramdisk.exe"}
+      ]
+    },
+    {
+      "id": "tb-gpu",
+      "name": "显卡工具资源包",
+      "version": "2026.08",
+      "category": "gpu",
+      "description": "GPU-Z、DDU、GpuTest、DXVA Checker、NVIDIA Inspector 与 NVIDIA Profile Inspector，用于显卡信息、驱动清理、解码能力与图形测试。",
+      "folders": [
+        "显卡工具/GPUZ",
+        "显卡工具/DDU",
+        "显卡工具/GpuTest_Windows x64",
+        "显卡工具/dxvachecker",
+        "显卡工具/nvidiaInspector",
+        "显卡工具/nvidiaProfileInspector"
+      ],
+      "tools": [
+        {"toolId": "gpuz", "name": "GPU-Z", "executable": "显卡工具/GPUZ/GPU-Z.exe"},
+        {"toolId": "ddu", "name": "DDU", "executable": "显卡工具/DDU/Display Driver Uninstaller.exe"},
+        {"toolId": "gputest", "name": "GpuTest", "executable": "显卡工具/GpuTest_Windows x64/GpuTest_GUI.exe"},
+        {"toolId": "dxvachecker", "name": "DXVA Checker", "executable": "显卡工具/dxvachecker/DXVAChecker.exe"},
+        {"toolId": "nvidia-inspector", "name": "NVIDIA Inspector", "executable": "显卡工具/nvidiaInspector/nvidiaInspector.exe"},
+        {"toolId": "nvidia-profile-inspector", "name": "NVIDIA Profile Inspector", "executable": "显卡工具/nvidiaProfileInspector/nvidiaProfileInspector.exe"}
+      ]
+    },
+    {
+      "id": "tb-storage",
+      "name": "硬盘工具资源包",
+      "version": "2026.08",
+      "category": "storage",
+      "description": "CrystalDiskInfo、CrystalDiskMark、AS SSD、ATTO、HD Tune、DiskGenius、WizTree、WinDirStat、H2testw 等 18 款硬盘、U 盘与数据恢复工具。",
+      "folders": [
+        "硬盘工具/ASSSDBenchmark",
+        "硬盘工具/ATTODISKBENCHMARK",
+        "硬盘工具/CrystalDiskInfo",
+        "硬盘工具/CrystalDiskMark",
+        "硬盘工具/Defraggler",
+        "硬盘工具/DiskGenius",
+        "硬盘工具/H2testw",
+        "硬盘工具/HDTune",
+        "硬盘工具/LLFTOOL",
+        "硬盘工具/SSDZ",
+        "硬盘工具/SpaceSniffer",
+        "硬盘工具/TxBENCH",
+        "硬盘工具/URWTEST",
+        "硬盘工具/WizTree",
+        "硬盘工具/finaldata",
+        "硬盘工具/mydisktest",
+        "硬盘工具/windirstat",
+        "硬盘工具/魔方数据恢复"
+      ],
+      "tools": [
+        {"toolId": "crystaldiskinfo", "name": "CrystalDiskInfo", "executable": "硬盘工具/CrystalDiskInfo/DiskInfo64S.exe"},
+        {"toolId": "crystaldiskmark", "name": "CrystalDiskMark", "executable": "硬盘工具/CrystalDiskMark/DiskMark64.exe"},
+        {"toolId": "as-ssd", "name": "AS SSD Benchmark", "executable": "硬盘工具/ASSSDBenchmark/ASSSDBenchmark.exe"},
+        {"toolId": "atto-disk-benchmark", "name": "ATTO Disk Benchmark", "executable": "硬盘工具/ATTODISKBENCHMARK/ATTO 磁盘基准测试.exe"},
+        {"toolId": "hdtune", "name": "HD Tune Pro", "executable": "硬盘工具/HDTune/HDTune.exe"},
+        {"toolId": "ssdz", "name": "SSD-Z", "executable": "硬盘工具/SSDZ/SSDZ.exe"},
+        {"toolId": "txbench", "name": "TxBENCH", "executable": "硬盘工具/TxBENCH/TxBENCH.exe"},
+        {"toolId": "diskgenius", "name": "DiskGenius", "executable": "硬盘工具/DiskGenius/DiskGenius.exe"},
+        {"toolId": "defraggler", "name": "Defraggler", "executable": "硬盘工具/Defraggler/Defraggler.exe"},
+        {"toolId": "spacesniffer", "name": "SpaceSniffer", "executable": "硬盘工具/SpaceSniffer/SpaceSniffer.exe"},
+        {"toolId": "wiztree", "name": "WizTree", "executable": "硬盘工具/WizTree/WizTree.exe"},
+        {"toolId": "windirstat", "name": "WinDirStat", "executable": "硬盘工具/windirstat/windirstat.exe"},
+        {"toolId": "h2testw", "name": "H2testw", "executable": "硬盘工具/H2testw/h2testw_1.4.exe"},
+        {"toolId": "mydisktest", "name": "MyDiskTest", "executable": "硬盘工具/mydisktest/MyDiskTest_v298.exe"},
+        {"toolId": "urwtest", "name": "URWTEST", "executable": "硬盘工具/URWTEST/urwtest_v18.exe"},
+        {"toolId": "llftool", "name": "LLFTOOL", "executable": "硬盘工具/LLFTOOL/LLFTOOL.exe"},
+        {"toolId": "finaldata", "name": "FinalData 数据恢复", "executable": "硬盘工具/finaldata/FINALDATA.exe"},
+        {"toolId": "ruanmei-recovery", "name": "魔方数据恢复", "executable": "硬盘工具/魔方数据恢复/魔方数据恢复.exe"}
+      ]
+    },
+    {
+      "id": "tb-display",
+      "name": "显示与外设资源包",
+      "version": "2026.08",
+      "category": "display",
+      "description": "显示器色域检测、Keyboard Test Utility、KeyTweak、MouseTester、Mouse Rate Checker、AresonMouseTest 与鼠标双击测试器。",
+      "folders": [
+        "显示器工具/色域检测",
+        "外设工具/AresonMouseTest",
+        "外设工具/KeyTweak",
+        "外设工具/Keyboard Test Utility",
+        "外设工具/MOUSERATE",
+        "外设工具/MouseTester",
+        "外设工具/鼠标单机变双击测试器"
+      ],
+      "tools": [
+        {"toolId": "monitor-color-gamut", "name": "显示器色域检测", "executable": "显示器工具/色域检测/monitorinfo.exe"},
+        {"toolId": "keyboard-test-utility", "name": "Keyboard Test Utility", "executable": "外设工具/Keyboard Test Utility/Keyboard Test Utility.exe"},
+        {"toolId": "keytweak", "name": "KeyTweak", "executable": "外设工具/KeyTweak/KeyTweak.exe"},
+        {"toolId": "mousetester", "name": "MouseTester", "executable": "外设工具/MouseTester/MouseTester.exe"},
+        {"toolId": "mouse-rate-checker", "name": "Mouse Rate Checker", "executable": "外设工具/MOUSERATE/MOUSERATE.EXE"},
+        {"toolId": "areson-mouse-test", "name": "AresonMouseTest", "executable": "外设工具/AresonMouseTest/鼠标测试软件AresonMouseTestProgram.exe"},
+        {"toolId": "mouse-double-click-tester", "name": "鼠标双击测试器", "executable": "外设工具/鼠标单机变双击测试器/鼠标单击变双击测试器V2.0.exe"}
+      ]
+    },
+    {
+      "id": "tb-stress",
+      "name": "烤机与综合检测资源包",
+      "version": "2026.08",
+      "category": "stress",
+      "description": "FurMark、FurMark 2、AIDA64、HWiNFO、HWMonitor、Speccy 与 RWEverything，用于压力测试、温度监控和整机信息查看。",
+      "folders": [
+        "烤鸡工具/FurMark",
+        "烤鸡工具/FurMark_win64",
+        "综合检测/AIDA64",
+        "综合检测/HWMonitor",
+        "综合检测/hwinfo",
+        "综合检测/RWEverything",
+        "综合检测/speccy"
+      ],
+      "tools": [
+        {"toolId": "furmark", "name": "FurMark / FurMark 2", "executable": "烤鸡工具/FurMark_win64/FurMark_GUI.exe"},
+        {"toolId": "aida64", "name": "AIDA64", "executable": "综合检测/AIDA64/aida64.exe"},
+        {"toolId": "hwinfo", "name": "HWiNFO", "executable": "综合检测/hwinfo/HWiNFO64.exe"},
+        {"toolId": "hwmonitor", "name": "HWMonitor", "executable": "综合检测/HWMonitor/HWMonitor_x64.exe"},
+        {"toolId": "rweverything", "name": "RWEverything", "executable": "综合检测/RWEverything/Rw.exe"},
+        {"toolId": "speccy", "name": "Speccy", "executable": "综合检测/speccy/Speccy64.exe"}
+      ]
+    },
+    {
+      "id": "tb-maintenance",
+      "name": "系统维护资源包",
+      "version": "2026.08",
+      "category": "maintenance",
+      "description": "BatteryInfoView、BlueScreenView、Dism++、DirectX 修复工具、Process Explorer、WinDbg、DesktopOK、GifCam 与 UltraISO。",
+      "folders": [
+        "其他工具/BatteryInfoView",
+        "其他工具/bluescreenview",
+        "其他工具/Dism++",
+        "其他工具/DirectX_Repair",
+        "其他工具/procexp",
+        "其他工具/WinDbg",
+        "其他工具/DesktopOK",
+        "其他工具/gifcam",
+        "其他工具/ULTRAISO"
+      ],
+      "tools": [
+        {"toolId": "batteryinfoview", "name": "BatteryInfoView", "executable": "其他工具/BatteryInfoView/BatteryInfoView.exe"},
+        {"toolId": "bluescreenview", "name": "BlueScreenView", "executable": "其他工具/bluescreenview/BlueScreenViewx64.exe"},
+        {"toolId": "dism-plus-plus", "name": "Dism++", "executable": "其他工具/Dism++/Dism++x64.exe"},
+        {"toolId": "directx-repair", "name": "DirectX 修复工具", "executable": "其他工具/DirectX_Repair/DirectX Repair.exe"},
+        {"toolId": "process-explorer", "name": "Process Explorer", "executable": "其他工具/procexp/procexp64.exe"},
+        {"toolId": "windbg", "name": "WinDbg", "executable": "其他工具/WinDbg/windbg.exe"},
+        {"toolId": "desktopok", "name": "DesktopOK", "executable": "其他工具/DesktopOK/DesktopOK.exe"},
+        {"toolId": "gifcam", "name": "GifCam", "executable": "其他工具/gifcam/GifCam.exe"},
+        {"toolId": "ultraiso", "name": "UltraISO", "executable": "其他工具/ULTRAISO/ULTRAISO.exe"}
+      ]
+    }
+  ]
+}
