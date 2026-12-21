@@ -1,5 +1,9 @@
-import 'package:flutter/material.dart';
+import 'dart:io';
 
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/update_service.dart';
 import '../fy/fy.dart';
 import '../mascot/mascot_assets.dart';
 import '../mascot/mascot_config.dart';
@@ -7,6 +11,7 @@ import '../pet/director/pet_facts.dart';
 import '../providers/config_provider.dart';
 import '../providers/focus_provider.dart';
 import '../schedule/academic_calendar.dart';
+import '../toolbox/toolbox_service.dart';
 
 /// 主题分段控件的顺序：深色 / 浅色 / 跟随系统。
 const _themeModes = [ThemeMode.dark, ThemeMode.light, ThemeMode.system];
@@ -14,7 +19,7 @@ const _themeModes = [ThemeMode.dark, ThemeMode.light, ThemeMode.system];
 /// 桌宠尺寸档位。
 const _scalePresets = [0.8, 1.0, 1.2];
 
-/// 设置 Tab：外观、人格、互动与提醒开关、校历、桌宠窗口尺寸与开机自启。
+/// 设置 Tab：外观、人格、互动与提醒开关、校历、桌宠窗口、更新与开机自启。
 class SettingsTab extends StatelessWidget {
   const SettingsTab({
     super.key,
@@ -324,6 +329,10 @@ class SettingsTab extends StatelessWidget {
             ],
           ),
         ),
+        _UpdateSection(
+          index: 5,
+          last: true,
+        ),
       ],
     );
   }
@@ -417,5 +426,194 @@ class _SwitchRow extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// 更新区：自动检查开关 + 手动检查 + 结果展示与下载入口。
+///
+/// 检查只发版本查询请求（不含个人信息），发现新版本引导用户到下载页手动安装；
+/// 宿主不自替换文件（见 ADR-021）。
+class _UpdateSection extends StatelessWidget {
+  const _UpdateSection({required this.index, required this.last});
+
+  final int index;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = FyColors.of(context);
+    final update = context.watch<UpdateService>();
+    final result = update.lastResult;
+    final phase = update.phaseOf(manual: true);
+
+    return FyIn(
+      index: index,
+      child: FySection(
+        en: 'updates',
+        cn: '更新',
+        children: [
+          _SwitchRow(
+            label: '启动时自动检查更新',
+            subtitle: '每次会话最多检查一次，只向更新源发送不含个人信息的版本查询',
+            value: update.autoCheck,
+            onChanged: (v) => update.setAutoCheck(v),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              FyButton(
+                update.checking ? '检查中…' : '检查更新',
+                kind: FyButtonKind.ghost,
+                icon: Icons.system_update_alt,
+                busy: update.checking,
+                onPressed: update.checking
+                    ? null
+                    : () async {
+                        await update.checkForUpdate(manual: true);
+                        if (!context.mounted) return;
+                        final r = update.lastResult;
+                        if (update.lastError != null) {
+                          showFyToast(
+                            context,
+                            update.lastError!,
+                            tone: FyTone.warn,
+                          );
+                        } else if (r == null) {
+                          showFyToast(
+                            context,
+                            '检查更新失败，请稍后重试',
+                            tone: FyTone.warn,
+                          );
+                        } else if (r.isNewer) {
+                          showFyToast(
+                            context,
+                            '发现新版本 v${r.latestVersion}',
+                            tone: FyTone.accent,
+                          );
+                        } else {
+                          showFyToast(context, '已经是最新版本');
+                        }
+                      },
+              ),
+              const SizedBox(width: 10),
+              if (result != null)
+                Expanded(
+                  child: FyMono(
+                    '上次检查：v${result.latestVersion}'
+                    '${update.lastCheckedAt == null
+                        ? ''
+                        : ' · ${_formatTime(update.lastCheckedAt!)}'}',
+                    size: 10,
+                    color: colors.dim,
+                    maxLines: 2,
+                  ),
+                ),
+            ],
+          ),
+          if (result != null && result.isNewer) ...[
+            const SizedBox(height: 8),
+            FyPanel(
+              accentEdge: true,
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '新版本 v${result.latestVersion} 可用（当前 v${result.currentVersion}）'
+                          '${result.skipped ? ' · 已跳过' : ''}',
+                          style: FyType.text(13, weight: 600, color: colors.ink),
+                        ),
+                      ),
+                      FyTag(
+                        result.source == 'github' ? '来源：GitHub' : '来源：官网',
+                        tone: FyTone.neutral,
+                      ),
+                    ],
+                  ),
+                  if (result.notes != null && result.notes!.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      result.notes!,
+                      maxLines: 6,
+                      overflow: TextOverflow.ellipsis,
+                      style: FyType.text(11, color: colors.ink2, height: 1.45),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FyButton(
+                        '查看更新',
+                        icon: Icons.open_in_new,
+                        onPressed: result.downloadUrl != null
+                            ? () => _openUpdateUrl(context, result.downloadUrl!)
+                            : null,
+                      ),
+                      if (result.releaseUrl != null)
+                        FyButton(
+                          '前往发布页',
+                          kind: FyButtonKind.ghost,
+                          onPressed: () =>
+                              _openUpdateUrl(context, result.releaseUrl!),
+                        ),
+                      FyButton(
+                        '跳过此版本',
+                        kind: FyButtonKind.ghost,
+                        onPressed: () async {
+                          await update.skipVersion(result.latestVersion);
+                          if (context.mounted) {
+                            showFyToast(
+                              context,
+                              '已跳过 v${result.latestVersion}，后续不再主动提示',
+                            );
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (phase == UpdateCheckPhase.failed && update.lastError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: FyMono(update.lastError!, size: 10, color: colors.warn),
+            ),
+          const SizedBox(height: 6),
+          FyMono(
+            '检查更新只向更新源（飞扬官网 / GitHub）发送当前版本号，不含任何个人信息；'
+            '下载与安装由你手动完成。',
+            size: 10,
+            color: colors.dim,
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatTime(DateTime time) {
+    final hh = time.hour.toString().padLeft(2, '0');
+    final mm = time.minute.toString().padLeft(2, '0');
+    return '${time.month}/${time.day} $hh:$mm';
+  }
+
+  Future<void> _openUpdateUrl(BuildContext context, String url) async {
+    try {
+      await ToolboxService.openUrl(url);
+    } on ProcessException catch (error) {
+      if (context.mounted) {
+        showFyToast(context, '无法打开链接：${error.message}', tone: FyTone.warn);
+      }
+    } on ArgumentError catch (error) {
+      if (context.mounted) {
+        showFyToast(context, '链接无效：$error', tone: FyTone.warn);
+      }
+    }
   }
 }

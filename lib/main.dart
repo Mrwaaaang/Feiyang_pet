@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import 'app.dart';
 import 'core/app_logger.dart';
+import 'core/update_service.dart';
 import 'core/window_service.dart';
 import 'plugins/plugin_registry.dart';
 import 'providers/config_provider.dart';
@@ -38,11 +39,13 @@ Future<void> main() async {
       final schedule = ScheduleProvider();
       final dropHub = DropHubService();
       final plugins = PluginService();
+      final update = UpdateService();
       await config.load();
       await focus.load();
       await schedule.load();
       await dropHub.init();
       await plugins.init();
+      await update.load();
 
       await WindowService.instance.setupPetWindow(position: config.position);
 
@@ -54,9 +57,21 @@ Future<void> main() async {
             ChangeNotifierProvider<ScheduleProvider>.value(value: schedule),
             ChangeNotifierProvider<DropHubService>.value(value: dropHub),
             ChangeNotifierProvider<PluginService>.value(value: plugins),
+            ChangeNotifierProvider<UpdateService>.value(value: update),
           ],
           child: const FeiyangPetApp(),
         ),
+      );
+
+      // 启动后延迟静默检查更新（自动检查可在设置里关闭，每次会话最多一次）。
+      unawaited(
+        Future<void>.delayed(const Duration(seconds: 8), () async {
+          try {
+            await update.maybeAutoCheck();
+          } catch (e, st) {
+            AppLogger.logError('UpdateService.maybeAutoCheck', e, st);
+          }
+        }),
       );
     },
     (error, stack) {

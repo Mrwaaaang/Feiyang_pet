@@ -1,5 +1,6 @@
 ﻿import 'package:flutter/material.dart';
 
+import '../core/app_version.dart';
 import '../fy/fy.dart';
 import '../mascot/mascot_config.dart';
 import '../mascot/mascot_widget.dart';
@@ -16,16 +17,8 @@ class AboutTab extends StatelessWidget {
   final DateTime? now;
 
   static const _repoUrl = 'https://github.com/gkxqh/Feiyang_pet';
-  static const _rawVersion = String.fromEnvironment(
-    'APP_VERSION',
-    defaultValue: '0.1.0',
-  );
 
-  static String get _displayVersion {
-    final trimmed = _rawVersion.trim();
-    if (trimmed.isEmpty) return 'v0.1.0';
-    return trimmed.startsWith('v') ? trimmed : 'v$trimmed';
-  }
+  static String get _displayVersion => appDisplayVersion;
 
   @override
   Widget build(BuildContext context) {

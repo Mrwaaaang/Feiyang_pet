@@ -10,6 +10,7 @@ import 'package:feiyang_pet/pet/director/pet_performance.dart';
 import 'package:feiyang_pet/pet/renderer/pet_avatar_renderer.dart';
 import 'package:feiyang_pet/pet/renderer/sprite_avatar_renderer.dart';
 import 'package:feiyang_pet/plugins/plugin_registry.dart';
+import 'package:feiyang_pet/core/update_service.dart';
 import 'package:feiyang_pet/providers/config_provider.dart';
 import 'package:feiyang_pet/providers/focus_provider.dart';
 import 'package:feiyang_pet/providers/schedule_provider.dart';
@@ -18,6 +19,8 @@ import 'package:feiyang_pet/views/common/floating_mascot.dart';
 import 'package:feiyang_pet/views/common/pop_in.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -29,6 +32,10 @@ Widget _wrap(
   bool disableAnimations = false,
 }) {
   final plugins = PluginService();
+  // 更新服务只挂未检查状态;测试不发真实请求。
+  final update = UpdateService(
+    client: MockClient((request) async => http.Response('', 500)),
+  );
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<ConfigProvider>.value(value: config),
@@ -37,6 +44,7 @@ Widget _wrap(
         ChangeNotifierProvider<ScheduleProvider>.value(value: schedule),
       // 真实应用树里 PluginService 由 main 注入;测试里保持未扫描状态即可。
       ChangeNotifierProvider<PluginService>.value(value: plugins),
+      ChangeNotifierProvider<UpdateService>.value(value: update),
     ],
     child: MaterialApp(
       theme: FyTheme.dark(),
