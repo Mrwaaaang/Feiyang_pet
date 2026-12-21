@@ -309,3 +309,28 @@ Python 架构，在 ARM64 设备上会静默产出无法在 x64 机器运行的 
 **权衡**：自动检查每次启动多一次版本查询请求（可关）；GitHub 匿名 API 限流可能导致该源缺席；不自替换意味着用户仍需手动运行安装包/解压覆盖。
 
 **验证**：单测（MockClient）覆盖双源取最新、单源降级、限流 403、同版本不提示、自动检查开关/24h 节流/手动绕过、跳过版本标记；实机验证见 `docs/ROADMAP.md`「应用内检查更新」节。
+
+## ADR-022 工具箱目录内容能力（toolbox）与图吧目录插件化
+
+**背景**：社区分支 `feat/tubatu-toolbox-catalog` 把图吧工具箱 2026.08 的 64 款工具与 7 个分类直接并入了核心 `ToolboxCategory` 枚举、`ToolboxService.items` 与 `lib/toolbox/tubatu_catalog.dart`。这样做的问题：① 第三方目录成为核心 Dart 静态数据，每增改一条工具都要改宿主代码并重发宿主；② `ToolboxCategory` 是编译期封闭枚举，第三方分类只能通过修改核心代码加入；③ 与 ADR-018/019/020 的插件化方向不一致——已有 `skin` 内容能力，但缺少承载「外部工具/链接目录」的内容能力。需要把这份目录迁出核心，成为可独立分发的内容插件，并让 `toolbox` 与 `skin` 同级地成为可复用内容能力。
+
+**决定**：
+- 协议 v1 新增内容能力 `toolbox`（`docs/PLUGIN_PROTOCOL.md`「工具箱目录能力」）。清单 `"capabilities": ["toolbox"]`，可选 `"toolbox": {"catalog": "toolbox.json"}`；`catalog` 必须是插件目录内相对路径（复用 `isSafePluginRelativePath` 拒绝绝对路径、盘符与 `..`），缺省 `toolbox.json`。
+- 宿主 `plugin_spec.dart` 解析 `capabilities`（字符串数组，去空白、去重；非数组/元素非字符串 ⇒ 清单无效；未知能力静默忽略）并提供 `hasCapability`。平台校验调整为：`actions` 非空或含进程能力（`chat`/`events`）时必须提供 `platforms` 与当前平台入口（入口文件存在性检查不变）；只声明内容能力（`skin`/`toolbox`，可含未知值）且无动作的纯内容包可省略 `platforms`/`entry`，以 `PluginStatus.ok` 加载（`platformEntry == null`，`isLoadable` 仅看 `status == ok`）。原有动作插件加载/校验行为不变。
+- 目录 JSON（UTF-8，`schemaVersion: 1`）：顶层 `schemaVersion`、可选 `sourceLabel`、`categories[]`（`id`/`title`/`description?`）、`tools[]`（必填 `id`/`name`/`category`/`url`；可选 `summary`/`detail`/`risk`/`vendor`/`tags`/`official`/`openSource`，缺省分别为 `''`/`''`/空/空/`[]`/`true`/`false`）。未知字段（顶层/分类/工具）一律忽略，缺失可选字段取默认值。`url` 仅允许有效 HTTPS（scheme https、host 非空、无 userinfo）；分类与工具 id 按格式校验且目录内唯一；工具 `category` 必须引用本目录声明的分类。任何 JSON/结构/字段/URL 错误使整份目录无效（fail-fast），但只降级为「该插件不贡献条目」并在插件管理卡片显示原因：插件本体仍为 `ok`，不影响内置工具、其他插件与宿主运行。
+- 宿主新增 `lib/plugins/toolbox_catalog.dart`（`ToolboxCatalog.parseJsonText/parseMap` 校验与 `ToolboxPluginCatalog.load` 从插件目录加载）与 `lib/toolbox/toolbox_directory.dart`（`ToolboxDirectory.fromCatalogs`：内置 `ToolboxService.items` + 启用插件目录的只读合并视图）。`PluginService` 在每次 `rescan` 时读取所有已发现且 `PluginStatus.ok` 的 `toolbox` 插件目录（无论启停），暴露 `enabledToolboxCatalogs`（仅已启用）、`toolboxCatalogOf(pluginId)` 与 `toolboxCatalogError(pluginId)`；`setEnabled`/`rescan` 沿用既有 `notifyListeners` 驱动面板重建，因此启用/停用/重扫/删除插件即时生效。核心 `ToolboxService` 仍只含原有内置精选目录，不引入任何图吧静态数据；`tubatu_catalog.dart` 不进入核心。
+- 合并与去重：内置分类保持原顺序与描述；插件分类 id 与内置枚举名相同则并入内置分类（不覆盖内置标题/描述），新 id 按插件 id 字典序追加、重复 id 先到先得；条目内置在前，插件条目按插件 id 字典序、目录内顺序追加；工具 id 重复时内置优先、插件之间先到先得（与文件系统/扫描顺序无关的确定性策略）。搜索覆盖名称、摘要、详情、分类标题、标签、厂商、来源徽标与插件显示名。
+- 渲染与安全：不新增专区，条目直接进入现有「工具箱 → 查找工具」的分类与搜索结果；行上 `meta` 显示来源徽标（目录 `sourceLabel`，缺省为插件显示名）以及按需的「第三方来源」「开源」「注意」（`risk` 非空时），详情弹层显示来源徽标、厂商、标签、摘要、详情、风险警告条、来源插件名与链接域名。全部文本经 Flutter `Text`/`FyTag`/`FyMono` 纯文本渲染，不解析 HTML/Markdown、不拼接命令或路径；点击条目只打开详情，唯一点击动作「复制官网」/「访问官网」复用 `ToolboxService.openUrl`（仅接受有效 HTTPS，经 `rundll32.exe url.dll,FileProtocolHandler` 交系统默认浏览器打开），目录 schema 没有下载地址、脚本或入口字段，宿主不下载、不安装、不执行任何条目。
+- 数据迁移：新增 `plugins/tubatu_toolbox/`：`plugin.json`（协议 v1、id `tubatu_toolbox`、名称「图吧工具箱目录」、版本 1.0.0、`capabilities: ["toolbox"]`、`toolbox.catalog: "toolbox.json"`）、`toolbox.json`（由 `feat/tubatu-toolbox-catalog` 的 `tubatu_catalog.dart` 经临时脚本一次性转换：64 条、7 个分类 `cpu`/`memory`/`gpu`/`storage`/`display`/`stress`/`maintenance`、`sourceLabel: "图吧收录"`；逐条保留名称、分类、厂商、摘要、详情、HTTPS 来源与标签，以及 24 条 `official:false`、1 条 `openSource:true`；分支数据没有独立 risk 字段，风险提示原样保留在 `detail` 中，schema 的 `risk` 供后续插件使用）、`README.md`（用法、来源与第三方声明、无二进制、安全边界）。不包含任何第三方二进制、皮肤、数据库、图标或安装包；基础包与安装包仍不内置任何插件。
+- 文档同步：`docs/PLUGIN_PROTOCOL.md`（能力表、`capabilities` 规则、新增「工具箱目录能力」、打包例外、宿主侧实现索引）、`docs/PLUGIN_DEV_GUIDE.md`（概览表、字段速查、新增第 8 节工具箱目录包开发、状态表）、`docs/THIRD-PARTY.md` 与 `README.md` 的来源声明；`plugins/tubatu_toolbox/README.md` 承载插件自身的安装/第三方说明。
+
+**理由**：把目录从核心 Dart 常量改为纯数据插件后，新增/更新第三方工具只需修改 JSON 并重新分发插件包，不必改宿主代码或重新发布宿主；`toolbox` 与 `skin` 同属「无进程、宿主渲染」的内容能力，符合 ADR-018 的插件化与依赖/体积克制。未选择「留在核心静态数据」：虽实现简单、无需安装，但会让核心承担第三方目录维护与版本漂移，并持续扩大编译期枚举与核心代码；保留核心已有 `tbtool`（图吧工具箱官网入口）作为基础推荐即可。也未选择「插件自带 HTML/WebView 目录页」：宿主纯文本渲染 + 固定详情弹层足以覆盖目录需求，避免引入 HTML 注入面与额外渲染依赖。
+
+**权衡**：
+- 用户需安装并启用 `tubatu_toolbox` 内容插件后才会看到 64 条目录；基础包默认没有这些条目（与「基础包零插件」一致），未安装时仍可使用内置精选工具与「图吧工具箱」官网入口。
+- 目录 fail-fast 可能因单条笔误让整份目录不显示，但插件管理页给出精确原因，且不会崩溃或影响其它来源；作者改 JSON 后重新扫描即可。
+- 目录不包含下载链接与自动安装/执行能力，用户仍需自行从厂商页面下载并核对来源、签名或校验值；部分第三方工具风险较高，风险提示主要依赖详情文本（图吧数据没有结构化风险等级），schema 仅提供可选 `risk` 字符串。
+- 发布脚本本轮未把 `tubatu_toolbox` 自动打进 Release（`tool/package_release.ps1` 仍只自动构建 csmark_remover 插件包）；该插件可像皮肤包一样直接压缩目录分发，后续如需自动打包再增加纯内容 zip 步骤。
+- `capabilities` 解析是公共代码：本分支实现 `toolbox` 消费与纯内容包校验放宽，`chat`/`events` 服务管理与 `skin` 图片渲染仍待实现；与并行分支合并时保留各自的消费者即可，本分支的解析与测试不依赖它们。
+
+**验证**：`flutter analyze --no-pub` 0 error / 0 warning（仅历史 info，共 49 条，含新增 Widget 测试的 material 导入提示）；`flutter test --no-pub` 全量 **160 项通过**（含新增 `test/toolbox_catalog_test.dart` 30 项与 `test/toolbox_plugin_widget_test.dart` 3 项；既有 `test/plugin_registry_test.dart`、`test/toolbox_items_test.dart` 等全部通过）。新增测试覆盖：capabilities 解析/去重/未知能力忽略/非法类型、纯 toolbox 无 platforms 为 ok、纯 skin 无 platforms 为 ok、toolbox+actions 缺 platforms 无效、toolbox+actions 缺入口文件无效、chat 无 platforms 无效、`toolbox.catalog` 形状与路径防逃逸；目录字段/默认值/未知字段忽略/BOM/HTTPS/分类引用/重复 id/非法类型等；内置+插件合并、内置分类并入、确定性去重、搜索覆盖详情/厂商/来源徽标；`PluginService` 加载/来源徽标/启停/持久化停用/自定义目录路径/缺失或无效目录降级/重扫增删与修改/真实仓库插件 `plugins/tubatu_toolbox` 加载出 64 条与 7 个分类且全部 HTTPS；Widget 测试覆盖条目渲染、「图吧收录」徽标、风险「注意」、详情/来源插件名/厂商、停用/重启用/移除后的即时隐藏恢复，以及无效目录时内置分类仍可见且插件管理页显示「工具箱目录不可用」与原因。

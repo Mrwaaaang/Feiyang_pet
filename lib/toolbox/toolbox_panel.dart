@@ -18,6 +18,7 @@ import '../schedule/course_timetable.dart';
 import 'drop_hub_service.dart';
 import 'drop_hub_view.dart';
 import 'network_diag_service.dart';
+import 'toolbox_directory.dart';
 import 'toolbox_models.dart';
 import 'toolbox_service.dart';
 
@@ -47,7 +48,7 @@ class ToolboxPanel extends StatefulWidget {
 
 class _ToolboxPanelState extends State<ToolboxPanel> {
   final _searchController = TextEditingController();
-  ToolboxCategory? _category;
+  String? _categoryId;
   bool _showCommands = false;
   bool _showNetwork = false;
   bool _showPlugins = false;
@@ -64,6 +65,10 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final plugins = context.watch<PluginService>();
+    final directory = ToolboxDirectory.fromCatalogs(
+      plugins.enabledToolboxCatalogs,
+    );
     final Widget page;
     final String pageId;
     if (_showDropHub) {
@@ -78,11 +83,17 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
     } else if (_showCommands) {
       page = _commandsPage();
       pageId = 'commands';
-    } else if (_category case final category?) {
-      page = _categoryPage(category);
-      pageId = 'category-${category.name}';
+    } else if (_categoryId case final categoryId?) {
+      final category = directory.categoryById(categoryId);
+      if (category == null) {
+        page = _homePage(directory);
+        pageId = 'home';
+      } else {
+        page = _categoryPage(directory, category);
+        pageId = 'category-${category.id}';
+      }
     } else {
-      page = _homePage();
+      page = _homePage(directory);
       pageId = 'home';
     }
 
@@ -106,9 +117,9 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
     );
   }
 
-  Widget _homePage() {
+  Widget _homePage(ToolboxDirectory directory) {
     final query = _searchController.text;
-    final results = ToolboxService.searchItems(query);
+    final results = directory.search(query);
     final colors = FyColors.of(context);
     final now = widget.now ?? DateTime.now();
     final upcoming = widget.schedule.nextClassAt(now);
@@ -326,18 +337,18 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
                   children: [
                     for (
                       var index = 0;
-                      index < ToolboxCategory.values.length;
+                      index < directory.categories.length;
                       index++
                     )
                       FyCome(
                         index: index,
                         child: FyActionRow(
-                          ToolboxCategory.values[index].label,
+                          directory.categories[index].title,
                           meta:
-                              '${ToolboxService.itemsFor(ToolboxCategory.values[index]).length} 项',
+                              '${directory.itemsFor(directory.categories[index].id).length} 项',
                           first: index == 0,
                           onTap: () => setState(
-                            () => _category = ToolboxCategory.values[index],
+                            () => _categoryId = directory.categories[index].id,
                           ),
                         ),
                       ),
@@ -383,20 +394,27 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
             ],
           ),
         ),
-        const FyMono('不托管安装包；第三方来源会单独标注。下载前请核对来源、签名或校验值与设备架构。', size: 10),
+        const FyMono(
+          '不托管安装包；第三方来源会单独标注。插件目录条目仅为链接与说明，不会自动下载或运行。'
+          '下载前请核对来源、签名或校验值与设备架构。',
+          size: 10,
+        ),
       ],
     );
   }
 
-  Widget _categoryPage(ToolboxCategory category) {
-    final items = ToolboxService.itemsFor(category);
+  Widget _categoryPage(
+    ToolboxDirectory directory,
+    ToolboxDirectoryCategory category,
+  ) {
+    final items = directory.itemsFor(category.id);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _backRow(category.label, () => setState(() => _category = null)),
+        _backRow(category.title, () => setState(() => _categoryId = null)),
         FySection(
           en: 'tool directory',
-          cn: category.label,
+          cn: category.title,
           first: true,
           children: [
             FyMono(category.description, size: 11),
@@ -413,15 +431,24 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
     );
   }
 
-  Widget _toolRow(ToolboxItem item) => FyActionRow(
-    item.name,
-    meta: !item.isOfficialSource
-        ? '第三方来源'
-        : item.isOpenSource
-        ? '开源'
-        : null,
-    onTap: () => _showToolDetails(item),
-  );
+  Widget _toolRow(ToolboxDirectoryEntry item) {
+    final meta = <String>[];
+    if (item.source case final source?) {
+      meta.add(source.badge);
+      if (!item.isOfficialSource) meta.add('第三方来源');
+      if (item.isOpenSource) meta.add('开源');
+      if ((item.risk ?? '').isNotEmpty) meta.add('注意');
+    } else if (!item.isOfficialSource) {
+      meta.add('第三方来源');
+    } else if (item.isOpenSource) {
+      meta.add('开源');
+    }
+    return FyActionRow(
+      item.name,
+      meta: meta.isEmpty ? null : meta.join(' · '),
+      onTap: () => _showToolDetails(item),
+    );
+  }
 
   Widget _commandsPage() {
     return Column(
@@ -667,8 +694,9 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
       children: [
         _backRow('插件管理', () => setState(() => _showPlugins = false)),
         const FyNotice(
-          '插件是按需安装的进程外工具：把插件压缩包解压到插件目录（每个插件一个文件夹，'
-          '内含 plugin.json），再点「重新扫描」。基础安装包不内置任何插件，也不会联网下载。',
+          '插件是按需安装的本地扩展：动作型是进程外工具，内容型（皮肤、工具箱目录）只提供数据文件。'
+          '把插件压缩包解压到插件目录（每个插件一个文件夹，内含 plugin.json），再点「重新扫描」。'
+          '基础安装包不内置任何插件，也不会联网下载；工具箱目录条目只展示链接与说明，不会自动下载或运行。',
           tone: FyTone.neutral,
         ),
         FySection(
@@ -711,7 +739,7 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
             if (plugins.plugins.isEmpty)
               FyPanel(
                 child: Text(
-                  '还没有已安装的插件。从应用发布页下载插件压缩包（如「PDF 去扫描水印」），'
+                  '还没有已安装的插件。从应用发布页下载插件压缩包（如「PDF 去扫描水印」或「图吧工具箱目录」），'
                   '解压到上方插件目录后点「重新扫描」。',
                   style: FyType.text(12, color: colors.ink2),
                 ),
@@ -736,10 +764,14 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
     final state = plugins.runStateOf(plugin.id);
     final enabled = plugins.isEnabled(plugin.id);
     final statusTag = switch (plugin.status) {
-      PluginStatus.ok => enabled
-          ? const FyTag('可用', tone: FyTone.accent)
-          : const FyTag('已停用', tone: FyTone.neutral),
-      PluginStatus.unsupportedPlatform => const FyTag('不支持的平台', tone: FyTone.warn),
+      PluginStatus.ok =>
+        enabled
+            ? const FyTag('可用', tone: FyTone.accent)
+            : const FyTag('已停用', tone: FyTone.neutral),
+      PluginStatus.unsupportedPlatform => const FyTag(
+        '不支持的平台',
+        tone: FyTone.warn,
+      ),
       PluginStatus.badManifest => const FyTag('清单无效', tone: FyTone.warn),
     };
 
@@ -761,12 +793,25 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
                             plugin.displayName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: FyType.text(13, weight: 600, color: colors.ink),
+                            style: FyType.text(
+                              13,
+                              weight: 600,
+                              color: colors.ink,
+                            ),
                           ),
                         ),
                         if (plugin.version != null) ...[
                           const SizedBox(width: 6),
-                          FyMono('v${plugin.version}', size: 10, color: colors.dim),
+                          FyMono(
+                            'v${plugin.version}',
+                            size: 10,
+                            color: colors.dim,
+                          ),
+                        ],
+                        if (plugin.manifest?.hasCapability('toolbox') ??
+                            false) ...[
+                          const SizedBox(width: 6),
+                          const FyTag('工具箱目录', tone: FyTone.neutral),
                         ],
                       ],
                     ),
@@ -788,6 +833,11 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
             const SizedBox(height: 6),
             FyMono(plugin.statusReason!, size: 10, color: colors.warn),
           ],
+          if (plugins.toolboxCatalogError(plugin.id)
+              case final catalogError?) ...[
+            const SizedBox(height: 6),
+            FyMono('工具箱目录不可用：$catalogError', size: 10, color: colors.warn),
+          ],
           if (plugin.isLoadable) ...[
             const SizedBox(height: 4),
             FyCheckRow(
@@ -795,7 +845,10 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
               onChanged: (value) => plugins.setEnabled(plugin.id, value),
               child: Text(
                 '启用此插件',
-                style: FyType.text(12, color: enabled ? colors.ink : colors.dim),
+                style: FyType.text(
+                  12,
+                  color: enabled ? colors.ink : colors.dim,
+                ),
               ),
             ),
             if (plugin.manifest!.actions.isNotEmpty) ...[
@@ -806,9 +859,7 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
                 children: [
                   for (final action in plugin.manifest!.actions)
                     FyButton(
-                      state.running
-                          ? '${action.title}…'
-                          : action.title,
+                      state.running ? '${action.title}…' : action.title,
                       kind: FyButtonKind.ghost,
                       icon: Icons.play_arrow,
                       busy: state.running,
@@ -907,8 +958,9 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
     ),
   );
 
-  Future<void> _showToolDetails(ToolboxItem item) async {
+  Future<void> _showToolDetails(ToolboxDirectoryEntry item) async {
     final colors = FyColors.of(context);
+    final source = item.source;
     await showFyDialog<void>(
       context,
       builder: (dialogContext) => FyDialog(
@@ -922,9 +974,11 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
               spacing: 6,
               runSpacing: 6,
               children: [
+                if (source != null) FyTag(source.badge, tone: FyTone.accent),
                 if (item.isOpenSource) const FyTag('开源'),
                 if (!item.isOfficialSource)
                   const FyTag('第三方来源', tone: FyTone.neutral),
+                if (item.vendor != null) FyTag(item.vendor!),
               ],
             ),
             const SizedBox(height: 10),
@@ -937,6 +991,10 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
               item.detail,
               style: FyType.text(12, color: colors.dim, height: 1.45),
             ),
+            if (item.risk != null) ...[
+              const SizedBox(height: 10),
+              FyNotice('风险提示：${item.risk}', tone: FyTone.warn),
+            ],
             if (item.tags.isNotEmpty) ...[
               const SizedBox(height: 10),
               Wrap(
@@ -946,6 +1004,10 @@ class _ToolboxPanelState extends State<ToolboxPanel> {
               ),
             ],
             const SizedBox(height: 8),
+            if (source != null) ...[
+              FyMono('来源插件：${source.pluginName}', size: 10),
+              const SizedBox(height: 2),
+            ],
             FyMono(Uri.parse(item.officialUrl).host, size: 10),
           ],
         ),

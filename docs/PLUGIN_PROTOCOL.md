@@ -7,7 +7,8 @@
 ## 设计原则
 
 - **进程外运行**:宿主不加载插件代码(DLL/Dart/JS 都不支持)。动作型与常驻服务型(进程能力)
-  插件是独立可执行程序,崩溃或卡死不影响桌宠本体;内容型插件(`skin`)只是插件目录里的图片文件。
+  插件是独立可执行程序,崩溃或卡死不影响桌宠本体;内容型插件(`skin` / `toolbox`)只是插件目录里的
+  图片或 JSON 数据文件,没有可执行入口。
 - **零网络依赖**:插件安装是纯本地动作(解压到目录),宿主不提供在线下载、签名校验或
   自动更新;插件自身是否联网由作者自负,宿主不代为声明。
 - **向前兼容**:宿主忽略不认识的清单字段与事件类型;`protocolVersion` 不匹配时插件
@@ -17,7 +18,7 @@
     (接什么文件、按钮叫什么)与启停开关。
   - **常驻服务型**(`capabilities` 含 `chat` / `events`):常驻进程,stdin/stdout 双向 NDJSON
     提供服务(对话后端或事件钩子),由宿主统一对话界面 / 事件通道接入(宿主侧尚未实现)。
-  - **内容型**(`capabilities` 含 `skin`):只有清单与素材文件,无进程。
+   - **内容型**(`capabilities` 含 `skin` / `toolbox`):只有清单与素材/目录数据文件,无进程。
   各能力的宿主实现状态见「宿主侧实现索引」的状态表。
 
 ## 目录与发现
@@ -62,8 +63,8 @@
 | `name` | ✅ | 界面显示名 |
 | `version` | ✅ | 任意非空字符串,建议 semver |
 | `description` / `author` / `license` / `homepage` | — | 展示用 |
-| `capabilities` | — | 能力数组,见「能力声明 capabilities」;缺省为纯动作插件(宿主当前尚未解析该字段,见「宿主侧实现索引」) |
-| `platforms` | 进程型 ✅ / 纯内容型 — | 键为 `<os>-<arch>`:`windows-x64`、`windows-arm64`、`linux-x64`…宿主按自身平台取用。声明了进程能力(`chat`/`events`)或 `actions` 非空时必填;只声明内容能力(`skin`)且无 `actions` 时可省略 |
+| `capabilities` | — | 能力数组(字符串数组),见「能力声明 capabilities」;缺省为纯动作插件。宿主解析并做类型校验,未知能力值静默忽略 |
+| `platforms` | 进程型 ✅ / 纯内容型 — | 键为 `<os>-<arch>`:`windows-x64`、`windows-arm64`、`linux-x64`…宿主按自身平台取用。声明了进程能力(`chat`/`events`)或 `actions` 非空时必填;只声明内容能力(`skin`/`toolbox`,可含未知能力值)且无 `actions` 时可省略 |
 | `platforms.<k>.entry` | 进程型 ✅ | 插件目录内的**相对路径**(推荐正斜杠;反斜杠会被规范化接受);绝对路径、盘符、`..` 一律拒绝 |
 | `platforms.<k>.entryArgs` | — | 传给入口的固定参数(字符串数组) |
 | `actions` | — | 动作数组;为空则插件只在管理页展示,不出现在文件操作入口 |
@@ -71,11 +72,13 @@
 | `actions[].title` | ✅ | 按钮文案 |
 | `actions[].accepts` | — | 接受的条目,规则不区分大小写、首尾空白忽略、空规则忽略:`*`(任意文件,不匹配文件夹)、`directory`(磁盘上存在的文件夹)、`*.pdf`(按文件名匹配扩展名)、精确文件名(按文件名匹配);**省略或空数组 = 无输入动作(命令)**,见「运行契约:动作」 |
 | `skin` | — | `capabilities` 含 `skin` 时的立绘映射,见「皮肤能力」 |
+| `toolbox` | — | `capabilities` 含 `toolbox` 时的目录配置,可选;`{ "catalog": "toolbox.json" }`,见「工具箱目录能力」 |
 
-宿主加载失败的降级:缺 `plugin.json` / JSON 损坏 / 字段非法 → **清单无效**(展示原因);缺少或
-非法的 `platforms` → **清单无效**;清单合法但未声明当前平台键(如 `windows-x64`) →
+宿主加载失败的降级:缺 `plugin.json` / JSON 损坏 / 字段非法 → **清单无效**(展示原因);需要入口的
+插件缺少或非法的 `platforms` → **清单无效**;清单合法但未声明当前平台键(如 `windows-x64`) →
 **不支持的平台**;声明了当前平台但 `entry` 文件不存在 → **清单无效**。这几种状态都不影响宿主运行。
-(`skin` 纯内容插件省略 `platforms` 的放宽规则属于待实现部分,见「宿主侧实现索引」。)
+纯内容插件(`skin`/`toolbox`,无 `actions`)不需要入口,省略 `platforms` 时状态为 **ok**,
+`platformEntry` 为 null;若写了 `platforms` 仍会校验其字段形状,但不按平台筛选、也不检查入口文件。
 
 ## 能力声明 capabilities
 
@@ -83,19 +86,20 @@
 缺省或空数组即普通动作插件,与现有插件完全兼容。能力分两类:
 
 - **进程能力**(`chat`、`events`):宿主会启动一个常驻服务进程,需要 `platforms.<os-arch>.entry`。
-- **内容能力**(`skin`):纯数据文件,不需要可执行入口,`platforms`/`entry` 可省略。
+- **内容能力**(`skin`、`toolbox`):纯数据文件,不需要可执行入口,`platforms`/`entry` 可省略。
 
 | 能力值 | 类别 | 含义 | 宿主接入 |
 |---|---|---|---|
 | `chat` | 进程服务 | 对话后端:接收消息并流式返回回复 | 宿主检测到**已启用且可加载**的 `chat` 插件时提供对话入口;界面与服务管理待宿主实现(见「对话服务契约」) |
 | `events` | 进程服务 | 事件钩子:接收宿主生命周期事件,可让桌宠冒气泡等 | 待宿主实现(见「事件服务契约」) |
-| `skin` | 内容包 | 皮肤/立绘包:提供 10 个姿态的立绘文件替换内置皮肤 | 待宿主实现(见「皮肤能力」) |
+| `skin` | 内容包 | 皮肤/立绘包:提供 10 个姿态的立绘文件替换内置皮肤 | 宿主已解析能力与清单放宽;立绘渲染与皮肤选择界面待实现(见「皮肤能力」) |
+| `toolbox` | 内容包 | 工具箱目录:提供外部工具/链接的只读目录,宿主在现有「工具箱」UI 展示 | **已实现**:启用且目录有效的插件条目并入「查找工具」分类与搜索,见「工具箱目录能力」;参考插件 `plugins/tubatu_toolbox/` |
 
 - 未知的能力字符串宿主要**静默忽略**(向前兼容),插件仍按动作插件规则加载。
 - `capabilities` 必须是字符串数组;类型不对(非数组、元素非字符串)视为清单无效。
 - **`platforms` 必填规则**:声明了任一进程能力(`chat`/`events`)或 `actions` 非空时必须提供
-  `platforms` 且当前平台的 `entry` 文件必须存在;只声明内容能力(`skin`)且没有 `actions` 时
-  可以省略 `platforms` 与入口。
+  `platforms` 且当前平台的 `entry` 文件必须存在;只声明内容能力(`skin`/`toolbox`,可含被忽略的
+  未知能力值)且没有 `actions` 时可以省略 `platforms` 与入口。
 - 声明进程能力的插件,其 `entry` 是**常驻服务入口**(见各自契约,不带 `--request`);
   仍可同时声明 `actions`,按动作插件规则照常运行。
 - 能力可以组合;同一入口同时声明 `chat` 与 `events` 时,宿主只启动一个进程并复用同一 stdin/stdout
@@ -103,8 +107,9 @@
 - **暂不规划**:台词包(`lines`)。内置台词是宿主代码常量并带时段/久坐关键词过滤,自定义台词包
   需要宿主先重构台词数据源且覆盖语义复杂,仅在此登记,不定义契约。
 
-> 宿主当前版本只实现动作型插件与动作契约;`capabilities`(chat / events / skin)的解析与运行、
-> 以及皮肤包省略 `platforms` 的校验放宽均属已定稿、**待实现**部分(状态见「宿主侧实现索引」)。
+> 宿主已实现 `capabilities` 的解析、类型校验、未知能力忽略与纯内容包省略 `platforms` 的放宽;
+> `toolbox` 内容能力已端到端实现。`chat`/`events` 的常驻服务管理与界面仍待实现;`skin` 的清单与
+> 校验放宽已支持,立绘渲染与皮肤选择界面仍待实现(状态见「宿主侧实现索引」)。
 
 对话类插件的最小清单:
 
@@ -385,8 +390,110 @@
 - 命中分区提示:桌宠的摸头/戳脸/身体判定按立绘高度比例计算(顶部 28% 为头、28%–52% 为脸/戳脸区、
   52% 以下为身体),构图差异过大会影响点击判定,请让角色在画面中的位置与内置立绘接近。
 
-> **宿主实现状态**:`skin` 能力、清单校验放宽(纯内容插件可无 `platforms`)、本地图片渲染与
-> 皮肤选择界面均为**待实现**。
+> **宿主实现状态**:`capabilities` 对 `skin` 的解析与清单校验放宽(纯内容插件可无 `platforms`)
+> 已实现;本地图片渲染与皮肤选择界面仍为**待实现**。
+
+## 工具箱目录能力(capabilities 含 `toolbox`)
+
+工具箱目录是**纯内容插件**:只提供一份外部工具/链接的只读目录(JSON),由宿主渲染进现有的
+「工具箱 → 查找工具」界面。条目是**引用/推荐**,宿主**不会**下载、安装、执行或解压其中的任何
+工具,也不会代替用户运行第三方程序;点击条目只展示详情,「访问官网」用与内置外链相同的安全
+打开方式(仅 HTTPS,在系统默认浏览器打开)。
+
+### 清单字段 `toolbox`
+
+```json
+{
+  "protocolVersion": 1,
+  "id": "my_toolbox",
+  "name": "我的工具箱目录",
+  "version": "1.0.0",
+  "description": "一份外部工具目录",
+  "capabilities": ["toolbox"],
+  "toolbox": { "catalog": "toolbox.json" }
+}
+```
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `capabilities` | ✅ | 必须含 `"toolbox"`;可同时声明 `skin` 等其他内容能力,此时仍是纯内容插件 |
+| `toolbox` | — | 对象;可省略,等价于 `{}`(默认读取 `toolbox.json`) |
+| `toolbox.catalog` | — | 目录文件相对路径,缺省 `toolbox.json`;必须是插件目录内的相对路径(同 `entry` 的防逃逸校验,拒绝绝对路径、盘符与 `..`);类型非法按清单无效处理 |
+| `platforms` / `actions` | — | 纯 `toolbox` 插件可以且推荐两者都不写;若同时写了非空 `actions` 或进程能力,则按上文「platforms 必填规则」需要入口,加载后**同时**贡献目录与动作/服务 |
+
+### 目录文件(UTF-8,`schemaVersion: 1`,如 `toolbox.json`)
+
+```json
+{
+  "schemaVersion": 1,
+  "sourceLabel": "图吧收录",
+  "categories": [
+    { "id": "cpu", "title": "处理器工具", "description": "频率、温度、跑分与稳定性工具" }
+  ],
+  "tools": [
+    {
+      "id": "cpuz",
+      "name": "CPU-Z",
+      "category": "cpu",
+      "summary": "处理器、主板、内存与显卡参数速查",
+      "detail": "CPUID 出品的轻量硬件信息工具……",
+      "risk": "可选的风险提示;非空时在条目行标注「注意」并在详情中警告",
+      "url": "https://www.cpuid.com/softwares/cpu-z.html",
+      "vendor": "CPUID",
+      "tags": ["处理器", "频率", "SPD"],
+      "official": true,
+      "openSource": false
+    }
+  ]
+}
+```
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `schemaVersion` | ✅ | 必须是 `1`;其他值整个目录无效 |
+| `sourceLabel` | — | 条目行上显示的来源短徽标(如「图吧收录」);缺省用插件显示名 |
+| `categories` | ✅ | 数组,可为空;每项 `{id, title, description?}`。`id` 匹配 `^[a-z][a-z0-9_-]{0,47}$`,同目录内唯一;`title` 非空;`description` 缺省 `''`。`id` 与内置分类枚举名(`system`/`runtimes`/`software`/`drivers`)相同时并入内置分类,否则作为新分类显示 |
+| `tools` | ✅ | 数组,可为空;每项见下表;同目录内工具 `id` 唯一 |
+| `tools[].id` | ✅ | 匹配 `^[a-z0-9][a-z0-9_-]{0,63}$`(允许数字开头,如 `7zip`);用于去重与界面 key |
+| `tools[].name` | ✅ | 工具显示名,非空 |
+| `tools[].category` | ✅ | 必须引用本目录 `categories` 中声明的分类 id |
+| `tools[].url` | ✅ | 有效的 HTTPS 链接:`scheme == https`、host 非空、不含 userinfo;`http`/`ftp`/`file` 等一律拒绝 |
+| `tools[].summary` / `detail` | — | 一句话用途 / 详细说明;缺省 `''`;两者都参与搜索 |
+| `tools[].risk` | — | 可选的自由文本风险提示;缺省为空,非空时行上标「注意」、详情顶部显示警告条 |
+| `tools[].vendor` | — | 可选的厂商/作者名;显示在详情标签中并参与搜索 |
+| `tools[].tags` | — | 可选字符串数组,缺省 `[]`;空字符串忽略;显示在详情并参与搜索 |
+| `tools[].official` | — | 布尔,缺省 `true`;`false` 时行上/详情标注「第三方来源」(如回退链接到工具合集官网的条目) |
+| `tools[].openSource` | — | 布尔,缺省 `false`;`true` 时行上/详情标注「开源」 |
+
+- **向前兼容**:未知字段(顶层、分类、工具)一律忽略;缺失的可选字段取上表默认值。
+- **严格校验**:JSON 非法 / 顶层不是对象 / `schemaVersion` 不符 / `categories`/`tools` 不是数组 /
+  必填字段缺失或类型错误 / id 非法或重复 / 引用未声明分类 / URL 非 HTTPS,整份目录判为无效。
+- **降级**:插件清单本身仍合法(`PluginStatus.ok`),但该插件不贡献任何条目;插件管理卡片显示
+  「工具箱目录不可用」及原因,内置工具与其他插件不受影响。目录文件缺失、无法读取、非 UTF-8
+  同样按无效降级,不会让宿主崩溃。
+
+### 宿主渲染与合并规则
+
+- **只读取已启用且可加载(`PluginStatus.ok`)的插件**:宿主在扫描时读取并校验各 `toolbox` 插件的目录
+  (无论启停);只有**已启用**插件的目录参与合并。插件管理页的启用开关、「重新扫描」以及删除插件
+  目录后重新扫描都会即时更新界面;停用/移除后其条目与独占分类立即隐藏。
+- **分类合并**:内置分类保持原顺序与原描述;插件分类 id 与内置相同则并入内置分类(不覆盖内置标题),
+  新 id 按**插件 id 字典序**追加;多个插件声明同一新分类 id 时先到先得。
+- **条目合并与去重**:内置条目在前;插件条目按**插件 id 字典序**、目录内顺序追加。工具 `id` 重复时
+  **内置优先**,插件之间先到先得,重复条目被忽略(稳定,与扫描/文件系统枚举顺序无关)。
+- **界面**:条目出现在现有「工具箱 → 查找工具」的「工具分类」与搜索结果中,不新增独立专区。
+  行上显示来源徽标(`sourceLabel`,缺省为插件显示名),以及按需的「第三方来源」「开源」「注意」
+  标记;详情弹层显示来源徽标、厂商、开源/第三方来源标签、摘要、详情、风险提示(警告条)、标签、
+  来源插件名与链接域名,按钮为「复制官网」与「访问官网」(复用内置外链的
+  `ToolboxService.openUrl`:只接受有效 HTTPS,通过系统默认浏览器打开)。目录不提供下载地址字段,
+  宿主不发起下载。
+- **搜索**:匹配名称、摘要(`summary`)、详情(`detail`)、分类标题、标签、厂商、来源徽标与插件显示名。
+- **安全边界**:目录文本只作为纯文本渲染(Flutter `Text`/`FyTag`/`FyMono`),不接受 HTML/Markdown
+  注入,不拼接任何命令或文件路径;`catalog` 路径受插件目录防逃逸校验约束,目录条目本身不携带
+  任何可执行入口、脚本或本地路径。宿主对目录条目的唯一动作是打开 HTTPS 外链。
+- 宿主不把插件目录复制到独立用户数据位置;每次扫描从插件目录重新读取。
+
+参考实现:`plugins/tubatu_toolbox/`(64 条、7 个分类、来源徽标「图吧收录」)。
 
 ## 打包与分发
 
@@ -406,8 +513,10 @@ FeiyangPet-Plugin-CsmarkRemover-v0.1.0-windows-x64.zip
 如 `…-windows-x64.zip`;构建入口 `plugins/<id>/build_plugin.ps1`(worker 构建、单测门禁
 与 PE 机器类型校验内建,产物一律 x64)。
 
-**纯内容包例外**(`skin` 且无进程入口):直接压缩 `<id>/` 目录即可,无需构建脚本与 PE 校验,
-可用平台中立命名 `FeiyangPet-Plugin-<Name>-v<ver>.zip`(详见「皮肤能力」与开发指南 7.2)。
+**纯内容包例外**(`skin` / `toolbox` 且无进程入口):直接压缩 `<id>/` 目录即可,无需构建脚本与
+PE 校验,可用平台中立命名 `FeiyangPet-Plugin-<Name>-v<ver>.zip`(详见「皮肤能力」「工具箱目录能力」
+与开发指南 7.2 / 8.1)。`toolbox` 插件 zip 的顶层目录至少包含 `plugin.json` 与目录文件
+(默认 `toolbox.json`,可在 `toolbox.catalog` 指定插件目录内的其他相对路径)。
 
 ## 宿主侧实现索引
 
@@ -419,4 +528,6 @@ FeiyangPet-Plugin-CsmarkRemover-v0.1.0-windows-x64.zip
 | 管理页 UI(插件管理) | `lib/toolbox/toolbox_panel.dart` |
 | 中转站动作按钮 | `lib/toolbox/drop_hub_view.dart` |
 | 抽屉 PDF 角标与动作目标判断 | `lib/toolbox/drop_hub_mini_shelf.dart` |
-| 能力(`capabilities`:chat / events / skin)与无输入动作 | 协议见本文对应章节;**宿主实现待做**(尚未解析 `capabilities`,无服务管理/对话界面/皮肤渲染;无输入动作按钮仍会先弹文件选择器;Drop Hub 匹配天然不包含 `accepts` 为空的动作) |
+| 能力解析(`capabilities`)与纯内容包校验放宽 | `lib/plugins/plugin_spec.dart`:`FeiyangPluginManifest.capabilities` / `hasCapability` / `isPureContent`;未知能力忽略,纯 `skin`/`toolbox` 无 `actions` 可省略 `platforms` 并以 `PluginStatus.ok` 加载(`platformEntry` 为 null) |
+| 工具箱目录能力(`toolbox`) | `lib/plugins/toolbox_catalog.dart`(目录解析/校验与相对路径加载)、`lib/plugins/plugin_registry.dart`(`enabledToolboxCatalogs` / `toolboxCatalogError`,扫描时加载并跟随启停)、`lib/toolbox/toolbox_directory.dart`(内置 + 插件目录合并/去重/搜索)、`lib/toolbox/toolbox_panel.dart`(来源徽标、风险提示与详情)、参考插件 `plugins/tubatu_toolbox/`;**已实现** |
+| 对话/事件服务与 `skin` 渲染 | 协议见本文对应章节;**待实现**(`chat`/`events` 的常驻服务管理、对话界面、事件推送;`skin` 的本地图片渲染与皮肤选择界面;无输入动作按钮仍会先弹文件选择器;Drop Hub 匹配天然不包含 `accepts` 为空的动作) |

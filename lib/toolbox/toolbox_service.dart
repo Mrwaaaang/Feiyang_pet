@@ -365,6 +365,7 @@ abstract final class ToolboxService {
     return items.where((item) {
       return item.name.toLowerCase().contains(normalized) ||
           item.description.toLowerCase().contains(normalized) ||
+          item.detail.toLowerCase().contains(normalized) ||
           item.category.label.toLowerCase().contains(normalized) ||
           item.tags.any((tag) => tag.toLowerCase().contains(normalized));
     }).toList();

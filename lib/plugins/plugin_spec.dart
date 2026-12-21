@@ -45,6 +45,15 @@ String currentPlatformKey() {
   return '${Platform.operatingSystem}-$arch';
 }
 
+/// 进程能力:宿主需要启动常驻服务入口(`platforms.<os-arch>.entry`)。
+const Set<String> kProcessCapabilities = <String>{'chat', 'events'};
+
+/// 内容能力:纯数据包,不需要可执行入口(可省略 `platforms`/`entry`)。
+const Set<String> kContentCapabilities = <String>{'skin', 'toolbox'};
+
+/// `toolbox` 能力未写 `toolbox.catalog` 时默认读取的目录文件。
+const String kDefaultToolboxCatalog = 'toolbox.json';
+
 final RegExp _pluginIdPattern = RegExp(r'^[a-z][a-z0-9_]{1,63}$');
 
 String _requireString(Map<Object?, Object?> map, String key) {
@@ -78,7 +87,10 @@ bool isSafePluginRelativePath(String raw) {
 
 /// 拼接插件目录与清单内相对路径(宿主本地路径分隔符)。
 String joinPluginPath(String pluginDirPath, String relativePath) {
-  return [pluginDirPath, ...relativePath.split('/')].join(Platform.pathSeparator);
+  return [
+    pluginDirPath,
+    ...relativePath.split('/'),
+  ].join(Platform.pathSeparator);
 }
 
 /// 判断动作是否接受给定条目。规则支持:`*`(任意文件)、`directory`(文件夹)、
@@ -193,6 +205,8 @@ class FeiyangPluginManifest {
     this.homepage,
     required this.platforms,
     required this.actions,
+    this.capabilities = const <String>[],
+    this.toolboxCatalog = kDefaultToolboxCatalog,
   });
 
   static const int supportedProtocolVersion = 1;
@@ -212,7 +226,8 @@ class FeiyangPluginManifest {
 
   factory FeiyangPluginManifest.parseMap(Map<Object?, Object?> map) {
     final protocolVersion = map['protocolVersion'];
-    if (protocolVersion is! int || protocolVersion != supportedProtocolVersion) {
+    if (protocolVersion is! int ||
+        protocolVersion != supportedProtocolVersion) {
       throw PluginManifestException(
         '不支持的协议版本: $protocolVersion(宿主支持 $supportedProtocolVersion)',
       );
@@ -221,14 +236,42 @@ class FeiyangPluginManifest {
     if (!_pluginIdPattern.hasMatch(id)) {
       throw PluginManifestException('插件 id 不合法: "$id"');
     }
-    final platformsRaw = map['platforms'];
-    if (platformsRaw is! Map || platformsRaw.isEmpty) {
-      throw PluginManifestException('缺少 platforms 声明');
+    final capabilitiesRaw = map['capabilities'];
+    if (capabilitiesRaw != null && capabilitiesRaw is! List) {
+      throw PluginManifestException('capabilities 必须是字符串数组');
     }
-    final platforms = <String, PluginPlatformEntry>{
-      for (final entry in platformsRaw.entries)
-        '${entry.key}'.trim(): PluginPlatformEntry.parse(entry.value),
-    };
+    final capabilities = <String>[];
+    if (capabilitiesRaw is List) {
+      for (final capability in capabilitiesRaw) {
+        if (capability is! String) {
+          throw PluginManifestException('capabilities 必须是字符串数组');
+        }
+        final trimmed = capability.trim();
+        if (trimmed.isNotEmpty && !capabilities.contains(trimmed)) {
+          capabilities.add(trimmed);
+        }
+      }
+    }
+    var toolboxCatalog = kDefaultToolboxCatalog;
+    final toolboxRaw = map['toolbox'];
+    if (toolboxRaw != null) {
+      if (toolboxRaw is! Map) {
+        throw PluginManifestException('字段 "toolbox" 必须是对象');
+      }
+      final catalogRaw = toolboxRaw.cast<Object?, Object?>()['catalog'];
+      if (catalogRaw != null) {
+        if (catalogRaw is! String) {
+          throw PluginManifestException('字段 "toolbox.catalog" 必须是字符串');
+        }
+        final catalogPath = catalogRaw.trim();
+        if (!isSafePluginRelativePath(catalogPath)) {
+          throw PluginManifestException(
+            'toolbox.catalog 必须是插件目录内的相对路径: "$catalogRaw"',
+          );
+        }
+        toolboxCatalog = catalogPath;
+      }
+    }
     final actionsRaw = map['actions'];
     if (actionsRaw != null && actionsRaw is! List) {
       throw PluginManifestException('actions 必须是数组');
@@ -236,6 +279,31 @@ class FeiyangPluginManifest {
     final actions = actionsRaw is List
         ? actionsRaw.map(PluginAction.parse).toList()
         : const <PluginAction>[];
+    final platformsRaw = map['platforms'];
+    final platforms = <String, PluginPlatformEntry>{};
+    if (platformsRaw != null) {
+      if (platformsRaw is! Map) {
+        throw PluginManifestException('platforms 必须是对象');
+      }
+      for (final entry in platformsRaw.entries) {
+        platforms['${entry.key}'.trim()] = PluginPlatformEntry.parse(
+          entry.value,
+        );
+      }
+    }
+    final hasProcessCapability = capabilities.any(
+      kProcessCapabilities.contains,
+    );
+    final hasContentCapability = capabilities.any(
+      kContentCapabilities.contains,
+    );
+    // 只有「纯内容包」可以省略 platforms/entry:声明了内容能力(未知能力已忽略)、
+    // 没有任何进程能力、也没有动作。缺省 capabilities 的动作插件规则保持不变。
+    final pureContent =
+        actions.isEmpty && !hasProcessCapability && hasContentCapability;
+    if (!pureContent && platforms.isEmpty) {
+      throw PluginManifestException('缺少 platforms 声明');
+    }
     return FeiyangPluginManifest(
       id: id,
       name: _requireString(map, 'name'),
@@ -246,6 +314,8 @@ class FeiyangPluginManifest {
       homepage: _optionalString(map, 'homepage'),
       platforms: platforms,
       actions: actions,
+      capabilities: List.unmodifiable(capabilities),
+      toolboxCatalog: toolboxCatalog,
     );
   }
 
@@ -258,6 +328,24 @@ class FeiyangPluginManifest {
   final String? homepage;
   final Map<String, PluginPlatformEntry> platforms;
   final List<PluginAction> actions;
+
+  /// 清单声明的能力(已去掉首尾空白、去重;可能包含宿主尚不认识的能力值)。
+  final List<String> capabilities;
+
+  /// `toolbox` 能力读取的目录文件,插件目录内的相对路径(默认 `toolbox.json`)。
+  final String toolboxCatalog;
+
+  bool hasCapability(String capability) => capabilities.contains(capability);
+
+  /// 声明了进程能力(`chat`/`events`),宿主需要启动入口进程。
+  bool get hasProcessCapability =>
+      capabilities.any(kProcessCapabilities.contains);
+
+  /// 纯内容插件:只声明了内容能力(至少一个已认识的值)且没有动作,可省略 platforms。
+  bool get isPureContent =>
+      actions.isEmpty &&
+      !hasProcessCapability &&
+      capabilities.any(kContentCapabilities.contains);
 }
 
 /// 一个已发现(或已损坏)的插件目录。
@@ -276,9 +364,7 @@ class FeiyangPlugin {
   /// 任何问题都以非 [PluginStatus.ok] 状态返回,不抛出异常。
   factory FeiyangPlugin.load(Directory directory, String platformKey) {
     final dirName = directory.path.split(Platform.pathSeparator).last;
-    final manifestFile = File(
-      joinPluginPath(directory.path, 'plugin.json'),
-    );
+    final manifestFile = File(joinPluginPath(directory.path, 'plugin.json'));
     if (!manifestFile.existsSync()) {
       return FeiyangPlugin._(
         directory: directory,
@@ -290,7 +376,9 @@ class FeiyangPlugin {
     }
     final FeiyangPluginManifest manifest;
     try {
-      manifest = FeiyangPluginManifest.parseJsonText(manifestFile.readAsStringSync());
+      manifest = FeiyangPluginManifest.parseJsonText(
+        manifestFile.readAsStringSync(),
+      );
     } on PluginManifestException catch (e) {
       return FeiyangPlugin._(
         directory: directory,
@@ -314,6 +402,16 @@ class FeiyangPlugin {
         status: PluginStatus.badManifest,
         platformKey: platformKey,
         statusReason: 'plugin.json 不是合法的 UTF-8 文本',
+      );
+    }
+    if (manifest.isPureContent) {
+      // 内容包不需要可执行入口,也不按平台筛选;目录/素材由宿主按能力直接读取。
+      return FeiyangPlugin._(
+        directory: directory,
+        id: manifest.id,
+        status: PluginStatus.ok,
+        platformKey: platformKey,
+        manifest: manifest,
       );
     }
     final entry = manifest.platforms[platformKey];
@@ -353,13 +451,14 @@ class FeiyangPlugin {
   /// 清单;badManifest(且缺清单/解析失败)时为 null。
   final FeiyangPluginManifest? manifest;
 
-  /// 当前平台匹配的入口;仅 [PluginStatus.ok] 时非空。
+  /// 当前平台匹配的入口;动作型/进程型插件在 [PluginStatus.ok] 时非空,
+  /// 纯内容插件(`isPureContent`)没有可执行入口,此处为 null。
   final PluginPlatformEntry? platformEntry;
   final PluginStatus status;
   final String platformKey;
   final String? statusReason;
 
-  bool get isLoadable => status == PluginStatus.ok && platformEntry != null;
+  bool get isLoadable => status == PluginStatus.ok;
   String get displayName => manifest?.name ?? id;
   String? get description => manifest?.description;
   String? get version => manifest?.version;

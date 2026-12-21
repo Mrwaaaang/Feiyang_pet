@@ -53,8 +53,9 @@ lib/
     schedule_provider.dart  本地课表、教学周与下一节课计算
   schedule/                 校历、考表 HTML 解析、教务认证与课表解析、节次时间表
   toolbox/                  Drop Hub 抽屉/视图、工具目录、网络诊断、文本微工具、插件管理页
-  plugins/                  本地插件层：plugin_spec.dart（清单解析）、plugin_runner.dart（请求文件/进程/NDJSON）、
-                            plugin_registry.dart（扫描发现、启停持久化、动作匹配与运行编排）
+  plugins/                  本地插件层：plugin_spec.dart（清单解析与 capabilities）、plugin_runner.dart（请求文件/进程/NDJSON）、
+                            plugin_registry.dart（扫描发现、启停持久化、动作匹配与运行编排、toolbox 目录加载）、
+                            toolbox_catalog.dart（toolbox 目录解析校验）
   core/                     系统集成层，UI 不直接调 win32
     window_service.dart     窗口尺寸、置顶、透明、显隐、桌宠 ↔ 抽屉 ↔ 面板三形态切换
     click_through.dart      点击穿透（按 PID 找窗口）
@@ -73,7 +74,8 @@ lib/
 assets/                角色 webp（深浅双版）、字体、托盘 ico、校历 JSON、README 头图
 design/                美术源图（PSD 不入库）
 docs/                  路线图、架构、决策、插件协议与插件开发指南、移植清单、资产、第三方、验证手册
-plugins/               插件源码与构建脚本（如 csmark_remover/：去水印 worker + plugin.json + 打包脚本）；
+plugins/               插件源码与构建脚本（csmark_remover/：去水印 worker + plugin.json + 打包脚本；
+                        tubatu_toolbox/：图吧 64 工具目录的 toolbox 内容插件，纯 JSON 无二进制）；
                        基础发布包不含任何插件，插件 zip 单独产出发布
 tool/                  bootstrap.ps1、gen_mascot.py、gen_icon.py、copy_vc_runtime.ps1、发布/安装包脚本、
                        installer/（Inno Setup 脚本、中文语言文件与许可协议）、scu_schedule_export.js（教务 JSON 导出脚本）
@@ -100,9 +102,10 @@ website/               官网介绍页：静态单文件 HTML（与云上飞扬�
 - **本地插件（壳外工具）**：去水印等非核心重体积功能是进程外插件，目录约定与运行契约见
   `docs/PLUGIN_PROTOCOL.md`（取舍见 ADR-018），插件开发上手、示例与联调见 `docs/PLUGIN_DEV_GUIDE.md`。
   协议已定义可选 `capabilities` 字段：进程能力 `chat`（对话后端）/`events`（事件钩子）与内容能力
-  `skin`（皮肤立绘包），以及 `actions[].accepts` 留空的无输入动作；契约见协议对应章节与
-  `docs/PLUGIN_DEV_GUIDE.md`（ADR-019/020）。**宿主尚未解析 capabilities，也未实现对话界面、
-  事件推送、服务管理、皮肤渲染与无输入动作按钮**，目前只落了规范与文档。插件装在
+  `skin`（皮肤立绘包）/`toolbox`（工具箱目录），以及 `actions[].accepts` 留空的无输入动作；契约见协议对应章节与
+  `docs/PLUGIN_DEV_GUIDE.md`（ADR-019/020/022）。**宿主已解析 capabilities 与纯内容包校验放宽，并已实现
+  `toolbox` 内容能力（`plugins/tubatu_toolbox/` 为参考插件）；对话界面、事件推送、常驻服务管理、皮肤渲染与
+  无输入动作按钮仍待实现**。插件装在
   `%APPDATA%\feiyang\Feiyang Pet\plugins`，
   基础包与安装包**不内置任何插件**；`lib/toolbox/drop_hub_service.dart` 不再持有任何 worker 逻辑，
   插件进程统一由 `PluginService` 管理并在退出时取消。新增插件放 `plugins/<id>/`，worker 若是

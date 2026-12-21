@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'plugin_runner.dart';
 import 'plugin_spec.dart';
+import 'toolbox_catalog.dart';
 
 /// 从 [start] 向上最多 8 层查找含 `pubspec.yaml` 的仓库根(开发调试用)。
 Directory? findProjectRoot(Directory start) {
@@ -77,6 +78,9 @@ class PluginService extends ChangeNotifier {
   final Set<String> _disabledIds = <String>{};
   final Map<String, PluginRunState> _runs = <String, PluginRunState>{};
   final Map<String, PluginRunner> _runners = <String, PluginRunner>{};
+  final Map<String, ToolboxPluginCatalog> _toolboxCatalogs =
+      <String, ToolboxPluginCatalog>{};
+  final Map<String, String> _toolboxCatalogErrors = <String, String>{};
   List<Directory> _roots = const <Directory>[];
   bool _scanned = false;
 
@@ -120,7 +124,9 @@ class PluginService extends ChangeNotifier {
       final exeDir = File(Platform.resolvedExecutable).parent;
       final project =
           findProjectRoot(exeDir) ??
-          (Directory.current.existsSync() ? findProjectRoot(Directory.current) : null);
+          (Directory.current.existsSync()
+              ? findProjectRoot(Directory.current)
+              : null);
       if (project != null) {
         roots.add(Directory(joinPluginPath(project.path, 'build/plugins')));
       }
@@ -145,9 +151,55 @@ class PluginService extends ChangeNotifier {
     _plugins
       ..clear()
       ..addAll(found);
+    _loadToolboxCatalogs(found.values);
     _scanned = true;
     notifyListeners();
   }
+
+  /// 读取已发现插件的工具箱目录;目录缺失/损坏只记录原因,不影响插件状态与宿主。
+  void _loadToolboxCatalogs(Iterable<FeiyangPlugin> plugins) {
+    _toolboxCatalogs.clear();
+    _toolboxCatalogErrors.clear();
+    for (final plugin in plugins) {
+      final manifest = plugin.manifest;
+      if (plugin.status != PluginStatus.ok ||
+          manifest == null ||
+          !manifest.hasCapability('toolbox')) {
+        continue;
+      }
+      try {
+        _toolboxCatalogs[plugin.id] = ToolboxPluginCatalog.load(
+          pluginDirectory: plugin.directory,
+          pluginId: plugin.id,
+          pluginName: plugin.displayName,
+          catalogPath: manifest.toolboxCatalog,
+        );
+      } on ToolboxCatalogException catch (e) {
+        _toolboxCatalogErrors[plugin.id] = e.reason;
+      } catch (e) {
+        // 防御性兜底:任何意外的目录问题都不能拖垮插件扫描。
+        _toolboxCatalogErrors[plugin.id] = '无法加载工具箱目录: $e';
+      }
+    }
+  }
+
+  /// 已启用且目录可用的 `toolbox` 内容插件目录(按扫描顺序)。
+  List<ToolboxPluginCatalog> get enabledToolboxCatalogs {
+    final result = <ToolboxPluginCatalog>[];
+    for (final plugin in _plugins.values) {
+      final catalog = _toolboxCatalogs[plugin.id];
+      if (catalog != null && isEnabled(plugin.id)) result.add(catalog);
+    }
+    return List.unmodifiable(result);
+  }
+
+  /// 某个插件已解析的工具箱目录(与是否启用无关);不是 toolbox 插件或目录无效时为 null。
+  ToolboxPluginCatalog? toolboxCatalogOf(String pluginId) =>
+      _toolboxCatalogs[pluginId];
+
+  /// 某个插件工具箱目录的加载/校验失败原因;正常时为 null。
+  String? toolboxCatalogError(String pluginId) =>
+      _toolboxCatalogErrors[pluginId];
 
   bool isEnabled(String pluginId) => !_disabledIds.contains(pluginId);
 
@@ -167,7 +219,8 @@ class PluginService extends ChangeNotifier {
   List<PluginActionTarget> targetsForPaths(List<String> paths) {
     if (paths.isEmpty) return const <PluginActionTarget>[];
     final entries = <({String path, bool isDirectory})>[
-      for (final path in paths) (path: path, isDirectory: Directory(path).existsSync()),
+      for (final path in paths)
+        (path: path, isDirectory: Directory(path).existsSync()),
     ];
     final targets = <PluginActionTarget>[];
     for (final plugin in _plugins.values) {
@@ -178,7 +231,11 @@ class PluginService extends ChangeNotifier {
       for (final action in manifest.actions) {
         final inputs = <String>[
           for (final entry in entries)
-            if (pluginActionAccepts(action, isDirectory: entry.isDirectory, path: entry.path))
+            if (pluginActionAccepts(
+              action,
+              isDirectory: entry.isDirectory,
+              path: entry.path,
+            ))
               entry.path,
         ];
         if (inputs.isNotEmpty) {

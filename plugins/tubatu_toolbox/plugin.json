@@ -1,0 +1,14 @@
+{
+  "protocolVersion": 1,
+  "id": "tubatu_toolbox",
+  "name": "图吧工具箱目录",
+  "version": "1.0.0",
+  "description": "图吧工具箱 2026.08 精选 64 款硬件检测、烤机与系统维护工具目录。仅包含分类、说明、风险提示与 HTTPS 来源链接，不包含任何第三方程序。",
+  "author": "Feiyang Pet",
+  "license": "AGPL-3.0",
+  "homepage": "https://github.com/gkxqh/Feiyang_pet",
+  "capabilities": ["toolbox"],
+  "toolbox": {
+    "catalog": "toolbox.json"
+  }
+}

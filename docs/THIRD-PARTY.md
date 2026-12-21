@@ -22,6 +22,14 @@ Copyright (c) The-Brotherhood-of-SCU 及贡献者。
 - 分发方式：该功能自 2026-12-21 起是本地插件（协议见 `docs/PLUGIN_PROTOCOL.md`），不随基础
   发布包分发；插件 zip 由 `plugins/csmark_remover/build_plugin.ps1` 单独构建。
 
+## 图吧工具箱（工具目录参考，随「图吧工具箱目录」内容插件分发）
+
+- 官网：<https://www.tbtool.cn/>（参考版本：2026.08）
+- 参考范围：`plugins/tubatu_toolbox/toolbox.json` 中的分类思路、工具名称、功能说明、风险提示与来源链接，基于图吧工具箱 2026.08 官方安装包中的目录结构与可执行文件版本信息整理；配套说明见 `plugins/tubatu_toolbox/README.md`。
+- 分发方式：该目录自 2026-12-21 起是本地内容插件（`capabilities: ["toolbox"]`，协议见 `docs/PLUGIN_PROTOCOL.md`「工具箱目录能力」），不随基础发布包分发；插件只含 `plugin.json`、`toolbox.json` 与说明文件，直接压缩 `plugins/tubatu_toolbox/` 目录即可分发。
+- 不包含图吧工具箱或任何第三方工具的程序二进制、皮肤、数据库、图标或安装包；各工具的名称、商标、著作权与许可归原作者或所属公司所有，使用前请阅读对应官网或来源页的说明与许可。
+- 本项目与图吧工具箱没有隶属或背书关系；未单列可确认独立官网的条目在目录中统一链接到图吧官网，并标记为「第三方来源」（`official: false`）。工具官网、版本与许可会随时间变化，目录需要维护；部分工具（如 DDU、RWEverything、DiskGenius、内存盘 / 低格工具）的风险提示保留在详情中。宿主只展示目录条目与 HTTPS 外链，不下载、不安装、不执行任何第三方程序。
+
 ## 飞扬娘形象初稿致谢
 
 - 画手：**MisakaMikotoOmO**

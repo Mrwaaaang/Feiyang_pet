@@ -6,14 +6,16 @@
 ## 0. 概览
 
 动作型与常驻服务型插件是**进程外**的独立可执行程序:宿主不加载插件代码,只按清单启动进程、读它的
-stdout NDJSON;皮肤包是纯内容包(无进程、无 stdout 契约)。插件安装是纯本地的(解压到目录),宿主不联网下载插件;插件自身的模型/运行时也由用户自备(见第 5 节)。
+stdout NDJSON;皮肤包与工具箱目录包是纯内容包(无进程、无 stdout 契约),宿主直接读取插件目录里的
+图片或 JSON。插件安装是纯本地的(解压到目录),宿主不联网下载插件;插件自身的模型/运行时也由用户自备(见第 5 节)。
 
 | 形态 | 声明方式 | 做什么 | 宿主接入 |
 |---|---|---|---|
 | **动作型**(默认) | 清单里的 `actions` | 一次性文件批处理:输入文件 → 输出结果(`accepts` 留空 = 无输入命令) | 「工具箱 → 插件管理」动作按钮;Drop Hub 里对暂存文件出按钮。参考实现 `plugins/csmark_remover/` |
-| **对话型** | `capabilities: ["chat"]` | 常驻服务:接收对话消息并流式返回回复 | **协议已定稿,宿主尚未实现**(见 [协议](PLUGIN_PROTOCOL.md)「对话服务契约」与本文第 5 节) |
-| **事件型** | `capabilities: ["events"]` | 常驻服务:接收宿主生命周期事件,可让桌宠冒气泡(`say`) | **协议已定稿,宿主尚未实现**(协议「事件服务契约」、本文第 6 节) |
-| **皮肤包** | `capabilities: ["skin"]` | 纯内容包(无进程):替换 10 个姿态的立绘文件 | **协议已定稿,宿主尚未实现**(协议「皮肤能力」、本文第 7 节) |
+| **对话型** | `capabilities: ["chat"]` | 常驻服务:接收对话消息并流式返回回复 | **协议已定稿;capabilities 解析与校验已支持,常驻服务与对话界面待实现**(见 [协议](PLUGIN_PROTOCOL.md)「对话服务契约」与本文第 5 节) |
+| **事件型** | `capabilities: ["events"]` | 常驻服务:接收宿主生命周期事件,可让桌宠冒气泡(`say`) | **协议已定稿;清单解析已支持,宿主事件推送与服务管理待实现**(协议「事件服务契约」、本文第 6 节) |
+| **皮肤包** | `capabilities: ["skin"]` | 纯内容包(无进程):替换 10 个姿态的立绘文件 | **协议已定稿;清单解析与纯内容包放宽已支持,立绘渲染与皮肤选择界面待实现**(协议「皮肤能力」、本文第 7 节) |
+| **工具箱目录包** | `capabilities: ["toolbox"]` | 纯内容包(无进程):提供外部工具/链接的只读目录,由宿主渲染进现有「工具箱」界面 | **已实现**(协议「工具箱目录能力」、本文第 8 节);参考插件 `plugins/tubatu_toolbox/` |
 | **台词包** | — | 自定义台词 | **暂不规划**:台词是宿主代码常量并带关键词过滤,需先重构宿主;仅在协议里登记 |
 
 插件目录:
@@ -101,16 +103,17 @@ onedir 构建 → **PE 机器类型校验(必须 x64,0x8664)** → 组装 zip + 
 完整字段语义见 [PLUGIN_PROTOCOL.md](PLUGIN_PROTOCOL.md)「清单 plugin.json」。要点:
 
 - 必填:`protocolVersion`(=1)、`id`、`name`、`version`;`platforms` 仅在进程型插件
-  (声明 `chat`/`events` 或 `actions` 非空)时必填——纯内容包(`skin` 且无 `actions`)可省略
-  `platforms` 与入口(该校验放宽待宿主实现)。
+  (声明 `chat`/`events` 或 `actions` 非空)时必填——纯内容包(`skin`/`toolbox` 且无 `actions`)
+  可省略 `platforms` 与入口(宿主已按此规则加载)。
 - `platforms.<os-arch>.entry` 必须是**插件目录内的相对路径**(推荐正斜杠,反斜杠会被规范化接受;
   拒绝绝对路径、盘符、`..`)。
 - `actions[].accepts` 取值:`*`(任意文件,不匹配文件夹)、`directory`(磁盘上存在的文件夹)、
   `*.pdf`(按文件名匹配扩展名)、精确文件名(按文件名匹配);规则不区分大小写、首尾空白忽略。
   **省略或空数组 = 无输入动作(命令)**,见 3.4。
-- `capabilities` 是可选字符串数组:`chat`(第 5 节)、`events`(第 6 节)、`skin`(第 7 节);
-  未知值宿主忽略,类型非法按清单无效处理。`skin` 能力另有顶层 `skin` 字段(见 7.1)。
-  当前宿主尚未解析 `capabilities`/`skin`,它们是协议预留(第 10 节)。
+- `capabilities` 是可选字符串数组:`chat`(第 5 节)、`events`(第 6 节)、`skin`(第 7 节)、
+  `toolbox`(第 8 节);未知值宿主静默忽略,类型非法(非数组/元素非字符串)按清单无效处理。
+  `skin` 能力另有顶层 `skin` 字段(见 7.1),`toolbox` 能力另有可选顶层 `toolbox` 字段
+  (见第 8 节)。宿主已解析 `capabilities` 并实现 `toolbox`;其余能力的宿主实现进度见第 11 节。
 - 解析是 fail-fast:必填字段缺失/类型错误、JSON 解析失败或字段值非法时,整个插件显示
   「清单无效」并给出原因(不会半加载)。
 
@@ -179,8 +182,8 @@ hello_tool.exe --request req.json
 
 ## 5. 对话插件开发(`capabilities: ["chat"]`)
 
-> 状态提示:**协议已定稿,但宿主(v0.1.0 及本文档所在版本)尚未实现对话能力的解析、
-> 界面与服务管理**。本节告诉你怎么按契约把插件做出来,以及怎么用模拟宿主脚本自行联调;
+> 状态提示:**协议已定稿;宿主已解析 `capabilities` 并按规则校验 `platforms`/入口,但对话界面与
+> 常驻服务管理尚未实现**。本节告诉你怎么按契约把插件做出来,以及怎么用模拟宿主脚本自行联调;
 > 等宿主实现后直接可用。
 
 ### 5.1 契约要点(详见协议「对话服务契约」)
@@ -340,7 +343,8 @@ except subprocess.TimeoutExpired:
 
 ## 6. 事件/提醒插件开发(`capabilities: ["events"]`)
 
-> 状态:协议已定稿,宿主尚未实现(与第 5 节对话能力同批待做)。可按契约先写、用模拟宿主联调。
+> 状态:协议已定稿;宿主已支持清单 `capabilities` 解析与校验,常驻服务、事件推送与气泡回调尚未实现
+> (与第 5 节对话能力同批待做)。可按契约先写、用模拟宿主联调。
 
 ### 6.1 契约要点(详见协议「事件服务契约」)
 
@@ -400,7 +404,8 @@ if __name__ == "__main__":
 
 ## 7. 皮肤(立绘)包开发(`capabilities: ["skin"]`)
 
-> 状态:协议已定稿,宿主尚未实现皮肤能力解析与渲染。皮肤是纯内容包,不需要可执行文件。
+> 状态:协议已定稿;宿主已支持清单 `capabilities` 解析与纯内容包省略 `platforms` 的加载,立绘渲染与
+> 皮肤选择界面尚未实现。皮肤是纯内容包,不需要可执行文件。
 
 ### 7.1 清单
 
@@ -452,9 +457,83 @@ FeiyangPet-Plugin-MySkin-v0.1.0.zip
 - 当前宿主默认主题是深色,`dark` 变体建议务必提供。
 - 不要修改仓库 `assets/mascot/`(生成物,由 `tool/gen_mascot.py` 生成);皮肤全部放在插件目录。
 
-## 8. 进程型插件打包与分发
+## 8. 工具箱目录包开发(`capabilities: ["toolbox"]`)
 
-(纯内容包 `skin` 不走本节流程,见 7.2 与协议「打包与分发」的例外说明。)
+> 状态:**已实现**(协议「工具箱目录能力」)。纯内容包,不需要可执行文件;参考插件 `plugins/tubatu_toolbox/`。
+
+### 8.1 清单与目录
+
+`plugin.json`(关键字段):
+
+```json
+{
+  "protocolVersion": 1,
+  "id": "my_toolbox",
+  "name": "我的工具箱目录",
+  "version": "1.0.0",
+  "description": "一份外部工具目录",
+  "capabilities": ["toolbox"],
+  "toolbox": { "catalog": "toolbox.json" }
+}
+```
+
+- `toolbox` 可省略(默认读 `toolbox.json`);`toolbox.catalog` 必须是插件目录内相对路径(拒绝绝对路径、盘符与 `..`)。
+- 纯目录插件不要写 `platforms`/`entry`/`actions`;若同时写了非空 `actions`,就需要按进程型插件提供入口。
+
+`toolbox.json` 最小示例:
+
+```json
+{
+  "schemaVersion": 1,
+  "sourceLabel": "示例收录",
+  "categories": [
+    { "id": "cpu", "title": "处理器工具", "description": "频率、温度与跑分" }
+  ],
+  "tools": [
+    {
+      "id": "cpuz",
+      "name": "CPU-Z",
+      "category": "cpu",
+      "summary": "处理器、主板、内存与显卡参数速查",
+      "detail": "CPUID 出品的轻量硬件信息工具……",
+      "risk": "可选的风险提示",
+      "url": "https://www.cpuid.com/softwares/cpu-z.html",
+      "vendor": "CPUID",
+      "tags": ["处理器", "频率", "SPD"]
+    }
+  ]
+}
+```
+
+字段语义、默认值、校验与合并/去重规则以 [协议](PLUGIN_PROTOCOL.md)「工具箱目录能力」为准。要点:
+
+- 目录只放**引用/推荐**:`url` 必须是有效 HTTPS 链接;宿主只在详情里显示并由用户点击「访问官网」用系统默认浏览器打开,不下载、不安装、不执行。
+- 文本按纯文本渲染,不支持 HTML/Markdown;未知字段忽略,可选字段缺省有默认值(`summary`/`detail` 为 `''`,`tags` 为 `[]`,`official` 为 `true`,`openSource` 为 `false`,`risk`/`vendor` 为空)。
+- 目录无效/缺失不会拖垮宿主:插件仍可加载,插件管理卡片显示「工具箱目录不可用:原因」,不贡献条目;内置工具与其他插件不受影响。
+- 行上来源徽标取 `sourceLabel`,缺省为插件显示名;`official:false` 标「第三方来源」,`openSource:true` 标「开源」;`risk` 非空标「注意」并在详情显示警告条。
+- 搜索覆盖名称、摘要、详情、分类标题、标签、厂商、来源徽标与插件显示名。
+- 条目 `id` 全局去重:内置优先,插件之间按插件 id 字典序先到先得;分类 id 与内置同名时并入内置分类,新分类按插件 id 字典序追加。
+- 启用/停用开关、「重新扫描」与删除插件目录后重新扫描都会即时更新界面;宿主不复制目录到别处,每次扫描从插件目录重新读取。
+
+### 8.2 目录与打包(zip)
+
+```text
+FeiyangPet-Plugin-MyToolbox-v1.0.0.zip
+└── my_toolbox/
+    ├── plugin.json
+    ├── toolbox.json
+    └── README.md(可选)
+```
+
+纯内容包没有 `platforms`/构建脚本与 PE 校验,直接压缩 `<id>/` 目录即可,顶层必须是 `<id>/`。
+本地联调:把目录放到 `%APPDATA%\feiyang\Feiyang Pet\plugins\my_toolbox\`(或 debug 构建的
+`build/plugins/`),在「工具箱 → 插件管理」点「重新扫描」并启用;条目应出现在「查找工具」的分类与
+搜索中。停用或删除目录后重新扫描,条目随即隐藏。参考插件 `plugins/tubatu_toolbox/` 含 64 条、
+7 个分类与完整来源声明,可作为搬运自有目录的模板。
+
+## 9. 进程型插件打包与分发
+
+(纯内容包 `skin`/`toolbox` 不走本节流程,见 7.2、8.2 与协议「打包与分发」的例外说明。)
 
 - 构建产物:PyInstaller `--onedir` 可执行目录(参考 `plugins/csmark_remover/build_worker.ps1`)。
 - **架构校验**:插件可执行文件必须是 x64 PE(`0x8664`);打包脚本里做 PE 机器类型检查
@@ -468,7 +547,7 @@ FeiyangPet-Plugin-MySkin-v0.1.0.zip
   用 `result` 的 `error` 状态 + `message`(或 stderr + 非 0 退出)报告缺失。
 - 清单里可写 `homepage` 指向插件说明/发布页。
 
-## 9. 常见坑
+## 10. 常见坑
 
 - **管道编码**:Python 在管道下按系统 locale(中文 Windows=GBK)编解码,中文事件会乱码、读 stdin
   时可能直接报解码错误。启动时把 `sys.stdin` / `sys.stdout` / `sys.stderr` 都
@@ -484,17 +563,18 @@ FeiyangPet-Plugin-MySkin-v0.1.0.zip
 - **皮肤路径**:沿用 `file`/`dark` 相对插件目录的路径,别写绝对路径;只改插件目录,别碰
   `assets/mascot/`(脚本生成物)。
 
-## 10. 当前状态与路线
+## 11. 当前状态与路线
 
 | 能力 | 协议 | 宿主实现 |
 |---|---|---|
 | 动作型(`actions`,一次性文件工具) | 已定稿 | **已实现**(v0.1.0) |
 | 无输入动作(`accepts` 省略/空) | 已定稿(协议「无输入动作」) | **待实现**:宿主动作按钮当前仍会先弹文件选择器 |
-| 对话型(`capabilities: ["chat"]`) | 已定稿(本文第 5 节 + 协议「对话服务契约」) | **待实现**:capabilities 解析、对话界面、长驻服务管理与启停;排期见 `docs/ROADMAP.md` |
-| 事件型(`capabilities: ["events"]`) | 已定稿(本文第 6 节 + 协议「事件服务契约」) | **待实现**:宿主事件推送、服务管理、气泡回调(气泡通道 `sayNotice` 已存在) |
-| 皮肤包(`capabilities: ["skin"]`) | 已定稿(本文第 7 节 + 协议「皮肤能力」) | **待实现**:清单校验放宽、本地图片渲染与皮肤选择界面 |
+| 对话型(`capabilities: ["chat"]`) | 已定稿(本文第 5 节 + 协议「对话服务契约」) | **部分实现**:`capabilities` 解析、类型校验与 platforms 必填规则已支持;对话界面、长驻服务管理与启停待实现;排期见 `docs/ROADMAP.md` |
+| 事件型(`capabilities: ["events"]`) | 已定稿(本文第 6 节 + 协议「事件服务契约」) | **部分实现**:`capabilities` 解析与 platforms 校验已支持;宿主事件推送、服务管理、气泡回调(气泡通道 `sayNotice` 已存在)待实现 |
+| 皮肤包(`capabilities: ["skin"]`) | 已定稿(本文第 7 节 + 协议「皮肤能力」) | **部分实现**:`capabilities` 解析与纯内容包省略 `platforms` 的放宽已支持;本地图片渲染与皮肤选择界面待实现 |
+| 工具箱目录包(`capabilities: ["toolbox"]`) | 已定稿(本文第 8 节 + 协议「工具箱目录能力」) | **已实现**:清单解析与纯内容放松宽、目录解析/校验、启停/重扫更新、与内置工具合并去重、来源徽标/风险提示/详情/HTTPS 外链;参考插件 `plugins/tubatu_toolbox/` |
 | 台词包(`lines`) | **暂不规划**(仅登记) | — |
 
 宿主实现这些能力时,会按 [PLUGIN_PROTOCOL.md](PLUGIN_PROTOCOL.md) 的契约解析
-`capabilities`、管理常驻服务进程、接入对话界面 / 事件推送 / 皮肤渲染;已按本指南开发的插件
-无需改动。
+`capabilities`、管理常驻服务进程、接入对话界面 / 事件推送 / 皮肤渲染;`capabilities` 解析与
+`toolbox` 内容能力已经落地,其余能力的宿主实现进度见上表;已按本指南开发的插件无需改动。
