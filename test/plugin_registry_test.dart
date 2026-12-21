@@ -166,6 +166,68 @@ void main() {
       expect(plugin.statusReason, contains('入口文件不存在'));
     });
 
+    test('non-string optional field is a bad manifest, not a crash', () {
+      final manifest = _manifest(id: 'bad_desc')..['description'] = 123;
+      final dir = _createPluginDir(
+        tempRoot,
+        'bad_desc',
+        manifest,
+        writeEntryFile: false,
+      );
+      final plugin = FeiyangPlugin.load(dir, _platformKey);
+
+      expect(plugin.status, PluginStatus.badManifest);
+      expect(plugin.statusReason, contains('description'));
+    });
+
+    test('non-list accepts / entryArgs are bad manifests', () {
+      final badAccepts = _manifest(
+        id: 'bad_accepts',
+        actions: [
+          {'id': 'a', 'title': 'A', 'accepts': '*.pdf'},
+        ],
+      );
+      final dir1 = _createPluginDir(
+        tempRoot,
+        'bad_accepts',
+        badAccepts,
+        writeEntryFile: false,
+      );
+      expect(
+        FeiyangPlugin.load(dir1, _platformKey).status,
+        PluginStatus.badManifest,
+      );
+
+      final badArgs = _manifest(
+        id: 'bad_args',
+        platforms: {
+          'windows-x64': {'entry': 'bin/tool.exe', 'entryArgs': 'oops'},
+        },
+      );
+      final dir2 = _createPluginDir(
+        tempRoot,
+        'bad_args',
+        badArgs,
+        writeEntryFile: false,
+      );
+      final p2 = FeiyangPlugin.load(dir2, _platformKey);
+      expect(p2.status, PluginStatus.badManifest);
+      expect(p2.statusReason, contains('entryArgs'));
+    });
+
+    test('non-UTF-8 plugin.json degrades to bad manifest', () {
+      final dir = Directory(
+        '${tempRoot.path}${Platform.pathSeparator}bad_encoding',
+      )..createSync(recursive: true);
+      File(
+        '${dir.path}${Platform.pathSeparator}plugin.json',
+      ).writeAsBytesSync([0xff, 0xfe, 0x00, 0x7b]);
+      final plugin = FeiyangPlugin.load(dir, _platformKey);
+
+      expect(plugin.status, PluginStatus.badManifest);
+      expect(plugin.statusReason, contains('plugin.json'));
+    });
+
     test('undeclared platform is unsupported, not broken', () {
       final dir = _createPluginDir(
         tempRoot,

@@ -55,6 +55,14 @@ String _requireString(Map<Object?, Object?> map, String key) {
   throw PluginManifestException('缺少或非法字段 "$key"');
 }
 
+/// 可选字符串字段:缺省返回 null;给了值但不是字符串按清单无效处理(fail-fast)。
+String? _optionalString(Map<Object?, Object?> map, String key) {
+  final value = map[key];
+  if (value == null) return null;
+  if (value is String) return value.trim();
+  throw PluginManifestException('字段 "$key" 必须是字符串');
+}
+
 /// 校验清单里的 entry 是否为插件目录内的相对路径(正斜杠分隔),
 /// 拒绝绝对路径、盘符与 `..` 逃逸,防止清单把宿主指到插件目录之外的任意可执行文件。
 bool isSafePluginRelativePath(String raw) {
@@ -111,9 +119,18 @@ class PluginPlatformEntry {
       throw PluginManifestException('entry 必须是插件目录内的相对路径: "$entry"');
     }
     final argsRaw = map['entryArgs'];
-    final entryArgs = argsRaw is List<Object?>
-        ? argsRaw.map((arg) => '$arg').toList()
-        : const <String>[];
+    if (argsRaw != null && argsRaw is! List) {
+      throw PluginManifestException('entryArgs 必须是字符串数组');
+    }
+    final entryArgs = <String>[];
+    if (argsRaw is List) {
+      for (final arg in argsRaw) {
+        if (arg is! String) {
+          throw PluginManifestException('entryArgs 必须是字符串数组');
+        }
+        entryArgs.add(arg);
+      }
+    }
     return PluginPlatformEntry(entry: entry, entryArgs: entryArgs);
   }
 
@@ -141,12 +158,19 @@ class PluginAction {
     }
     final title = _requireString(map, 'title');
     final acceptsRaw = map['accepts'];
-    final accepts = acceptsRaw is List<Object?>
-        ? acceptsRaw
-              .map((rule) => '$rule'.trim())
-              .where((rule) => rule.isNotEmpty)
-              .toList()
-        : const <String>[];
+    if (acceptsRaw != null && acceptsRaw is! List) {
+      throw PluginManifestException('accepts 必须是字符串数组');
+    }
+    final accepts = <String>[];
+    if (acceptsRaw is List) {
+      for (final rule in acceptsRaw) {
+        if (rule is! String) {
+          throw PluginManifestException('accepts 必须是字符串数组');
+        }
+        final trimmed = rule.trim();
+        if (trimmed.isNotEmpty) accepts.add(trimmed);
+      }
+    }
     return PluginAction(id: id, title: title, accepts: accepts);
   }
 
@@ -216,10 +240,10 @@ class FeiyangPluginManifest {
       id: id,
       name: _requireString(map, 'name'),
       version: _requireString(map, 'version'),
-      description: (map['description'] as String?)?.trim(),
-      author: (map['author'] as String?)?.trim(),
-      license: (map['license'] as String?)?.trim(),
-      homepage: (map['homepage'] as String?)?.trim(),
+      description: _optionalString(map, 'description'),
+      author: _optionalString(map, 'author'),
+      license: _optionalString(map, 'license'),
+      homepage: _optionalString(map, 'homepage'),
       platforms: platforms,
       actions: actions,
     );
@@ -274,6 +298,22 @@ class FeiyangPlugin {
         status: PluginStatus.badManifest,
         platformKey: platformKey,
         statusReason: e.reason,
+      );
+    } on FileSystemException catch (e) {
+      return FeiyangPlugin._(
+        directory: directory,
+        id: dirName,
+        status: PluginStatus.badManifest,
+        platformKey: platformKey,
+        statusReason: '无法读取 plugin.json: ${e.message}',
+      );
+    } on FormatException {
+      return FeiyangPlugin._(
+        directory: directory,
+        id: dirName,
+        status: PluginStatus.badManifest,
+        platformKey: platformKey,
+        statusReason: 'plugin.json 不是合法的 UTF-8 文本',
       );
     }
     final entry = manifest.platforms[platformKey];
