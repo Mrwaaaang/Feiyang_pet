@@ -1,4 +1,4 @@
-# Builds a reproducible Windows Release for Feiyang Pet: the portable ZIP, the
+﻿# Builds a reproducible Windows Release for Feiyang Pet: the portable ZIP, the
 # optional local-plugin packages, then the installer (tool\build_installer.ps1).
 # SHA256SUMS.txt covers all of them. The base bundle ships NO plugins; users
 # install plugins by extracting their zip into %APPDATA%\feiyang\Feiyang Pet\plugins.
@@ -167,7 +167,10 @@ $UpdateManifest = [ordered]@{
   releaseUrl = "https://github.com/gkxqh/Feiyang_pet/releases/tag/v$CleanVersion"
 }
 $ManifestPath = Join-Path $ReleaseRoot "latest.json"
-$UpdateManifest | ConvertTo-Json | Set-Content -Path $ManifestPath -Encoding utf8
+# BOM-less UTF-8：检查器按纯 JSON 解析，PS5 默认 utf8 会带 BOM 导致解析失败。
+[System.IO.File]::WriteAllText($ManifestPath,
+  ($UpdateManifest | ConvertTo-Json),
+  [System.Text.UTF8Encoding]::new($false))
 Write-Host "  Update manifest: $ManifestPath (deploy to /dl/latest.json)"
 
 if (-not $SkipInstaller) {

@@ -239,7 +239,10 @@ class UpdateService extends ChangeNotifier {
         .get(Uri.parse(feiyangManifestUrl))
         .timeout(_requestTimeout);
     if (response.statusCode != 200) return null;
-    final body = jsonDecode(utf8.decode(response.bodyBytes));
+    var text = utf8.decode(response.bodyBytes, allowMalformed: true);
+    // 防御：个别工具链会写出带 BOM 的 UTF-8，剥掉再解析。
+    if (text.startsWith('\uFEFF')) text = text.substring(1);
+    final body = jsonDecode(text);
     if (body is! Map) return null;
     final version = '${body['version'] ?? ''}'.trim();
     if (version.isEmpty) return null;
