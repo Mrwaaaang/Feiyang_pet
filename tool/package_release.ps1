@@ -156,6 +156,20 @@ Write-Host "  SHA256: $Hash"
 Write-Host "  Sums:   $ChecksumPath"
 Write-Host "Note: verify on a clean x64 Windows machine (VC++ Redistributable, transparency, click-through, Drop Hub)."
 
+# Update manifest for the in-app update checker (deploy next to the release
+# files at https://pet.feiyang.ac.cn/dl/latest.json; see ADR-021).
+$UpdateManifest = [ordered]@{
+  version    = $CleanVersion
+  notes      = "$CleanVersion 发布。"
+  setupUrl   = "https://pet.feiyang.ac.cn/dl/FeiyangPet-v$CleanVersion-windows-x64-Setup.exe"
+  zipUrl     = "https://pet.feiyang.ac.cn/dl/FeiyangPet-v$CleanVersion-windows-x64.zip"
+  sumsUrl    = "https://pet.feiyang.ac.cn/dl/SHA256SUMS.txt"
+  releaseUrl = "https://github.com/gkxqh/Feiyang_pet/releases/tag/v$CleanVersion"
+}
+$ManifestPath = Join-Path $ReleaseRoot "latest.json"
+$UpdateManifest | ConvertTo-Json | Set-Content -Path $ManifestPath -Encoding utf8
+Write-Host "  Update manifest: $ManifestPath (deploy to /dl/latest.json)"
+
 if (-not $SkipInstaller) {
   Write-Host "=== Step 6/6: Building installer ==="
   # Rewrites SHA256SUMS.txt so it covers both the ZIP and the Setup EXE.

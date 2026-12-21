@@ -96,7 +96,7 @@ website/               官网介绍页：静态单文件 HTML（与云上飞扬�
 - **状态共享**：桌宠、抽屉和面板在同一棵 Provider 树下，直接 `context.watch`，不需要跨窗口同步。
 - **纯状态机**：`FocusProvider` 只算时间与事件，不碰 UI；用 `consumeEvent()` 让桌宠交由 `PetDirector` 演出。
 - **数据本地化**：配置在 `%APPDATA%\feiyang\Feiyang Pet\shared_preferences.json`（键带 `flutter.` 前缀，
-  含 11 项 `pet.*Enabled` 行为开关、`oncePerDay` 规则触发记忆键前缀 `pet.ruleDate.` 与 `plugin.disabled.*` 插件停用键）；课表与暂存路径存本地 JSON。除教务登录外不联网，不上报任何数据。
+  含 11 项 `pet.*Enabled` 行为开关、`oncePerDay` 规则触发记忆键前缀 `pet.ruleDate.`、`plugin.disabled.*` 插件停用键与 `update.*` 更新检查键）；课表与暂存路径存本地 JSON。除教务登录与检查更新外不联网（检查请求只含版本号，不含个人信息，见 ADR-021），不上报任何数据。
 - **本地插件（壳外工具）**：去水印等非核心重体积功能是进程外插件，目录约定与运行契约见
   `docs/PLUGIN_PROTOCOL.md`（取舍见 ADR-018），插件开发上手、示例与联调见 `docs/PLUGIN_DEV_GUIDE.md`。
   协议已定义可选 `capabilities` 字段：进程能力 `chat`（对话后端）/`events`（事件钩子）与内容能力
