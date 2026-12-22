@@ -1,0 +1,17 @@
+{
+  "protocolVersion": 1,
+  "id": "echo_chat",
+  "name": "回声对话（参考插件）",
+  "version": "0.1.0",
+  "description": "协议联调用的最小对话插件：流式复述最后一条用户消息，支持取消；不使用模型、不联网。仅作参考与本地验证，不随基础包分发。",
+  "author": "Feiyang Pet",
+  "license": "AGPL-3.0",
+  "homepage": "https://github.com/gkxqh/Feiyang_pet",
+  "capabilities": ["chat"],
+  "platforms": {
+    "windows-x64": {
+      "entry": "echo_chat.exe",
+      "entryArgs": []
+    }
+  }
+}

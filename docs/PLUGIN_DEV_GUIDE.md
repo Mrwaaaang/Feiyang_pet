@@ -180,6 +180,8 @@ hello_tool.exe --request req.json
 ## 5. 对话插件开发(`capabilities: ["chat"]`)
 
 > 状态提示:**宿主已实现 `chat` 能力的 `capabilities` 解析、常驻服务管理与面板「对话」Tab 界面**。
+> 仓库里有最小可运行的参考插件 `plugins/echo_chat/`(零依赖 C#,流式复述输入、支持取消,
+> 不使用模型不联网),可对照它的源码与本文第 5 节上手。
 > 仅当插件已启用且可加载时,面板侧栏才动态出现「对话」Tab;首次打开该 Tab 才拉起你的服务(懒启动)。
 > 插件按本节契约实现即可直接接入;也仍可用模拟宿主脚本单独联调。宿主不下载/不管理模型与运行时,
 > 对话记录仅保存在本机(可在对话页清空)并在界面标注 AI 生成内容,插件自身是否联网由作者负责并须说明。
@@ -474,6 +476,11 @@ FeiyangPet-Plugin-MySkin-v0.1.0.zip
 - **管道编码**:Python 在管道下按系统 locale(中文 Windows=GBK)编解码,中文事件会乱码、读 stdin
   时可能直接报解码错误。启动时把 `sys.stdin` / `sys.stdout` / `sys.stderr` 都
   `reconfigure(encoding="utf-8")`(本例已做)。
+- **.NET Framework 的 stdin 陷阱**:C#/.NET Framework 里用 `Console.OpenStandardInput()`/
+  `Console.ReadLine()` 读宿主管道会**永久阻塞**(宿主是 Dart/Flutter `Process.start` 创建的匿名
+  管道,`__ConsoleStream` 读不到数据;Python 等无此问题)。须用 P/Invoke 直接 `ReadFile`
+  `GetStdHandle(STD_INPUT_HANDLE)` 自己按行拆,仓库参考插件 `plugins/echo_chat/` 是完整示例。
+  stdout 用 `Console.OpenStandardOutput()` + `StreamWriter(AutoFlush)` 正常。
 - **stdout 混入日志**:宿主只认 JSON 行,非 JSON 行会丢;调试打印一律走 stderr。
 - **忘了 flush**:每行写完要 flush,否则宿主收不到。
 - **一行太长/无换行**:NDJSON 必须以 `\n` 结束;一个 JSON 对象占一行。
