@@ -25,7 +25,7 @@ $PayloadDir = (Resolve-Path -LiteralPath $PayloadDir).Path
 foreach ($required in @("feiyang_chat_bridge.exe", "_internal", "app\feiyang_pet.exe")) {
   $p = Join-Path $PayloadDir $required
   if (-not (Test-Path -LiteralPath $p)) {
-    throw "PayloadDir 不是已构建的 feiyang_chat v0.7.0 载荷，缺少：$required"
+    throw "PayloadDir 不是已构建的 feiyang_chat v0.6.0 载荷，缺少：$required"
   }
 }
 if ([string]::IsNullOrWhiteSpace($OutputDir)) { $OutputDir = Join-Path $Here "dist" }
@@ -41,7 +41,7 @@ try {
   $buildArgs = @{
     PluginDir = $stage
     OutputDir = $OutputDir
-    OutputBaseFilename = "FeiyangPet-Plugin-feiyang_chat-Setup-0.7.0"
+    OutputBaseFilename = "FeiyangPet-Plugin-feiyang_chat-Setup-0.6.0"
   }
   if (-not [string]::IsNullOrWhiteSpace($Iscc)) { $buildArgs["Iscc"] = $Iscc }
   & $Builder @buildArgs

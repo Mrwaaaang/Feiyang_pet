@@ -22,8 +22,6 @@ import urllib.error
 import urllib.request
 from collections import deque
 
-import web_search
-
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 DETACHED_PROCESS = 0x00000008
 CREATE_NEW_PROCESS_GROUP = 0x00000200
@@ -431,7 +429,6 @@ class ChatBridge:
         conn = None
         terminal_sent = False
         usage: dict = {}
-        search_info = None
 
         def send_terminal(payload: dict) -> None:
             nonlocal terminal_sent
@@ -445,43 +442,10 @@ class ChatBridge:
                 return
             if self.llama.process is None or self.llama.process.poll() is not None:
                 raise RuntimeError("本地模型进程未运行。")
-            # 通用联网搜索：在本地模型推理前按配置自动判定/检索，把资料作为可审计的来源注入上下文。
-            # 与具体模型无关（不要求模型支持原生 tool calling）；可通过 params.web_search=false 单轮关闭。
-            messages = list(messages)
-            search_opt = params.get("web_search") if params else None
-            if search_opt is not False:
-                last_user = _last_user_text(messages)
-                if last_user:
-                    try:
-                        force = search_opt in ("always", "force", "1")
-                        search_info = web_search.search_for_chat(last_user, plugin_dir=_base_dir(), force=force)
-                    except Exception as exc:
-                        log(f"web search failed: {exc}")
-                        search_info = {"searched": False, "error": str(exc)}
-                    if search_info and search_info.get("searched"):
-                        messages = _inject_search_context(messages, search_info.get("context", ""))
-                        log(f"web search: query={search_info.get('query')!r} provider={search_info.get('provider')} results={len(search_info.get('results') or [])}")
-                    elif search_info and search_info.get("error"):
-                        log(f"web search unavailable: {search_info.get('error')}")
-                    direct_answer = (search_info or {}).get("direct_answer") or ""
-                    if direct_answer:
-                        # 结构化实时数据（如天气）或无城市澄清：直接返回确定性答案，不经过小模型，杜绝编造。
-                        emit({"event": "delta", "id": req_id, "text": direct_answer})
-                        if search_info.get("sources"):
-                            emit({"event": "delta", "id": req_id, "text": search_info["sources"]})
-                        if not cancel.is_set():
-                            send_terminal({"event": "chat_done", "id": req_id, "usage": {"promptTokens": 0, "completionTokens": 0}})
-                        else:
-                            send_terminal({"event": "chat_done", "id": req_id, "cancelled": True})
-                        return
             conn = http.client.HTTPConnection("127.0.0.1", self.llama.port, timeout=180)
             with self._lock:
                 self.connections[req_id] = conn
-            effective_params = dict(params or {})
-            if search_info and search_info.get("searched"):
-                # 联网资料 RAG 时降低温度，减少小模型脱离资料的即兴发挥。
-                effective_params["temperature"] = min(float(effective_params.get("temperature", 0.7) or 0.2), 0.2)
-            body = json.dumps(self._chat_body(messages, effective_params), ensure_ascii=False).encode("utf-8")
+            body = json.dumps(self._chat_body(messages, params or {}), ensure_ascii=False).encode("utf-8")
             conn.request("POST", "/v1/chat/completions", body=body, headers={
                 "Content-Type": "application/json",
                 "Accept": "text/event-stream",
@@ -550,8 +514,6 @@ class ChatBridge:
             if cancel.is_set():
                 send_terminal({"event": "chat_done", "id": req_id, "cancelled": True})
             else:
-                if search_info and search_info.get("searched") and search_info.get("sources"):
-                    emit({"event": "delta", "id": req_id, "text": search_info["sources"]})
                 done = {"event": "chat_done", "id": req_id}
                 if usage:
                     done["usage"] = usage
@@ -665,42 +627,6 @@ def run_service() -> int:
     return 0
 
 
-def _last_user_text(messages: list) -> str:
-    for message in reversed(messages):
-        if not isinstance(message, dict) or message.get("role") != "user":
-            continue
-        content = message.get("content")
-        if isinstance(content, str):
-            return content.strip()
-        if isinstance(content, list):
-            parts = []
-            for item in content:
-                if isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str):
-                    parts.append(item["text"])
-            return "\n".join(parts).strip()
-        return ""
-    return ""
-
-
-def _inject_search_context(messages: list, context: str) -> list:
-    """把搜索资料拼入 system 消息（模板兼容性最好）；没有 system 时在开头插入。"""
-    if not context:
-        return messages
-    copied = [dict(m) if isinstance(m, dict) else m for m in messages]
-    for i, message in enumerate(copied):
-        if isinstance(message, dict) and message.get("role") == "system":
-            content = message.get("content")
-            if isinstance(content, str):
-                copied[i] = dict(message)
-                copied[i]["content"] = (content.rstrip() + "\n\n" + context).strip()
-                return copied
-            if isinstance(content, list):
-                copied[i] = dict(message)
-                copied[i]["content"] = list(content) + [{"type": "text", "text": "\n\n" + context}]
-                return copied
-    return [{"role": "system", "content": context}] + copied
-
-
 def main(argv: list[str]) -> int:
     for stream in (sys.stdin, sys.stdout, sys.stderr):
         if stream is not None and hasattr(stream, "reconfigure"):
@@ -708,36 +634,6 @@ def main(argv: list[str]) -> int:
                 stream.reconfigure(encoding="utf-8")
             except Exception:
                 pass
-    # 供独立窗口/其他前端调用的通用搜索命令：stdout 只输出一行 JSON。
-    if len(argv) >= 2 and argv[1] in ("--search-for-chat", "--search"):
-        text = " ".join(argv[2:]).strip()
-        try:
-            info = web_search.search_for_chat(
-                text,
-                plugin_dir=_base_dir(),
-                force=argv[1] == "--search",
-            )
-        except Exception as exc:
-            info = {"searched": False, "error": str(exc)}
-        sys.stdout.write(json.dumps(info, ensure_ascii=False) + "\n")
-        sys.stdout.flush()
-        return 0
-    # 多模态输入前转换：HEIC/HEIF 等无法被 llama.cpp 直接解码的格式 -> 缩放后的 JPEG。
-    if len(argv) >= 2 and argv[1] == "--convert-image":
-        if len(argv) < 4:
-            sys.stdout.write(json.dumps({"ok": False, "error": "用法: --convert-image <输入> <输出.jpg>"}, ensure_ascii=False) + "\n")
-            return 2
-        try:
-            import image_convert
-
-            width, height = image_convert.convert_to_jpeg(argv[2], argv[3])
-            sys.stdout.write(json.dumps({"ok": True, "output": argv[3], "width": width, "height": height}, ensure_ascii=False) + "\n")
-            sys.stdout.flush()
-            return 0
-        except Exception as exc:
-            sys.stdout.write(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False) + "\n")
-            sys.stdout.flush()
-            return 1
     if any(a == "--request" or a.startswith("--request=") for a in argv[1:]):
         return run_action(argv)
     return run_service()
