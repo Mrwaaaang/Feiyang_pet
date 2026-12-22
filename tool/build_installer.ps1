@@ -18,7 +18,13 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = (Resolve-Path (Join-Path $ScriptDir "..")).Path
 Set-Location $RepoRoot
 
-$HostArch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+$HostArchRaw = $env:PROCESSOR_ARCHITEW6432
+if ([string]::IsNullOrWhiteSpace($HostArchRaw)) { $HostArchRaw = $env:PROCESSOR_ARCHITECTURE }
+$HostArch = switch -Regex ($HostArchRaw) {
+  '^(?i)ARM64$' { "arm64"; break }
+  '^(?i)AMD64$' { "x64"; break }
+  default { throw "Unsupported host architecture: '$HostArchRaw' (expected AMD64 or ARM64)." }
+}
 $TargetArch = if ($Architecture -eq "auto") { $HostArch } else { $Architecture }
 if ($TargetArch -ne $HostArch) {
   throw "Flutter 3.50 Windows desktop AOT cannot cross-build $TargetArch on a $HostArch host. Run this script on a native $TargetArch Windows machine."

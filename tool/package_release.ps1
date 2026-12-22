@@ -22,10 +22,25 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = (Resolve-Path (Join-Path $ScriptDir "..")).Path
 Set-Location $RepoRoot
 
-$HostArch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+function Get-HostArch {
+  # 32 位 PowerShell 在 64 位系统上 PROCESSOR_ARCHITECTURE 为 x86，
+  # 真实架构在 PROCESSOR_ARCHITEW6432；两者都不可用时按 x64 兜底。
+  $raw = $env:PROCESSOR_ARCHITEW6432
+  if ([string]::IsNullOrWhiteSpace($raw)) { $raw = $env:PROCESSOR_ARCHITECTURE }
+  switch -Regex ($raw) {
+    '^(?i)ARM64$' { return "arm64" }
+    '^(?i)AMD64$' { return "x64" }
+    default { throw "Unsupported host architecture: '$raw' (expected AMD64 or ARM64)." }
+  }
+}
+
+$HostArch = Get-HostArch
 $TargetArch = if ($Architecture -eq "auto") { $HostArch } else { $Architecture }
 if ($TargetArch -ne $HostArch) {
   throw "Flutter 3.50 Windows desktop AOT cannot cross-build $TargetArch on a $HostArch host. Run this script on a native $TargetArch Windows machine."
+}
+if (-not $SkipPlugins -and $TargetArch -ne "x64") {
+  throw "Local plugin packages currently target x64 only. Re-run with -SkipPlugins to build $TargetArch base packages."
 }
 $ExpectedMachine = if ($TargetArch -eq "arm64") { 0xAA64 } else { 0x8664 }
 
@@ -50,6 +65,14 @@ function Assert-TargetPe {
     $found = switch ($machine) { 0x8664 { "x64" } 0xAA64 { "ARM64" } 0x014C { "x86" } default { "0x{0:X4}" -f $machine } }
     throw "$What architecture mismatch: $Path is $found (0x$('{0:X4}' -f $machine)), expected $TargetArch (0x$('{0:X4}' -f $ExpectedMachine)). Rebuild on a native $TargetArch host; never rename or mix binaries from another architecture."
   }
+}
+
+function Assert-TargetPeTree {
+  param([Parameter(Mandatory = $true)][string]$Root, [Parameter(Mandatory = $true)][string]$What)
+  $files = @(Get-ChildItem -LiteralPath $Root -Recurse -File | Where-Object { $_.Extension -in '.exe', '.dll' })
+  if ($files.Count -eq 0) { throw "No PE files found in $Root" }
+  foreach ($file in $files) { Assert-TargetPe -Path $file.FullName -What $What }
+  Write-Host "PE check passed: $($files.Count) $What binaries are $TargetArch ($('0x{0:X4}' -f $ExpectedMachine))."
 }
 
 function Resolve-FlutterBat {
@@ -129,10 +152,7 @@ if (-not (Test-Path (Join-Path $ReleaseBuildDir "feiyang_pet.exe"))) {
 }
 
 # Fail before staging if Flutter produced (or reused) binaries for another architecture.
-$PeFiles = @(Get-ChildItem -LiteralPath $ReleaseBuildDir -File | Where-Object { $_.Extension -in '.exe', '.dll' })
-if ($PeFiles.Count -eq 0) { throw "No PE files found in $ReleaseBuildDir" }
-foreach ($file in $PeFiles) { Assert-TargetPe -Path $file.FullName -What "Flutter release binary" }
-Write-Host "PE check passed: $($PeFiles.Count) release binaries are $TargetArch ($('0x{0:X4}' -f $ExpectedMachine))."
+Assert-TargetPeTree -Root $ReleaseBuildDir -What "Flutter release"
 
 $ReleaseRoot = Join-Path $RepoRoot "build\release"
 $BundleName = "FeiyangPet-v$CleanVersion-windows-$TargetArch"
@@ -152,6 +172,8 @@ Copy-Item -Path (Join-Path $ReleaseBuildDir "*") -Destination $StageDir -Recurse
 
 # App-local VC++ runtime so the build starts without the system-wide redistributable.
 & (Join-Path $ScriptDir "copy_vc_runtime.ps1") -Destination $StageDir -Architecture $TargetArch
+# Verify the staged tree (including the copied CRT DLLs) before packaging.
+Assert-TargetPeTree -Root $StageDir -What "staged"
 
 # Bundle open-source & font license notices.
 Copy-Item -Path (Join-Path $RepoRoot "LICENSE") -Destination (Join-Path $StageDir "LICENSE") -Force
@@ -199,8 +221,8 @@ Write-Host "Note: verify on a clean $TargetArch Windows machine (VC++ Redistribu
 $UpdateManifest = [ordered]@{
   version    = $CleanVersion
   notes      = "$CleanVersion 发布。"
-  setupUrl   = "https://pet.feiyang.ac.cn/dl/FeiyangPet-v$CleanVersion-windows-x64-Setup.exe"
-  zipUrl     = "https://pet.feiyang.ac.cn/dl/FeiyangPet-v$CleanVersion-windows-x64.zip"
+  setupUrl   = "https://pet.feiyang.ac.cn/dl/FeiyangPet-v$CleanVersion-windows-$TargetArch-Setup.exe"
+  zipUrl     = "https://pet.feiyang.ac.cn/dl/FeiyangPet-v$CleanVersion-windows-$TargetArch.zip"
   sumsUrl    = "https://pet.feiyang.ac.cn/dl/SHA256SUMS.txt"
   releaseUrl = "https://github.com/gkxqh/Feiyang_pet/releases/tag/v$CleanVersion"
 }

@@ -12,7 +12,13 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$HostArch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+$HostArchRaw = $env:PROCESSOR_ARCHITEW6432
+if ([string]::IsNullOrWhiteSpace($HostArchRaw)) { $HostArchRaw = $env:PROCESSOR_ARCHITECTURE }
+$HostArch = switch -Regex ($HostArchRaw) {
+  '^(?i)ARM64$' { "arm64"; break }
+  '^(?i)AMD64$' { "x64"; break }
+  default { throw "Unsupported host architecture: '$HostArchRaw' (expected AMD64 or ARM64)." }
+}
 $TargetArch = if ($Architecture -eq "auto") { $HostArch } else { $Architecture }
 if ($TargetArch -ne $HostArch) {
   throw "Cannot bundle $TargetArch VC++ runtime on a $HostArch host: native build requires the matching architecture."

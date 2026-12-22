@@ -47,14 +47,14 @@ powershell -ExecutionPolicy Bypass -File tool\build_installer.ps1 -Architecture 
 
 | 脚本 | 行为 |
 |---|---|
-| `tool\package_release.ps1` | 解析架构（`auto/x64/arm64`）；拒绝非原生交叉构建；读取 `build\windows\<arch>\runner\Release`；**逐个校验 release 目录下所有 `.exe` / `.dll` 的 PE Machine**（x64=`0x8664`，ARM64=`0xAA64`），混入任何异架构二进制都会在暂存前失败；动态命名 `FeiyangPet-v<version>-windows-<arch>`。 |
+| `tool\package_release.ps1` | 解析架构（`auto/x64/arm64`，兼容 32 位 PowerShell 的 `PROCESSOR_ARCHITEW6432`）；拒绝非原生交叉构建；读取 `build\windows\<arch>\runner\Release`；**递归校验 release 目录以及暂存目录（含复制后的 VC++ CRT）内所有 `.exe` / `.dll` 的 PE Machine**（x64=`0x8664`，ARM64=`0xAA64`），混入任何异架构二进制都会失败；动态命名 `FeiyangPet-v<version>-windows-<arch>`；`latest.json` 的 `setupUrl`/`zipUrl` 按目标架构生成；ARM64 打包未传 `-SkipPlugins` 时直接报错（插件包目前仅 x64）。 |
 | `tool\copy_vc_runtime.ps1` | 新增 `-Architecture auto/x64/arm64`；从 Visual Studio 的 `VC\Redist\MSVC\*\arm64`（或 `x64`）读取 `Microsoft.VC*.CRT`，复制 `msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`；目标架构与宿主不匹配时拒绝。 |
 | `tool\build_installer.ps1` | 新增 `-Architecture auto/x64/arm64`；选择对应暂存目录与插件校验和过滤；向 Inno 传入 `/DMyArch`、`/DMyArchAllowed`、`/DMyArchMode`；x64 输出 `...-windows-x64-Setup.exe`，ARM64 输出 `...-windows-arm64-Setup.exe`。 |
 | `tool\installer\feiyang_pet.iss` | 新增可覆盖宏 `MyArch`、`MyArchAllowed`、`MyArchMode`（默认仍为 x64）；`ArchitecturesAllowed` / `ArchitecturesInstallIn64BitMode` 对 ARM64 为 `arm64`，源目录与输出文件名使用 `windows-{#MyArch}`。上游的许可协议页、关闭旧版本与零残留卸载逻辑保持不变。 |
 
 ## 插件说明
 
-- 基础 ZIP/安装包按上游 ADR-018 不含任何插件；`plugins\csmark_remover` 当前只支持 x64。
+- 基础 ZIP/安装包按上游 ADR-018 不含任何插件；`plugins\csmark_remover` 当前只支持 x64。`package_release.ps1` 在目标架构非 x64 且未传 `-SkipPlugins` 时会直接报错。
 - ARM64 主机默认 PATH 的 `python` 是 ARM64 时，`build_worker.ps1` 会按设计拒绝产出 x64 worker，因此基础 ARM64 打包请传 `-SkipPlugins`；需要 x64 插件包时在 x64 机器构建，或在 ARM64 主机用 `-PythonExe` 指向 x64 Python 运行 `plugins\csmark_remover\build_plugin.ps1`（上游既有流程）。
 
 ## 验证边界
@@ -65,4 +65,8 @@ powershell -ExecutionPolicy Bypass -File tool\build_installer.ps1 -Architecture 
 - x64 主机传入 `-Architecture arm64` 时，`package_release.ps1`、`build_installer.ps1`、`copy_vc_runtime.ps1` 均在修改任何产物前明确拒绝；
 - Inno Setup 6.7.4 使用 `/DMyArch=arm64 /DMyArchAllowed=arm64 /DMyArchMode=arm64` 编译语法通过（输出 `...-windows-arm64-Setup.exe`；测试用的暂存内容为 x64 占位，不代表 ARM64 应用产物）。
 
-尚未验证（需要真实 ARM64 硬件）：ARM64 Flutter SDK 原生构建、ARM64 应用启动与托盘/透明/拖放/热键等实机交互、ARM64 安装/卸载实跑。拿到 ARM64 主机后请按本文命令构建并复验。
+尚未验证（需要真实 ARM64 硬件）：ARM64 Flutter SDK 原生构建、ARM64 应用启动与托盘/透明/拖放/热键等实机交互、ARM64 安装/卸载实跑，以及 ARM64 包的更新检查/发布链路。拿到 ARM64 主机后请按本文命令构建并复验。
+
+## 与更新清单的关系
+
+`tool\package_release.ps1` 生成的 `latest.json` 中 `setupUrl`/`zipUrl` 指向本次构建的 `windows-<arch>` 产物。在同时发布 x64 与 ARM64 安装包之前，需要先扩展更新清单（例如按架构分别提供下载地址）并在 `UpdateService` 里按当前运行架构选择，避免两个架构的构建互相覆盖清单里的下载链接。
