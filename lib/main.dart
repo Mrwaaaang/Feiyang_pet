@@ -47,11 +47,9 @@ Future<void> main() async {
       await schedule.load();
       await dropHub.init();
       await plugins.init();
+      // 只恢复本地对话记录/人设；聊天插件进程在用户打开「对话」Tab 时才拉起。
       await chat.load();
       await update.load();
-
-      // 应用启动时拉起已启用且可加载的 chat 插件服务（无则保持「未启用」状态）。
-      unawaited(chat.start());
 
       await WindowService.instance.setupPetWindow(position: config.position);
 

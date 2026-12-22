@@ -16,6 +16,10 @@ const String defaultChatSystemPrompt =
 const int maxChatSystemPromptLength = 2000;
 
 const String _kSystemPromptKey = 'chat.systemPrompt';
+const String _kHistoryKey = 'chat.history';
+
+/// 本地持久化的对话条数上限（超出后丢弃最早的记录）。
+const int maxPersistedChatEntries = 200;
 
 /// 对话消息角色。宿主每轮把完整历史（含 system）发给插件。
 enum ChatRole { system, user, assistant }
@@ -406,6 +410,7 @@ class ChatService extends ChangeNotifier {
   Timer? _watchdogTimer;
   Timer? _cancelTimer;
   Future<void> _lifecycle = Future<void>.value();
+  Future<void> _historyWrite = Future<void>.value();
 
   // ── 对外只读状态 ──
 
@@ -440,19 +445,126 @@ class ChatService extends ChangeNotifier {
 
   // ── 系统提示词 ──
 
-  /// 读取持久化的系统提示词（在 `start()` 前调用；也可不调用，默认用内置提示词）。
+  /// 读取持久化的系统提示词与本地对话记录（在 `start()` 前调用；也可不调用，默认用内置提示词）。
   Future<void> load() async {
     if (_prefsLoaded) return;
     _prefsLoaded = true;
+    var changed = false;
     try {
       final prefs = await SharedPreferences.getInstance();
       final stored = prefs.getString(_kSystemPromptKey);
       if (stored != null && stored.trim().isNotEmpty) {
         _systemPrompt = _clampPrompt(stored);
-        _notify();
+        changed = true;
+      }
+      final historyRaw = prefs.getString(_kHistoryKey);
+      if (historyRaw != null &&
+          historyRaw.trim().isNotEmpty &&
+          _entries.isEmpty) {
+        final restored = _decodePersistedEntries(historyRaw);
+        if (restored.isNotEmpty) {
+          _entries.addAll(restored);
+          changed = true;
+        }
       }
     } catch (_) {
-      // 读不到配置时继续用默认提示词。
+      // 读不到配置/历史时继续用默认提示词与空对话。
+    }
+    if (changed) _notify();
+  }
+
+  static List<ChatEntry> _decodePersistedEntries(String raw) {
+    final result = <ChatEntry>[];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const <ChatEntry>[];
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        final roleRaw = item['role'];
+        final content = item['content'];
+        if (content is! String) continue;
+        final ChatRole role;
+        if (roleRaw == 'user') {
+          role = ChatRole.user;
+        } else if (roleRaw == 'assistant') {
+          role = ChatRole.assistant;
+        } else {
+          continue;
+        }
+        final ChatEntryStatus status;
+        switch (item['status']) {
+          case 'cancelled':
+            status = ChatEntryStatus.cancelled;
+          case 'error':
+            status = ChatEntryStatus.error;
+          default:
+            status = ChatEntryStatus.done;
+        }
+        final elapsedRaw = item['elapsedMs'];
+        final errorText = item['errorText'];
+        result.add(
+          ChatEntry(
+            role: role,
+            content: content,
+            status: status,
+            usage: ChatUsage.tryParse(item['usage']),
+            elapsed: elapsedRaw is num
+                ? Duration(milliseconds: elapsedRaw.toInt())
+                : null,
+            errorText: errorText is String ? errorText : null,
+          ),
+        );
+      }
+    } catch (_) {
+      return const <ChatEntry>[];
+    }
+    if (result.length > maxPersistedChatEntries) {
+      return result.sublist(result.length - maxPersistedChatEntries);
+    }
+    return result;
+  }
+
+  /// 串行化本地历史写盘，避免异步写入乱序（如清空后立刻发送新消息）。
+  void _schedulePersistHistory() {
+    _historyWrite = _historyWrite.then((_) => _persistHistory());
+  }
+
+  Future<void> _persistHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final items = <Map<String, Object?>>[];
+      for (final entry in _entries) {
+        // 生成中的占位气泡不落盘；用户消息在发送时即可保存。
+        if (entry.status == ChatEntryStatus.streaming) continue;
+        items.add({
+          'role': entry.role.name,
+          'content': entry.content,
+          'status': entry.status.name,
+          if (entry.usage != null)
+            'usage': {
+              if (entry.usage!.promptTokens != null)
+                'promptTokens': entry.usage!.promptTokens,
+              if (entry.usage!.completionTokens != null)
+                'completionTokens': entry.usage!.completionTokens,
+            },
+          if (entry.elapsed != null)
+            'elapsedMs': entry.elapsed!.inMilliseconds,
+          if (entry.errorText != null) 'errorText': entry.errorText,
+        });
+      }
+      if (items.isEmpty) {
+        await prefs.remove(_kHistoryKey);
+        return;
+      }
+      final start = items.length > maxPersistedChatEntries
+          ? items.length - maxPersistedChatEntries
+          : 0;
+      await prefs.setString(
+        _kHistoryKey,
+        jsonEncode(items.sublist(start)),
+      );
+    } catch (_) {
+      // 本地持久化失败不影响当前会话使用。
     }
   }
 
@@ -497,22 +609,20 @@ class ChatService extends ChangeNotifier {
 
   void _onPluginsChanged() {
     if (_disposed) return;
-    final desired = _findTarget();
-    final signature = desired?.signature;
+    final signature = _findTarget()?.signature;
     if (signature == null) {
       if (_targetSignature == null &&
           _process == null &&
           _status == ChatServiceStatus.noPlugin) {
         return;
       }
-      _paused = false;
       unawaited(
         _serialized(() async {
           if (_disposed) return;
           final now = _findTarget();
           if (now != null) {
             if (now.signature == _targetSignature && _process != null) return;
-            await _startInternal(now);
+            if (_process != null) await _startInternal(now);
             return;
           }
           await _enterNoPlugin();
@@ -521,6 +631,9 @@ class ChatService extends ChangeNotifier {
       return;
     }
     if (_paused || signature == _targetSignature) return;
+    // 懒启动：没有在运行的对话服务时不因插件增删自动拉起进程，
+    // 由用户打开「对话」Tab（ChatTab.initState 调 start()）或点击重试时再启动。
+    if (_process == null && _status == ChatServiceStatus.noPlugin) return;
     unawaited(
       _serialized(() async {
         if (_disposed) return;
@@ -530,7 +643,9 @@ class ChatService extends ChangeNotifier {
           return;
         }
         if (now.signature == _targetSignature && _process != null) return;
-        await _startInternal(now);
+        if (_process != null || _status != ChatServiceStatus.noPlugin) {
+          await _startInternal(now);
+        }
       }),
     );
   }
@@ -631,6 +746,8 @@ class ChatService extends ChangeNotifier {
         .listen(
           (line) {
             if (gen != _generation || _disposed) return;
+            // 防御异常/恶意插件输出超长单行导致宿主内存膨胀。
+            if (line.length > 256 * 1024) return;
             final event = parseChatEventLine(line);
             if (event != null) _handleEvent(gen, event);
           },
@@ -870,6 +987,7 @@ class ChatService extends ChangeNotifier {
       errorText: errorText,
       elapsed: started == null ? null : DateTime.now().difference(started),
     );
+    _schedulePersistHistory();
   }
 
   void _finishInFlightWithError(
@@ -886,6 +1004,7 @@ class ChatService extends ChangeNotifier {
         statusAfter ??
         (alive ? ChatServiceStatus.ready : ChatServiceStatus.error);
     if (_status == ChatServiceStatus.error) _errorMessage = message;
+    _schedulePersistHistory();
     _notify();
   }
 
@@ -910,6 +1029,7 @@ class ChatService extends ChangeNotifier {
           ? ChatServiceStatus.ready
           : ChatServiceStatus.error;
     }
+    _schedulePersistHistory();
     _notify();
   }
 
@@ -939,6 +1059,7 @@ class ChatService extends ChangeNotifier {
     _errorMessage = null;
     _status = ChatServiceStatus.generating;
     _armWatchdog(_generation);
+    _schedulePersistHistory();
     _notify();
     final payload = <String, Object?>{
       'event': 'chat',
@@ -1048,6 +1169,7 @@ class ChatService extends ChangeNotifier {
         _entries.last.isError) {
       _entries.removeLast();
       _currentAssistantIndex = null;
+      _schedulePersistHistory();
     }
     _errorMessage = null;
     _fatalMessage = null;
@@ -1087,7 +1209,7 @@ class ChatService extends ChangeNotifier {
     await start();
   }
 
-  /// 清空内存里的对话记录（生成中不允许清空）。
+  /// 清空本地对话记录（生成中不允许清空）。
   bool clearConversation() {
     if (_inFlightId != null) return false;
     _entries.clear();
@@ -1095,6 +1217,7 @@ class ChatService extends ChangeNotifier {
     _lastMessages = null;
     _lastParams = const <String, Object?>{};
     _pendingDispatch = null;
+    _schedulePersistHistory();
     _notify();
     return true;
   }

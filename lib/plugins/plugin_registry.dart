@@ -151,6 +151,23 @@ class PluginService extends ChangeNotifier {
 
   bool isEnabled(String pluginId) => !_disabledIds.contains(pluginId);
 
+  /// 是否存在已启用、可加载且声明了 [capability] 的插件。
+  ///
+  /// 宿主界面/服务用它判断是否注册插件能力入口（如 `chat` → 面板「对话」Tab）：
+  /// 未安装或停用插件时入口不存在，避免把插件能力做成常驻内置界面。
+  bool hasEnabledCapability(String capability) {
+    for (final plugin in _plugins.values) {
+      final manifest = plugin.manifest;
+      if (!plugin.isLoadable ||
+          manifest == null ||
+          !isEnabled(plugin.id)) {
+        continue;
+      }
+      if (manifest.hasCapability(capability)) return true;
+    }
+    return false;
+  }
+
   Future<void> setEnabled(String pluginId, bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
     if (enabled) {
@@ -203,7 +220,13 @@ class PluginService extends ChangeNotifier {
     final runner = _runners.putIfAbsent(pluginId, PluginRunner.new);
     if (runner.isRunning) return;
 
-    final entry = plugin.platformEntry!;
+    final entry = plugin.platformEntry;
+    if (entry == null) {
+      // 纯内容插件没有可执行入口；即使调用方误触也不应崩溃。
+      state.lastError = '该插件没有当前平台的可执行入口。';
+      notifyListeners();
+      return;
+    }
     state
       ..running = true
       ..progress = null

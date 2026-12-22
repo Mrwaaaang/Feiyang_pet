@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:feiyang_pet/fy/fy_colors.dart';
 import 'package:feiyang_pet/fy/fy_theme.dart';
 import 'package:feiyang_pet/panel/panel_view.dart';
+import 'package:feiyang_pet/plugins/plugin_registry.dart';
 import 'package:feiyang_pet/providers/config_provider.dart';
 import 'package:feiyang_pet/providers/focus_provider.dart';
 import 'package:feiyang_pet/providers/schedule_provider.dart';
@@ -25,9 +26,11 @@ void main() {
       final focus = FocusProvider();
       final config = ConfigProvider();
       final schedule = ScheduleProvider();
+      final plugins = PluginService();
       addTearDown(focus.dispose);
       addTearDown(config.dispose);
       addTearDown(schedule.dispose);
+      addTearDown(plugins.dispose);
 
       await schedule.saveCourses([
         const ScheduledCourse(
@@ -82,6 +85,7 @@ void main() {
             ChangeNotifierProvider.value(value: focus),
             ChangeNotifierProvider.value(value: config),
             ChangeNotifierProvider.value(value: schedule),
+            ChangeNotifierProvider<PluginService>.value(value: plugins),
           ],
           child: MaterialApp(
             theme: FyTheme.dark(),

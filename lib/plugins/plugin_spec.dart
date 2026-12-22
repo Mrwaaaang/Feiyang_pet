@@ -258,9 +258,14 @@ class FeiyangPluginManifest {
     final hasProcessCapability = capabilities.any(
       kProcessPluginCapabilities.contains,
     );
-    // 协议规则:声明进程能力(chat/events)或 actions 非空时必须有 platforms;
-    // 纯内容插件(只声明 skin 等、没有动作)允许省略 platforms 与入口。
-    final needsPlatforms = hasProcessCapability || actions.isNotEmpty;
+    final hasContentCapability = capabilities.any(
+      kContentPluginCapabilities.contains,
+    );
+    // 协议规则:只有「纯内容包」(无 actions、无进程能力、声明了已认识的内容能力)
+    // 才允许省略 platforms 与入口;其余配置(含只有未知能力/空能力)仍要求 platforms。
+    final isContentOnly =
+        actions.isEmpty && !hasProcessCapability && hasContentCapability;
+    final needsPlatforms = !isContentOnly;
     final platformsRaw = map['platforms'];
     if (platformsRaw != null && platformsRaw is! Map) {
       throw PluginManifestException('platforms 必须是对象');
@@ -306,11 +311,17 @@ class FeiyangPluginManifest {
   bool get hasProcessCapability =>
       capabilities.any(kProcessPluginCapabilities.contains);
 
-  /// 是否必须声明当前平台入口:有动作或声明了进程能力。
-  bool get requiresPlatformEntry => actions.isNotEmpty || hasProcessCapability;
+  /// 是否声明了任一已认识的内容能力(skin)。
+  bool get hasContentCapability =>
+      capabilities.any(kContentPluginCapabilities.contains);
 
-  /// 纯内容插件(如只有 skin、没有动作):落盘即合法,不要求平台入口。
-  bool get isContentOnly => !requiresPlatformEntry;
+  /// 纯内容插件(只有已认识的内容能力、没有 actions 与进程能力):落盘即合法,
+  /// 不要求平台入口。
+  bool get isContentOnly =>
+      actions.isEmpty && !hasProcessCapability && hasContentCapability;
+
+  /// 是否必须声明当前平台入口:除纯内容包外的所有插件都要求。
+  bool get requiresPlatformEntry => !isContentOnly;
 }
 
 /// 一个已发现(或已损坏)的插件目录。

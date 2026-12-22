@@ -62,7 +62,7 @@
 | `name` | ✅ | 界面显示名 |
 | `version` | ✅ | 任意非空字符串,建议 semver |
 | `description` / `author` / `license` / `homepage` | — | 展示用 |
-| `capabilities` | — | 能力数组,见「能力声明 capabilities」;缺省为纯动作插件(宿主当前尚未解析该字段,见「宿主侧实现索引」) |
+| `capabilities` | — | 能力数组,见「能力声明 capabilities」;缺省为纯动作插件。宿主已解析该字段(未知能力静默忽略) |
 | `platforms` | 进程型 ✅ / 纯内容型 — | 键为 `<os>-<arch>`:`windows-x64`、`windows-arm64`、`linux-x64`…宿主按自身平台取用。声明了进程能力(`chat`/`events`)或 `actions` 非空时必填;只声明内容能力(`skin`)且无 `actions` 时可省略 |
 | `platforms.<k>.entry` | 进程型 ✅ | 插件目录内的**相对路径**(推荐正斜杠;反斜杠会被规范化接受);绝对路径、盘符、`..` 一律拒绝 |
 | `platforms.<k>.entryArgs` | — | 传给入口的固定参数(字符串数组) |
@@ -75,7 +75,7 @@
 宿主加载失败的降级:缺 `plugin.json` / JSON 损坏 / 字段非法 → **清单无效**(展示原因);缺少或
 非法的 `platforms` → **清单无效**;清单合法但未声明当前平台键(如 `windows-x64`) →
 **不支持的平台**;声明了当前平台但 `entry` 文件不存在 → **清单无效**。这几种状态都不影响宿主运行。
-(`skin` 纯内容插件省略 `platforms` 的放宽规则属于待实现部分,见「宿主侧实现索引」。)
+(纯内容插件省略 `platforms` 的规则已实现:只声明 `skin` 等已认识的内容能力且无 `actions` 时可省略。)
 
 ## 能力声明 capabilities
 
@@ -87,7 +87,7 @@
 
 | 能力值 | 类别 | 含义 | 宿主接入 |
 |---|---|---|---|
-| `chat` | 进程服务 | 对话后端:接收消息并流式返回回复 | 宿主检测到**已启用且可加载**的 `chat` 插件时提供对话入口;界面与服务管理待宿主实现(见「对话服务契约」) |
+| `chat` | 进程服务 | 对话后端:接收消息并流式返回回复 | 已实现:宿主检测到**已启用且可加载**的 `chat` 插件时,才在面板侧栏动态显示「对话」Tab(内置 Tab 固定不变,用稳定字符串 id);首次打开该 Tab 或用户点重试时才拉起常驻服务(懒启动),停用/卸载插件即隐藏并停机;见「对话服务契约」 |
 | `events` | 进程服务 | 事件钩子:接收宿主生命周期事件,可让桌宠冒气泡等 | 待宿主实现(见「事件服务契约」) |
 | `skin` | 内容包 | 皮肤/立绘包:提供 10 个姿态的立绘文件替换内置皮肤 | 待宿主实现(见「皮肤能力」) |
 
@@ -103,8 +103,12 @@
 - **暂不规划**:台词包(`lines`)。内置台词是宿主代码常量并带时段/久坐关键词过滤,自定义台词包
   需要宿主先重构台词数据源且覆盖语义复杂,仅在此登记,不定义契约。
 
-> 宿主当前版本只实现动作型插件与动作契约;`capabilities`(chat / events / skin)的解析与运行、
-> 以及皮肤包省略 `platforms` 的校验放宽均属已定稿、**待实现**部分(状态见「宿主侧实现索引」)。
+> 宿主已实现动作型插件(含无输入动作)、`capabilities` 解析与纯内容包校验放宽、`chat` 常驻服务管理与
+> 动态「对话」Tab;`events` 服务管理与 `skin` 渲染仍待实现(状态见「宿主侧实现索引」)。
+>
+> 插件能力的界面入口由宿主统一注册/渲染:宿主只按自己认识的**能力值**决定是否增加对应入口
+> (如 `chat` →「对话」Tab),入口仅在存在已启用且可加载的对应插件时出现,不把任何能力做成
+> 常驻内置界面;插件不通过清单直接注入任意 UI。
 
 对话类插件的最小清单:
 
@@ -276,10 +280,12 @@
 - 宿主不收集、不上传对话内容;模型是什么、是否联网由插件作者自负,须在插件说明中写清。
 
 > **宿主实现状态**:已实现。宿主解析 `capabilities` 并识别已启用且可加载的 `chat` 插件;
-> 启动时自动拉起常驻服务,在面板「对话」Tab 提供统一对话界面(流式 `delta`、`cancel`/停止、
-> 完整历史、错误/fatal/崩溃提示与重试、可编辑 system 提示词),退出时先关 stdin、2 秒宽限后按
-> PID 树强杀;不下载/不管理模型与运行时(由插件自备)。实现见 `lib/plugins/chat_service.dart`、
-> `lib/panel/chat_tab.dart`。`events` 与 `skin` 的宿主实现仍待做。
+> 仅在存在此类插件时才在面板侧栏动态显示「对话」Tab,用户首次打开该 Tab 时才拉起常驻服务
+> (懒启动,不在应用启动时后台加载模型);对话界面提供流式 `delta`、`cancel`/停止、
+> 完整历史、错误/fatal/崩溃提示与重试、可编辑 system 提示词,并标注「内容由 AI 生成,仅供参考」;
+> 对话记录仅保存在本机(`chat.history`,最多 200 条,可在对话页清空),不上传;
+> 退出时先关 stdin、2 秒宽限后按 PID 树强杀;不下载/不管理模型与运行时(由插件自备)。
+> 实现见 `lib/plugins/chat_service.dart`、`lib/panel/chat_tab.dart`。`events` 与 `skin` 的宿主实现仍待做。
 
 ## 事件服务契约(capabilities 含 `events`)
 
@@ -421,6 +427,7 @@ FeiyangPet-Plugin-CsmarkRemover-v0.1.0-windows-x64.zip
 | 中转站动作按钮 | `lib/toolbox/drop_hub_view.dart` |
 | 抽屉 PDF 角标与动作目标判断 | `lib/toolbox/drop_hub_mini_shelf.dart` |
 | `capabilities` 解析、纯内容插件加载、无输入动作 | `lib/plugins/plugin_spec.dart`、`lib/toolbox/toolbox_panel.dart`(`accepts` 为空直接运行,`inputs: []`) |
-| 对话服务管理、流式状态、取消/超时/停机 | `lib/plugins/chat_service.dart` |
+| 能力→界面入口(仅启用插件时动态出现)、纯内容插件校验 | `lib/plugins/plugin_registry.dart`(`hasEnabledCapability`)、`lib/panel/panel_view.dart` |
+| 对话服务管理、流式状态、取消/超时/停机、历史持久化 | `lib/plugins/chat_service.dart` |
 | 对话界面(面板「对话」Tab) | `lib/panel/chat_tab.dart`、`lib/panel/panel_view.dart` |
 | `events` 服务管理/事件推送、`skin` 渲染 | **待实现**(协议已定稿) |

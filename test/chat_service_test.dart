@@ -265,7 +265,7 @@ void main() {
       expect(h.launches, hasLength(1));
     });
 
-    test('禁用插件会关闭 stdin 并转为 noPlugin，重新启用会重新拉起', () async {
+    test('禁用插件会关闭 stdin 并转为 noPlugin；重新启用不自动拉起，start() 后才启动', () async {
       final h = await _createHarness();
       await _startReady(h);
       final first = h.lastProcess;
@@ -278,6 +278,12 @@ void main() {
       expect(h.service.hasChatPlugin, isFalse);
 
       await h.plugins.setEnabled('demo_chat', true);
+      await pumpEvents();
+      expect(h.service.hasChatPlugin, isTrue);
+      expect(h.launches, hasLength(1));
+      expect(h.service.status, ChatServiceStatus.noPlugin);
+
+      await h.service.start();
       await waitUntil(() => h.launches.length == 2);
       h.lastProcess.emit({'event': 'ready'});
       await waitUntil(() => h.service.status == ChatServiceStatus.ready);
@@ -374,6 +380,88 @@ void main() {
       expect(msgs3.last['content'], '新话题');
       proc.emit({'event': 'chat_done', 'id': chat3['id'] as String});
       await waitUntil(() => !h.service.isGenerating);
+    });
+
+    test('对话记录本地持久化：重启后恢复历史并可继续对话，清空后移除', () async {
+      final h = await _createHarness();
+      await _startReady(h, model: 'demo-model');
+      final proc = h.lastProcess;
+      expect(h.service.sendUserMessage('记住我喜欢咖啡'), isTrue);
+      final chat = proc.written.single;
+      final id = chat['id']! as String;
+      proc.emit({'event': 'delta', 'id': id, 'text': '好的，记住了。'});
+      proc.emit({
+        'event': 'chat_done',
+        'id': id,
+        'usage': {'promptTokens': 8, 'completionTokens': 4},
+      });
+      await waitUntil(() => !h.service.isGenerating);
+
+      final prefs = await SharedPreferences.getInstance();
+      await waitUntil(
+        () => (prefs.getString('chat.history') ?? '').contains('记住我喜欢咖啡'),
+        description: 'history persisted',
+      );
+
+      // 模拟应用重启：新的服务实例 load() 恢复历史（不自动拉起插件进程）。
+      final plugins2 = PluginService();
+      await plugins2.rescan(roots: [h.root]);
+      final processes2 = <FakeChatProcess>[];
+      final revived = ChatService(
+        plugins: plugins2,
+        launcher: (spec) async {
+          final proc = FakeChatProcess();
+          processes2.add(proc);
+          return proc;
+        },
+      );
+      addTearDown(() async {
+        await revived.shutdown().timeout(const Duration(seconds: 2));
+        revived.dispose();
+        plugins2.dispose();
+      });
+      await revived.load();
+      expect(revived.entries, hasLength(2));
+      expect(revived.entries.first.role, ChatRole.user);
+      expect(revived.entries.first.content, '记住我喜欢咖啡');
+      expect(revived.entries.last.role, ChatRole.assistant);
+      expect(revived.entries.last.content, '好的，记住了。');
+      expect(revived.entries.last.status, ChatEntryStatus.done);
+      expect(revived.entries.last.usage?.promptTokens, 8);
+      expect(processes2, isEmpty);
+
+      // 恢复的历史会带入下一轮请求（system + 历史 user/assistant + 新问题）。
+      await revived.start();
+      await waitUntil(() => processes2.isNotEmpty);
+      processes2.last.emit({'event': 'ready'});
+      await waitUntil(() => revived.status == ChatServiceStatus.ready);
+      expect(revived.sendUserMessage('继续'), isTrue);
+      final nextChat = processes2.last.written.single;
+      final nextMsgs = (nextChat['messages']! as List)
+          .cast<Map<String, Object?>>();
+      expect(nextMsgs.map((m) => m['role']), [
+        'system',
+        'user',
+        'assistant',
+        'user',
+      ]);
+      expect(nextMsgs.map((m) => m['content']).toList().sublist(1), [
+        '记住我喜欢咖啡',
+        '好的，记住了。',
+        '继续',
+      ]);
+      processes2.last.emit({
+        'event': 'chat_done',
+        'id': nextChat['id']! as String,
+      });
+      await waitUntil(() => !revived.isGenerating);
+
+      expect(revived.clearConversation(), isTrue);
+      await waitUntil(
+        () => prefs.getString('chat.history') == null,
+        description: 'history cleared',
+      );
+      expect(revived.entries, isEmpty);
     });
 
     test('sendChat 透传完整历史与 params，未就绪时拒绝', () async {

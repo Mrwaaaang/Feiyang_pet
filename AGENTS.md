@@ -68,7 +68,7 @@ lib/
     pet_lines.dart          基础台词池（冷面 / 元气各 65 句，10 个场景）
     director/               导演核心：黑板事实、规则引擎、18 条内置规则、分拍播放器与 4 层状态栈
     renderer/               可插拔渲染后端：PetAvatarRenderer 抽象与 SpriteAvatarRenderer 实现
-  panel/                    面板壳层与 7 个 Tab（课表 / 工具箱 / 对话 / 专注 / 设置 / 互动说明 / 关于；chat_tab 为插件 chat 能力通用界面）
+  panel/                    面板壳层：6 个内置 Tab（课表 / 工具箱 / 专注 / 设置 / 互动说明 / 关于）+ 仅在启用 chat 插件时动态出现的「对话」Tab（chat_tab）
   views/common/        入场与浮动动效
 assets/                角色 webp（深浅双版）、字体、托盘 ico、校历 JSON、README 头图
 design/                美术源图（PSD 不入库）
@@ -96,13 +96,14 @@ website/               官网介绍页：静态单文件 HTML（与云上飞扬�
 - **状态共享**：桌宠、抽屉和面板在同一棵 Provider 树下，直接 `context.watch`，不需要跨窗口同步。
 - **纯状态机**：`FocusProvider` 只算时间与事件，不碰 UI；用 `consumeEvent()` 让桌宠交由 `PetDirector` 演出。
 - **数据本地化**：配置在 `%APPDATA%\feiyang\Feiyang Pet\shared_preferences.json`（键带 `flutter.` 前缀，
-  含 11 项 `pet.*Enabled` 行为开关、`oncePerDay` 规则触发记忆键前缀 `pet.ruleDate.`、`plugin.disabled.*` 插件停用键与 `update.*` 更新检查键）；课表与暂存路径存本地 JSON。除教务登录与检查更新外不联网（检查请求只含版本号，不含个人信息，见 ADR-021），不上报任何数据。
+  含 11 项 `pet.*Enabled` 行为开关、`oncePerDay` 规则触发记忆键前缀 `pet.ruleDate.`、`plugin.disabled.*` 插件停用键、`update.*` 更新检查键与 `chat.systemPrompt` / `chat.history` 对话人设与本地历史）；课表与暂存路径存本地 JSON。除教务登录与检查更新外不联网（检查请求只含版本号，不含个人信息，见 ADR-021），不上报任何数据。
 - **本地插件（壳外工具）**：去水印等非核心重体积功能是进程外插件，目录约定与运行契约见
   `docs/PLUGIN_PROTOCOL.md`（取舍见 ADR-018），插件开发上手、示例与联调见 `docs/PLUGIN_DEV_GUIDE.md`。
   协议已定义可选 `capabilities` 字段：进程能力 `chat`（对话后端）/`events`（事件钩子）与内容能力
   `skin`（皮肤立绘包），以及 `actions[].accepts` 留空的无输入动作；契约见协议对应章节与
   `docs/PLUGIN_DEV_GUIDE.md`（ADR-019/020）。**宿主已实现 `capabilities` 解析、纯内容清单加载、
-  `chat` 常驻服务管理/对话界面（`lib/plugins/chat_service.dart`、`lib/panel/chat_tab.dart`）与
+  `chat` 常驻服务管理/对话界面（`lib/plugins/chat_service.dart`、`lib/panel/chat_tab.dart`：仅启用 chat 插件时通过
+  `PluginService.hasEnabledCapability` 动态显示「对话」Tab，首次打开才懒启动插件进程，对话历史本地持久化）与
   无输入动作；`events` 服务管理/事件推送与 `skin` 渲染仍待实现**。插件装在
   `%APPDATA%\feiyang\Feiyang Pet\plugins`，
   基础包与安装包**不内置任何插件**；`lib/toolbox/drop_hub_service.dart` 不再持有任何 worker 逻辑，

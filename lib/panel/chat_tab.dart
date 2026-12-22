@@ -44,9 +44,13 @@ class _ChatTabState extends State<ChatTab> {
     _service.addListener(_onServiceChanged);
     _input.addListener(_onInputChanged);
     _inputFocus.addListener(_onInputFocusChanged);
-    // 至少一次恢复可能已加载过提示词的服务状态；start() 幂等。
+    // 至少一次恢复可能已加载过提示词/本地历史的服务状态。
+    // 只有从未启动（noPlugin）时才在该 Tab 首次打开时懒启动；用户主动停止
+    // （stopped）或异常（error）时保留状态，由用户点「启动服务 / 重试」决定。
     unawaited(_service.load());
-    unawaited(_service.start());
+    if (_service.status == ChatServiceStatus.noPlugin) {
+      unawaited(_service.start());
+    }
   }
 
   @override
@@ -202,6 +206,12 @@ class _ChatTabState extends State<ChatTab> {
                   style: FyType.text(11, color: c.dim),
                 ),
               ],
+              const SizedBox(height: 4),
+              Text(
+                '内容由 AI 生成，仅供参考；请勿输入密码等敏感个人信息。',
+                textAlign: TextAlign.center,
+                style: FyType.text(10, color: c.dim),
+              ),
             ],
           ),
         ),

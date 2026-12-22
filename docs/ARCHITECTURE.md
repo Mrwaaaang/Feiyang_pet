@@ -56,7 +56,8 @@ lib/
     course_timetable.dart    校区节次时间表与今日下一节计算
     scheduled_course.dart    课程领域模型
   panel/
-    panel_view.dart          面板壳层、紧凑侧栏、全局与 ← / → 切周快捷键
+    panel_view.dart          面板壳层、紧凑侧栏（内置 6 个固定 Tab + 按能力动态贡献的插件 Tab）、全局与 ← / → 切周快捷键
+    chat_tab.dart            chat 插件通用对话界面（仅启用 chat 插件时由侧栏动态出现；流式/停止/重试/人设/本地历史）
     schedule_tab.dart        课表页、可折叠考表区、登录教务与 JSON 导入
     weekly_timetable_grid.dart Stack 跨行周课表网格与课程详情弹窗
     focus_tab.dart           番茄钟倒计时与今日统计
@@ -74,10 +75,11 @@ lib/
     drop_hub_mini_shelf.dart 桌宠侧边抽屉态：拖入引导、暂存列表、拖出与免拖拽操作
     text_micro_tools.dart    字数统计、JSON/时间戳/URL 文本工具
   plugins/
-    plugin_spec.dart         清单解析校验、平台键（Abi）、动作/文件匹配
+    plugin_spec.dart         清单解析校验、平台键（Abi）、能力声明 capabilities、动作/文件匹配
     plugin_runner.dart       请求文件、进程启动、NDJSON 事件解析与取消
-    plugin_registry.dart     扫描发现、启停持久化、动作目标匹配与运行编排
-    （当前宿主只实现动作型插件；`capabilities: chat/events/skin` 为协议预留、宿主待实现。
+    plugin_registry.dart     扫描发现、启停持久化、能力入口判断、动作目标匹配与运行编排
+    chat_service.dart        chat 能力常驻服务管理：stdio NDJSON、流式/取消/看门狗/停机、本地历史、人设
+    （宿主已实现动作型、无输入动作、capabilities 解析与 chat 能力；events 服务与 skin 渲染待实现。
       插件源码与构建脚本在仓库顶层 plugins/；协议见 docs/PLUGIN_PROTOCOL.md，开发见 docs/PLUGIN_DEV_GUIDE.md）
   pet/
     pet_shell.dart       桌宠外壳：系统事件转发、手势、8 行右键菜单、气泡与三形态切换
