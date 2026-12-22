@@ -11,6 +11,7 @@ import '../update/update_center.dart';
 import '../update/update_models.dart';
 import 'chat_center.dart';
 import 'chat_service.dart';
+import 'image_converter.dart';
 
 /// 聊天页：聊天模型包管理与本地多模态对话（Gemma 4 E4B / Gemma 3 1B）。
 class ChatTab extends StatefulWidget {
@@ -139,6 +140,14 @@ class _ChatTabState extends State<ChatTab> {
       runSpacing: 4,
       children: [
         FyButton(
+          config.chatWebSearch ? '联网搜索：开' : '联网搜索：关',
+          kind: FyButtonKind.ghost,
+          icon: Icons.travel_explore,
+          onPressed: chat.generating
+              ? null
+              : () => config.setChatWebSearch(!config.chatWebSearch),
+        ),
+        FyButton(
           config.chatPreferVulkan ? 'Vulkan：自动' : 'Vulkan：关',
           kind: FyButtonKind.ghost,
           icon: Icons.memory,
@@ -191,7 +200,7 @@ class _ChatTabState extends State<ChatTab> {
                   ),
                 ],
               );
-              if (constraints.maxWidth < 620) {
+              if (constraints.maxWidth < 840) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [title, const SizedBox(height: 6), headerButtons],
@@ -208,7 +217,56 @@ class _ChatTabState extends State<ChatTab> {
             },
           ),
           const SizedBox(height: 2),
-          FyMono('${updates.serverUrl} · 模型在本机运行，对话不上传', size: 9),
+          FyMono(
+            '${updates.serverUrl} · 模型本机运行 · 联网搜索仅发送查询词，对话不上传',
+            size: 9,
+          ),
+          if (chat.searching || chat.searchNotice != null) ...[
+            const SizedBox(height: 4),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (chat.searching) ...[
+                  const SizedBox(
+                    width: 11,
+                    height: 11,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 6),
+                ] else
+                  Icon(
+                    Icons.travel_explore,
+                    size: 13,
+                    color: chat.searchNotice != null &&
+                            (chat.searchNotice!.contains('失败') ||
+                                chat.searchNotice!.contains('不可用') ||
+                                chat.searchNotice!.contains('未找到') ||
+                                chat.searchNotice!.contains('超时'))
+                        ? colors.danger
+                        : colors.accentInk,
+                  ),
+                if (!chat.searching) const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    chat.searchNotice ?? '正在联网搜索…',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: FyType.text(
+                      10.5,
+                      color: chat.searchNotice != null &&
+                              (chat.searchNotice!.contains('失败') ||
+                                  chat.searchNotice!.contains('不可用') ||
+                                  chat.searchNotice!.contains('未找到') ||
+                                  chat.searchNotice!.contains('超时'))
+                          ? colors.danger
+                          : colors.ink2,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 8),
           if (updates.dlcCatalog == null || packs.isEmpty)
             Expanded(child: _catalogEmpty(updates, chat, colors))
@@ -917,7 +975,7 @@ class _ChatTabState extends State<ChatTab> {
           r"Add-Type -AssemblyName System.Windows.Forms; "
           r"$d = New-Object System.Windows.Forms.OpenFileDialog; "
           r"$d.Title = 'Select an image'; "
-          r"$d.Filter = 'Images (*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.bmp'; "
+          r"$d.Filter = 'Images (*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.heic;*.heif)|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.heic;*.heif'; "
           r"$d.Multiselect = $false; "
           r"if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($d.FileName) }";
       final result = await Process.run(
@@ -930,8 +988,10 @@ class _ChatTabState extends State<ChatTab> {
         throw ChatException('图片选择窗口打开失败：${result.stderr.toString().trim()}');
       }
       final path = result.stdout.toString().trim();
-      if (path.isNotEmpty && mounted) {
-        setState(() => _pendingImagePath = path);
+      if (path.isNotEmpty) {
+        // 选择后立即把 HEIC/HEIF 转成 JPEG，预览与发送都给多模态模型可用格式。
+        final prepared = await prepareImageForVision(path);
+        if (mounted) setState(() => _pendingImagePath = prepared);
       }
     } on TimeoutException {
       if (mounted) setState(() => _notice = '选择图片超时，请重试。');

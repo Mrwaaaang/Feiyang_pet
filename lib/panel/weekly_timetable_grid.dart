@@ -110,11 +110,10 @@ class WeeklyTimetableGrid extends StatelessWidget {
       var clusterStart = 0;
       while (clusterStart < entries.length) {
         var clusterEnd = clusterStart;
-        var clusterMaxEnd = entries[clusterStart].meeting.endSection
-            .clamp(
-              entries[clusterStart].meeting.startSection.clamp(1, totalSections),
-              totalSections,
-            );
+        var clusterMaxEnd = entries[clusterStart].meeting.endSection.clamp(
+          entries[clusterStart].meeting.startSection.clamp(1, totalSections),
+          totalSections,
+        );
         while (clusterEnd + 1 < entries.length) {
           final nextStart = entries[clusterEnd + 1].meeting.startSection.clamp(
             1,
@@ -221,7 +220,8 @@ class WeeklyTimetableGrid extends StatelessWidget {
                               ),
                               decoration: BoxDecoration(
                                 color: courseColor.withValues(
-                                  alpha: Theme.of(context).brightness ==
+                                  alpha:
+                                      Theme.of(context).brightness ==
                                           Brightness.dark
                                       ? 0.16
                                       : 0.11,

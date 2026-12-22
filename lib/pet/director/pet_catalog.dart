@@ -289,9 +289,7 @@ abstract final class PetCatalog {
       cooldown: Duration.zero,
       build: (_, e, __) {
         final count = (e.payload['count'] as int?) ?? 0;
-        final text = count > 0
-            ? '丢进来喵~ 松手就能暂存这 $count 个文件！'
-            : '丢进来喵~ 松手就能暂存！';
+        final text = count > 0 ? '丢进来喵~ 松手就能暂存这 $count 个文件！' : '丢进来喵~ 松手就能暂存！';
         return PetPerformance(
           id: 'drop.enter',
           priority: PetPriority.critical,

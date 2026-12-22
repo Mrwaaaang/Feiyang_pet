@@ -26,6 +26,45 @@ class ChatTurn {
   final String? imagePath;
 }
 
+/// 保证发送给模型的历史严格 user/assistant 交替：
+/// 失败/停止生成可能留下连续 user（甚至重复重试同一问题），合并并去重；丢弃空消息和孤立 assistant。
+List<ChatTurn> normalizeAlternatingTurns(List<ChatTurn> turns) {
+  final out = <ChatTurn>[];
+  for (final turn in turns) {
+    final hasContent =
+        turn.text.trim().isNotEmpty ||
+        (turn.fromUser && turn.imagePath != null && turn.imagePath!.trim().isNotEmpty);
+    if (!hasContent) continue;
+    if (out.isEmpty) {
+      if (!turn.fromUser) continue;
+      out.add(turn);
+      continue;
+    }
+    final prev = out.last;
+    if (prev.fromUser != turn.fromUser) {
+      out.add(turn);
+      continue;
+    }
+    final prevText = prev.text.trim();
+    final nextText = turn.text.trim();
+    final text = prevText.isEmpty
+        ? nextText
+        : nextText.isEmpty
+        ? prevText
+        : prevText == nextText
+        ? prevText
+        : '$prevText\n\n$nextText';
+    out[out.length - 1] = prev.fromUser
+        ? ChatTurn(
+            fromUser: true,
+            text: text,
+            imagePath: prev.imagePath ?? turn.imagePath,
+          )
+        : ChatTurn(fromUser: false, text: text);
+  }
+  return out;
+}
+
 class ChatReply {
   const ChatReply({
     required this.text,
@@ -581,7 +620,7 @@ class LlamaChatBackend implements ChatBackend {
     final messages = <Map<String, dynamic>>[
       {'role': 'system', 'content': systemPrompt},
     ];
-    for (final turn in turns) {
+    for (final turn in normalizeAlternatingTurns(turns)) {
       if (turn.fromUser) {
         final hasImage = turn.imagePath != null && turn.imagePath!.isNotEmpty;
         if (hasImage) {
@@ -605,7 +644,8 @@ class LlamaChatBackend implements ChatBackend {
       'model': _modelAlias.isEmpty ? modelId : _modelAlias,
       'messages': messages,
       'max_tokens': maxTokens,
-      'temperature': 0.7,
+      // 联网资料 RAG 时降低温度，减少小模型脱离资料即兴发挥。
+      'temperature': systemPrompt.contains('【联网搜索资料】') ? 0.15 : 0.7,
       'stream': true,
       'stream_options': {'include_usage': true},
       if (modelId.startsWith('gemma4'))

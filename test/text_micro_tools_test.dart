@@ -32,11 +32,7 @@ void main() {
     });
 
     test('convertRadix converts between hex and binary', () {
-      final res = TextMicroTools.convertRadix(
-        'FF',
-        fromRadix: 16,
-        toRadix: 2,
-      );
+      final res = TextMicroTools.convertRadix('FF', fromRadix: 16, toRadix: 2);
       expect(res.ok, isTrue);
       expect(res.output, '11111111');
     });

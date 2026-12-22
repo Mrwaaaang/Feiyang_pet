@@ -22,7 +22,7 @@ void main() {
 
     final manifest = await service.checkAppUpdate(base);
     expect(manifest, isNotNull);
-    expect(manifest!.version, '0.5.4');
+    expect(manifest!.version, '0.5.9');
     expect(manifest.build, 9);
     expect(manifest.minSupportedBuild, lessThanOrEqualTo(3));
 
@@ -81,7 +81,7 @@ void main() {
     );
     expect(File('${staged.stagingDir.path}/data/app.so').existsSync(), isTrue);
     final version = UpdateService.readVersionFile(staged.stagingDir);
-    expect(version?.version, '0.5.4');
+    expect(version?.version, '0.5.9');
     expect(version?.build, 9);
     expect((await service.loadPendingUpdate())?.manifest.build, 9);
   }, skip: live == null ? '需要设置 FEIYANG_LIVE_SERVER' : false);

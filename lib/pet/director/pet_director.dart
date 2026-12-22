@@ -120,8 +120,10 @@ class PetDirector extends ChangeNotifier {
     final now = _clock();
     final prevSlot = _world.timeSlot;
     final prevDate = _world.dateKey;
-    final sessionMinutes =
-        now.difference(_startedAt).inMinutes.clamp(0, 1 << 30);
+    final sessionMinutes = now
+        .difference(_startedAt)
+        .inMinutes
+        .clamp(0, 1 << 30);
     _world = _world.copyWith(now: now, sessionMinutes: sessionMinutes);
     final changed = _world.timeSlot != prevSlot || _world.dateKey != prevDate;
     if (changed) notifyListeners();
@@ -360,10 +362,11 @@ class PetDirector extends ChangeNotifier {
         const <DateTime>[],
       );
     }
-    final nextTimes = _recentTapTimes
-        .where((t) => now.difference(t) <= rapidTapWindow)
-        .toList()
-      ..add(now);
+    final nextTimes =
+        _recentTapTimes
+            .where((t) => now.difference(t) <= rapidTapWindow)
+            .toList()
+          ..add(now);
     final streak = nextTimes.length;
     if (streak >= rapidTapThreshold) {
       return (

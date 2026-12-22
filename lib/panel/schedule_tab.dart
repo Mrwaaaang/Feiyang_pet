@@ -73,12 +73,18 @@ class _ScheduleTabState extends State<ScheduleTab> {
     final now = DateTime.now();
     final upcoming = schedule.nextClassAt(now);
     final startDate = schedule.semesterStartDate;
-    final beforeSemesterStart = startDate != null && () {
-      final start = DateTime.utc(startDate.year, startDate.month, startDate.day);
-      final anchor = start.subtract(Duration(days: start.weekday % 7));
-      final today = DateTime.utc(now.year, now.month, now.day);
-      return today.isBefore(anchor);
-    }();
+    final beforeSemesterStart =
+        startDate != null &&
+        () {
+          final start = DateTime.utc(
+            startDate.year,
+            startDate.month,
+            startDate.day,
+          );
+          final anchor = start.subtract(Duration(days: start.weekday % 7));
+          final today = DateTime.utc(now.year, now.month, now.day);
+          return today.isBefore(anchor);
+        }();
     final hasCourses = schedule.courses.isNotEmpty;
     final showImport = !hasCourses || _scheduleImportExpanded;
     final activeSemester =
@@ -91,9 +97,8 @@ class _ScheduleTabState extends State<ScheduleTab> {
     final filteredTodayEvents = switch (countdownMode) {
       CalendarCountdownMode.off => const <AcademicCalendarEvent>[],
       CalendarCountdownMode.all => todayEvents,
-      CalendarCountdownMode.examAndVacation => todayEvents
-          .where((e) => e.key == 'exam' || e.isVacation)
-          .toList(),
+      CalendarCountdownMode.examAndVacation =>
+        todayEvents.where((e) => e.key == 'exam' || e.isVacation).toList(),
     };
     final countdownEvent = activeSemester?.nextCountdownEvent(
       now,
@@ -291,9 +296,7 @@ class _ScheduleTabState extends State<ScheduleTab> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
               children: [
-                const Expanded(
-                  child: FyMono('登录教务系统', size: 12),
-                ),
+                const Expanded(child: FyMono('登录教务系统', size: 12)),
                 FyButton(
                   _scheduleImportExpanded ? '收起' : '展开',
                   kind: FyButtonKind.ghost,
@@ -342,9 +345,7 @@ class _ScheduleTabState extends State<ScheduleTab> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Flexible(
-                      child: FyMono(headerText, size: 12, maxLines: 1),
-                    ),
+                    Flexible(child: FyMono(headerText, size: 12, maxLines: 1)),
                     if (isExamWeek) ...[
                       const SizedBox(width: 8),
                       const FyTag('考试周', tone: FyTone.warn),
@@ -390,7 +391,12 @@ class _ScheduleTabState extends State<ScheduleTab> {
               const FyMono('暂无考表数据。请先在下方登录统一认证，再点击「同步考表」。', size: 11)
             else
               for (var i = 0; i < exams.length; i++)
-                _examRow(colors, exams[i], now: now, last: i == exams.length - 1),
+                _examRow(
+                  colors,
+                  exams[i],
+                  now: now,
+                  last: i == exams.length - 1,
+                ),
           ],
         ],
       ),
@@ -703,7 +709,8 @@ class _ScheduleTabState extends State<ScheduleTab> {
           await schedule.setSemesterStartDate(matched.startDate);
         }
       } else {
-        final active = (schedule.semesterStartDate != null
+        final active =
+            (schedule.semesterStartDate != null
                 ? calendar.matchByStartDate(schedule.semesterStartDate!)
                 : null) ??
             calendar.currentOrLatestSemester(now);

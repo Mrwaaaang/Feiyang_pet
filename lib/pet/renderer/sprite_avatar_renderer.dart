@@ -89,7 +89,8 @@ class _SpriteAvatarViewState extends State<_SpriteAvatarView>
   PetMotion _playingMotion = PetMotion.idle;
 
   bool get _disableAnimations =>
-      !widget.state.animationsEnabled || MediaQuery.disableAnimationsOf(context);
+      !widget.state.animationsEnabled ||
+      MediaQuery.disableAnimationsOf(context);
 
   bool get _enableFloating =>
       !_disableAnimations && widget.state.floatingEnabled;

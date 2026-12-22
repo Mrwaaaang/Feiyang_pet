@@ -6,6 +6,8 @@ import '../providers/config_provider.dart';
 import '../update/update_center.dart';
 import '../update/update_models.dart';
 import 'chat_service.dart';
+import 'image_converter.dart';
+import 'web_search_client.dart';
 
 enum ChatEnginePhase { stopped, starting, ready, error }
 
@@ -45,19 +47,24 @@ class ChatCenter extends ChangeNotifier {
     required UpdateCenter updates,
     required ConfigProvider config,
     ChatBackend? backend,
+    ChatWebSearch? webSearch,
   }) : _updates = updates,
        _config = config,
-       _backend = backend ?? LlamaChatBackend();
+       _backend = backend ?? LlamaChatBackend(),
+       _webSearch = webSearch ?? BridgeWebSearch();
 
   final UpdateCenter _updates;
   final ConfigProvider _config;
   final ChatBackend _backend;
+  final ChatWebSearch _webSearch;
 
   ChatEnginePhase _phase = ChatEnginePhase.stopped;
   String? _selectedPackId;
   String? _engineMessage;
   String? _generationError;
   bool _generating = false;
+  bool _searching = false;
+  String? _searchNotice;
   bool _disposed = false;
   int _nextMessageId = 1;
   int _loadToken = 0;
@@ -69,6 +76,8 @@ class ChatCenter extends ChangeNotifier {
   String? get engineMessage => _engineMessage;
   String? get generationError => _generationError;
   bool get generating => _generating;
+  bool get searching => _searching;
+  String? get searchNotice => _searchNotice;
   List<ChatMessage> get messages => List.unmodifiable(_messages);
   String get logTail => _backend.logTail;
   String get systemPrompt => buildChatSystemPrompt(_config.chatPersonality);
@@ -156,6 +165,8 @@ class ChatCenter extends ChangeNotifier {
     _loadToken++;
     _generationToken++;
     _generating = false;
+    _searching = false;
+    _searchNotice = null;
     _phase = ChatEnginePhase.stopped;
     _engineMessage = _selectedPackId == null ? null : '模型已停止，点击「加载」可重新使用。';
     _generationError = null;
@@ -182,7 +193,17 @@ class ChatCenter extends ChangeNotifier {
       throw ChatException('${pack.name} 官方仅支持文本对话，图片请切换到 Gemma 4 E4B。');
     }
     _generationError = null;
-    final normalizedImage = hasImage ? imagePath.trim() : null;
+    var normalizedImage = hasImage ? imagePath.trim() : null;
+    if (normalizedImage != null) {
+      // 多模态模型不能直接识别 HEIC/HEIF：输入前先转成缩放后的 JPEG。
+      try {
+        normalizedImage = await prepareImageForVision(normalizedImage);
+      } on FormatException catch (error) {
+        throw ChatException(error.message);
+      } catch (error) {
+        throw ChatException('图片格式转换失败：$error');
+      }
+    }
     final userMessage = ChatMessage(
       id: _nextMessageId++,
       fromUser: true,
@@ -191,6 +212,8 @@ class ChatCenter extends ChangeNotifier {
     );
     _messages.add(userMessage);
     _generating = true;
+    _searching = false;
+    _searchNotice = null;
     final token = ++_generationToken;
     _notify();
     var assistantId = -1;
@@ -204,10 +227,55 @@ class ChatCenter extends ChangeNotifier {
             imagePath: message.fromUser ? normalizedImageFor(message) : null,
           ),
       ];
+      // 通用联网搜索：由插件搜索层按统一配置决定是否检索；资料注入 system 提示词，
+      // 回答完成后在气泡末尾附来源列表。搜索失败只记录提示，不阻断本地回答。
+      var prompt = systemPrompt;
+      WebSearchOutcome? search;
+      if (_config.chatWebSearch && trimmed.isNotEmpty) {
+        _searching = true;
+        _searchNotice = '正在联网搜索…';
+        _notify();
+        try {
+          search = await _webSearch.searchForMessage(trimmed);
+        } catch (error) {
+          search = WebSearchOutcome(error: '联网搜索失败：$error');
+        }
+        _searching = false;
+        if (token != _generationToken) return;
+        if (search.searched && search.context.trim().isNotEmpty) {
+          prompt = '$prompt\n\n${search.context}';
+          _searchNotice =
+              '已联网搜索「${search.query}」· ${search.provider} · ${search.results.length} 个来源';
+        } else if (search.error != null && search.error!.trim().isNotEmpty) {
+          _searchNotice = search.error;
+        } else {
+          _searchNotice = null;
+        }
+        _notify();
+        final directAnswer = search.directAnswer.trim();
+        if (directAnswer.isNotEmpty) {
+          // 天气实时数据 / 缺少城市澄清：直接返回确定性答案，不调用本地小模型。
+          _messages.add(
+            ChatMessage(
+              id: _nextMessageId++,
+              fromUser: false,
+              text: '$directAnswer${search.sources}',
+              meta: search.searched
+                  ? '联网实时数据 · ${search.provider} · 未经模型改写'
+                  : '搜索提示 · 未调用模型',
+            ),
+          );
+          _searchNotice = search.searched
+              ? '已联网搜索「${search.query}」· ${search.provider} · 实时数据'
+              : '需要城市名 · 请说「成都天气」或在 chat_search.json 填 default_city';
+          _notify();
+          return;
+        }
+      }
       final reply = await _backend.send(
         modelId: spec.modelId,
         turns: turns,
-        systemPrompt: systemPrompt,
+        systemPrompt: prompt,
         onDelta: (delta) {
           if (token != _generationToken || delta.isEmpty) return;
           assistantText += delta;
@@ -237,17 +305,25 @@ class ChatCenter extends ChangeNotifier {
       );
       if (token != _generationToken) return;
       final parts = <String>[
+        if (search != null && search.searched)
+          '已联网搜索 · ${search.results.length} 个来源',
         if (reply.duration != null)
           '${(reply.duration!.inMilliseconds / 1000).toStringAsFixed(1)} 秒',
         if (reply.completionTokens != null) '${reply.completionTokens} tokens',
       ];
       final meta = parts.isEmpty ? null : parts.join(' · ');
+      final warning = search == null || !search.searched
+          ? ''
+          : _groundingWarning(reply.text, search);
+      final finalText = search != null && search.searched
+          ? '${reply.text}${warning.isEmpty ? '' : '\n\n$warning'}${search.sources}'
+          : reply.text;
       if (assistantId == -1) {
         _messages.add(
           ChatMessage(
             id: _nextMessageId++,
             fromUser: false,
-            text: reply.text,
+            text: finalText,
             meta: meta,
           ),
         );
@@ -259,7 +335,7 @@ class ChatCenter extends ChangeNotifier {
           _messages[index] = ChatMessage(
             id: assistantId,
             fromUser: false,
-            text: reply.text,
+            text: finalText,
             meta: meta,
           );
         }
@@ -277,9 +353,31 @@ class ChatCenter extends ChangeNotifier {
     } finally {
       if (token == _generationToken) {
         _generating = false;
+        _searching = false;
         _notify();
       }
     }
+  }
+
+  /// 回答落地校验：模型写出检索来源之外的网址时明确提示，请以下方来源为准。
+  String _groundingWarning(String answer, WebSearchOutcome search) {
+    final hosts = <String>{};
+    for (final r in search.results) {
+      try {
+        hosts.add(Uri.parse(r.url).host.toLowerCase());
+      } catch (_) {}
+    }
+    final bad = <String>[];
+    for (final m in RegExp(r'https?://[^\s，。；、）)】"\]]+').allMatches(answer)) {
+      final url = m.group(0)!.replaceFirst(RegExp(r'[.,;:!?]+$'), '');
+      try {
+        final host = Uri.parse(url).host.toLowerCase();
+        if (host.isNotEmpty && hosts.contains(host)) continue;
+      } catch (_) {}
+      if (!bad.contains(url)) bad.add(url);
+    }
+    if (bad.isEmpty) return '';
+    return '⚠️ 来源校验：回答中的链接 ${bad.take(2).join('、')} 未出现在本次检索来源中，可能是模型编造，请以下方来源列表为准。';
   }
 
   /// 流式生成中途失败/断开时保留已显示的正文，并标记为中断。
@@ -308,6 +406,7 @@ class ChatCenter extends ChangeNotifier {
     }
     _messages.clear();
     _generationError = null;
+    _searchNotice = null;
     _notify();
   }
 
@@ -316,6 +415,7 @@ class ChatCenter extends ChangeNotifier {
     _loadToken++;
     _generationToken++;
     _generating = false;
+    _searching = false;
     _phase = ChatEnginePhase.stopped;
     await _backend.stop();
   }

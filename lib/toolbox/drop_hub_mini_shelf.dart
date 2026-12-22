@@ -72,9 +72,10 @@ class _DropHubMiniShelfState extends State<DropHubMiniShelf> {
     }
     final status = await hub.startDragOut(targets);
     widget.onFeedback(switch (status) {
-      'dropped' => singleLabel != null
-          ? '已拖出复制：$singleLabel'
-          : '已拖出复制 ${targets.length} 个文件~',
+      'dropped' =>
+        singleLabel != null
+            ? '已拖出复制：$singleLabel'
+            : '已拖出复制 ${targets.length} 个文件~',
       'cancelled' => '已取消拖出（触屏也可点复制后粘贴）',
       _ => '请按住手柄拖动到目标应用（触屏推荐点复制按钮）',
     });
@@ -205,10 +206,8 @@ class _DropHubMiniShelfState extends State<DropHubMiniShelf> {
                       cursor: SystemMouseCursors.grab,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onPanStart: (_) => _dragOutItems(
-                          hub,
-                          _targetPaths(stash),
-                        ),
+                        onPanStart: (_) =>
+                            _dragOutItems(hub, _targetPaths(stash)),
                         child: Container(
                           height: 40,
                           padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -313,205 +312,199 @@ class _DropHubMiniShelfState extends State<DropHubMiniShelf> {
                     ),
                   )
                 : stash.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.inbox_outlined,
-                                size: 26,
-                                color: colors.dim,
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                '拖文件到飞扬娘身上\n或点上方「添加 / 添加剪贴板中的项目」',
-                                style: FyType.text(
-                                  12,
-                                  color: colors.ink2,
-                                  height: 1.4,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.inbox_outlined,
+                            size: 26,
+                            color: colors.dim,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '拖文件到飞扬娘身上\n或点上方「添加 / 添加剪贴板中的项目」',
+                            style: FyType.text(
+                              12,
+                              color: colors.ink2,
+                              height: 1.4,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    itemCount: stash.length,
+                    itemBuilder: (context, index) {
+                      final item = stash[index];
+                      final exists = item.exists;
+                      final selected = _selectedPaths.contains(item.path);
+                      return Dismissible(
+                        key: ValueKey('shelf_${item.path}'),
+                        direction: DismissDirection.endToStart,
+                        background: Container(
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.only(right: 14),
+                          color: colors.danger,
+                          child: Icon(
+                            Icons.delete_outline,
+                            color: colors.onAccent,
+                            size: 18,
                           ),
                         ),
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        itemCount: stash.length,
-                        itemBuilder: (context, index) {
-                          final item = stash[index];
-                          final exists = item.exists;
-                          final selected = _selectedPaths.contains(item.path);
-                          return Dismissible(
-                            key: ValueKey('shelf_${item.path}'),
-                            direction: DismissDirection.endToStart,
-                            background: Container(
-                              alignment: Alignment.centerRight,
-                              padding: const EdgeInsets.only(right: 14),
-                              color: colors.danger,
-                              child: Icon(
-                                Icons.delete_outline,
-                                color: colors.onAccent,
-                                size: 18,
+                        onDismissed: (_) => hub.removePaths([item.path]),
+                        child: InkWell(
+                          onTap: _multiSelect
+                              ? () => setState(() {
+                                  if (selected) {
+                                    _selectedPaths.remove(item.path);
+                                  } else {
+                                    _selectedPaths.add(item.path);
+                                  }
+                                })
+                              : (item.isPdf ? widget.onOpenFullPanel : null),
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 52),
+                            padding: const EdgeInsets.only(
+                              left: 2,
+                              right: 2,
+                              top: 4,
+                              bottom: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? colors.accent.withValues(alpha: 0.14)
+                                  : null,
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: colors.rule.withValues(alpha: 0.6),
+                                ),
                               ),
                             ),
-                            onDismissed: (_) => hub.removePaths([item.path]),
-                            child: InkWell(
-                              onTap: _multiSelect
-                                  ? () => setState(() {
-                                        if (selected) {
-                                          _selectedPaths.remove(item.path);
-                                        } else {
-                                          _selectedPaths.add(item.path);
-                                        }
-                                      })
-                                  : (item.isPdf
-                                        ? widget.onOpenFullPanel
-                                        : null),
-                              child: Container(
-                                constraints: const BoxConstraints(minHeight: 52),
-                                padding: const EdgeInsets.only(
-                                  left: 2,
-                                  right: 2,
-                                  top: 4,
-                                  bottom: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: selected
-                                      ? colors.accent.withValues(alpha: 0.14)
-                                      : null,
-                                  border: Border(
-                                    bottom: BorderSide(
-                                      color: colors.rule.withValues(alpha: 0.6),
+                            child: Row(
+                              children: [
+                                if (exists && !_multiSelect)
+                                  Tooltip(
+                                    message: '按住拖出到其他应用（复制）',
+                                    child: MouseRegion(
+                                      cursor: SystemMouseCursors.grab,
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onPanStart: (_) => _dragOutItems(hub, [
+                                          item.path,
+                                        ], singleLabel: item.name),
+                                        child: SizedBox(
+                                          width: 32,
+                                          height: 44,
+                                          child: Icon(
+                                            Icons.drag_indicator,
+                                            size: 18,
+                                            color: colors.dim,
+                                          ),
+                                        ),
+                                      ),
                                     ),
+                                  )
+                                else if (_multiSelect)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                    ),
+                                    child: Icon(
+                                      selected
+                                          ? Icons.check_box
+                                          : Icons.check_box_outline_blank,
+                                      size: 18,
+                                      color: selected
+                                          ? colors.accentInk
+                                          : colors.dim,
+                                    ),
+                                  )
+                                else
+                                  const SizedBox(width: 10),
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: Icon(
+                                    item.isDirectory
+                                        ? Icons.folder_outlined
+                                        : item.isPdf
+                                        ? Icons.picture_as_pdf_outlined
+                                        : item.isImage
+                                        ? Icons.image_outlined
+                                        : Icons.insert_drive_file_outlined,
+                                    size: 18,
+                                    color: exists ? colors.ink2 : colors.dim,
                                   ),
                                 ),
-                                child: Row(
-                                  children: [
-                                    if (exists && !_multiSelect)
-                                      Tooltip(
-                                        message: '按住拖出到其他应用（复制）',
-                                        child: MouseRegion(
-                                          cursor: SystemMouseCursors.grab,
-                                          child: GestureDetector(
-                                            behavior: HitTestBehavior.opaque,
-                                            onPanStart: (_) => _dragOutItems(
-                                              hub,
-                                              [item.path],
-                                              singleLabel: item.name,
-                                            ),
-                                            child: SizedBox(
-                                              width: 32,
-                                              height: 44,
-                                              child: Icon(
-                                                Icons.drag_indicator,
-                                                size: 18,
-                                                color: colors.dim,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                    else if (_multiSelect)
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 7,
-                                        ),
-                                        child: Icon(
-                                          selected
-                                              ? Icons.check_box
-                                              : Icons.check_box_outline_blank,
-                                          size: 18,
-                                          color: selected
-                                              ? colors.accentInk
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        item.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: FyType.text(
+                                          12,
+                                          color: exists
+                                              ? colors.ink
                                               : colors.dim,
                                         ),
-                                      )
-                                    else
-                                      const SizedBox(width: 10),
-                                    Padding(
-                                      padding: const EdgeInsets.only(right: 6),
-                                      child: Icon(
-                                        item.isDirectory
-                                            ? Icons.folder_outlined
-                                            : item.isPdf
-                                                ? Icons.picture_as_pdf_outlined
-                                                : item.isImage
-                                                    ? Icons.image_outlined
-                                                    : Icons
-                                                        .insert_drive_file_outlined,
-                                        size: 18,
-                                        color: exists
-                                            ? colors.ink2
-                                            : colors.dim,
                                       ),
-                                    ),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            item.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: FyType.text(
-                                              12,
-                                              color: exists
-                                                  ? colors.ink
-                                                  : colors.dim,
-                                            ),
+                                      if (exists && item.isPdf) ...[
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'PDF · 点击可去水印',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: FyType.mono(
+                                            9,
+                                            color: colors.dim,
                                           ),
-                                          if (exists && item.isPdf) ...[
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              'PDF · 点击可去水印',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: FyType.mono(
-                                                9,
-                                                color: colors.dim,
-                                              ),
-                                            ),
-                                          ] else if (!exists) ...[
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              '原文件已移动或删除',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: FyType.mono(
-                                                9,
-                                                color: colors.danger,
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ),
-                                    if (exists)
-                                      _TouchIconButton(
-                                        icon: Icons.copy_outlined,
-                                        tooltip: '复制此文件',
-                                        color: colors.ink2,
-                                        onTap: () async {
-                                          final ok = await hub
-                                              .copyFilesToClipboard([item.path]);
-                                          widget.onFeedback(
-                                            ok ? '已复制 ${item.name}' : '复制失败',
-                                          );
-                                        },
-                                      ),
-                                  ],
+                                        ),
+                                      ] else if (!exists) ...[
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '原文件已移动或删除',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: FyType.mono(
+                                            9,
+                                            color: colors.danger,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
                                 ),
-                              ),
+                                if (exists)
+                                  _TouchIconButton(
+                                    icon: Icons.copy_outlined,
+                                    tooltip: '复制此文件',
+                                    color: colors.ink2,
+                                    onTap: () async {
+                                      final ok = await hub.copyFilesToClipboard(
+                                        [item.path],
+                                      );
+                                      widget.onFeedback(
+                                        ok ? '已复制 ${item.name}' : '复制失败',
+                                      );
+                                    },
+                                  ),
+                              ],
                             ),
-                          );
-                        },
-                      ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
           ),
 
           // Bottom action bar: copy to clipboard + multi-select toggle.
@@ -608,9 +601,7 @@ class _ShelfActionButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: BoxDecoration(
           color: emphasized ? colors.accent : Colors.transparent,
-          border: Border.all(
-            color: emphasized ? colors.accent : colors.rule,
-          ),
+          border: Border.all(color: emphasized ? colors.accent : colors.rule),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,

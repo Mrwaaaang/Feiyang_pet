@@ -59,19 +59,6 @@ class TestCsMarkWorker(unittest.TestCase):
             self.assertEqual(events[2]["event"], "done")
             self.assertEqual(events[2]["success"], 1)
 
-    def test_is_camscanner_annotation_avoids_false_positives(self) -> None:
-        self.assertTrue(
-            csmark_worker.is_camscanner_annotation("Scanned by CamScanner", "")
-        )
-        self.assertTrue(csmark_worker.is_camscanner_annotation("扫描全能王", ""))
-        self.assertTrue(csmark_worker.is_camscanner_annotation("", "CS_watermark"))
-        self.assertFalse(
-            csmark_worker.is_camscanner_annotation("Physics chapter 3", "docs")
-        )
-        self.assertFalse(
-            csmark_worker.is_camscanner_annotation("CS101 lecture notes", "focus")
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

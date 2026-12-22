@@ -1,8 +1,4 @@
-﻿# 美术资产
-
-## 形象初稿致谢
-
-飞扬娘形象初稿由 **MisakaMikotoOmO** 绘制（GitHub: <https://github.com/Mrwaaaang>、个人网站: <http://misakamikoto.com.cn/>、抖音: MisakaMikotoOmO）。
+# 美术资产
 
 ## 已入库
 

@@ -713,8 +713,55 @@ class UpdateService {
         workingDirectory: executable.parent.path,
         mode: ProcessStartMode.detached,
       );
+    } on ProcessException catch (error) {
+      // 部分硬盘工具（如 DiskGenius）清单声明 requireAdministrator，普通权限 CreateProcess
+      // 返回 Windows 错误 740；改由 ShellExecute(runas) 触发系统 UAC 提权后启动。
+      if (error.errorCode == 740) {
+        await _launchDlcToolElevated(executablePath, executable.parent.path, tool.name);
+        return;
+      }
+      throw UpdateException(
+        '无法启动「${tool.name}」（错误码 ${error.errorCode}）：${error.message}',
+      );
     } catch (_) {
-      throw UpdateException('无法启动「${tool.name}」，文件可能被安全软件拦截。');
+      throw UpdateException('无法启动「${tool.name}」，文件可能缺失、损坏或被安全软件拦截。');
+    }
+  }
+
+  Future<void> _launchDlcToolElevated(
+    String executablePath,
+    String workingDirectory,
+    String toolName,
+  ) async {
+    try {
+      final result = await Process.run(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-Command',
+          r"$ErrorActionPreference='Stop'; Start-Process -FilePath $env:FY_TOOL_EXE -WorkingDirectory $env:FY_TOOL_DIR -Verb RunAs",
+        ],
+        environment: {
+          'FY_TOOL_EXE': executablePath,
+          'FY_TOOL_DIR': workingDirectory,
+        },
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+      );
+      if (result.exitCode != 0) {
+        final detail = '${result.stderr ?? ''}'.trim();
+        throw UpdateException(
+          detail.isEmpty
+              ? '启动「$toolName」需要管理员权限，UAC 提权未获批准。'
+              : '启动「$toolName」需要管理员权限：$detail',
+        );
+      }
+    } on UpdateException {
+      rethrow;
+    } catch (error) {
+      throw UpdateException('启动「$toolName」需要管理员权限，UAC 提权失败：$error');
     }
   }
 }

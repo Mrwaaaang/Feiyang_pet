@@ -259,12 +259,10 @@ class PetPoseOverride {
     PetPoseOverrideReason.none => '当前按默认姿态「${basePose.label}」显示',
     PetPoseOverrideReason.fileDragOver =>
       '文件拖入悬停中：临时显示「${displayPose.label}」，暂不可手动换姿',
-    PetPoseOverrideReason.focus =>
-      '专注中：当前显示「${displayPose.label}」，右键换姿暂不可用',
+    PetPoseOverrideReason.focus => '专注中：当前显示「${displayPose.label}」，右键换姿暂不可用',
     PetPoseOverrideReason.focusPaused =>
       '专注已暂停：仍显示「${displayPose.label}」，右键换姿暂不可用（结束本轮，或在设置中关闭「专注与休息自动换姿」后可改）',
-    PetPoseOverrideReason.rest =>
-      '休息中：当前显示「${displayPose.label}」，右键换姿暂不可用',
+    PetPoseOverrideReason.rest => '休息中：当前显示「${displayPose.label}」，右键换姿暂不可用',
     PetPoseOverrideReason.restPaused =>
       '休息已暂停：仍显示「${displayPose.label}」，右键换姿暂不可用（结束本轮，或在设置中关闭「专注与休息自动换姿」后可改）',
     PetPoseOverrideReason.lateNight =>

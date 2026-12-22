@@ -31,7 +31,10 @@ abstract final class TextMicroTools {
     );
   }
 
-  static ({bool ok, String output}) formatJson(String input, {bool pretty = true}) {
+  static ({bool ok, String output}) formatJson(
+    String input, {
+    bool pretty = true,
+  }) {
     try {
       final decoded = jsonDecode(input);
       final encoded = pretty

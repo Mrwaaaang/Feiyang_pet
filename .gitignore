@@ -25,15 +25,9 @@ windows/flutter/ephemeral/
 *.log
 .workbuddy/
 
-# Python 工具缓存
-__pycache__/
-*.pyc
-
 # 根目录临时截图
 /pet_*.png
 /p_*.png
 /screen*.png
-
-# Python 缓存
-__pycache__/
-
+# 通用联网搜索桥接组件（由插件源码构建后放入，不入库）
+assets/chat_bridge/

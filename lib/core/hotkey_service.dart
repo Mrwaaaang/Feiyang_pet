@@ -1,4 +1,4 @@
-﻿import 'package:flutter/services.dart';
+import 'package:flutter/services.dart';
 import 'package:hotkey_manager/hotkey_manager.dart';
 
 /// 全局热键。
@@ -22,17 +22,9 @@ class HotkeyService {
     required void Function() onToggle,
     required void Function() onFocus,
   }) async {
-    await hotKeyManager.register(
-      _toggle,
-      keyDownHandler: (_) => onToggle(),
-    );
-    await hotKeyManager.register(
-      _focus,
-      keyDownHandler: (_) => onFocus(),
-    );
+    await hotKeyManager.register(_toggle, keyDownHandler: (_) => onToggle());
+    await hotKeyManager.register(_focus, keyDownHandler: (_) => onFocus());
   }
 
   Future<void> dispose() => hotKeyManager.unregisterAll();
 }
-
-

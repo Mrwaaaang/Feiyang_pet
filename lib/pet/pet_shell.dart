@@ -79,9 +79,6 @@ class _PetShellState extends State<PetShell> with WindowListener {
   int _panelInitialTab = 0;
   bool _openDropHubOnPanel = false;
   int _lastDropSignal = 0;
-  int _lastActivateSignal = 0;
-  bool _quitting = false;
-  bool _uiCleaned = false;
 
   @override
   void initState() {
@@ -114,7 +111,9 @@ class _PetShellState extends State<PetShell> with WindowListener {
     _tapArbiter = PetTapArbiter(
       onSingleTap: (zone) {
         if (!mounted) return;
-        unawaited(_director.dispatch(PetEvent(PetEventType.tap, hitZone: zone)));
+        unawaited(
+          _director.dispatch(PetEvent(PetEventType.tap, hitZone: zone)),
+        );
       },
       onDoubleTap: () {
         if (!mounted) return;
@@ -124,11 +123,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
         if (!mounted) return;
         unawaited(
           _director.dispatch(
-            PetEvent(
-              PetEventType.rapidTap,
-              hitZone: zone,
-              tapStreak: streak,
-            ),
+            PetEvent(PetEventType.rapidTap, hitZone: zone, tapStreak: streak),
           ),
         );
       },
@@ -144,15 +139,9 @@ class _PetShellState extends State<PetShell> with WindowListener {
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(_revealInitialPetWindow());
       unawaited(_bootDirector());
       _setupSystem();
     });
-  }
-
-  Future<void> _revealInitialPetWindow() async {
-    if (_panelMode || _userHidden || _autoHidden) return;
-    await WindowService.instance.showPetWindow();
   }
 
   void _onDirectorChanged() {
@@ -289,7 +278,6 @@ class _PetShellState extends State<PetShell> with WindowListener {
       toggleLabel: _toggleLabel,
     );
     await _tray!.init();
-    await windowManager.setPreventClose(true);
     if (!mounted) return;
     _lastTrayMenuKey =
         '${_focusLabel(context.read<FocusProvider>())}|${_toggleLabel()}';
@@ -319,7 +307,10 @@ class _PetShellState extends State<PetShell> with WindowListener {
   // ── 面板形态 ──
 
   /// 桌宠/抽屉 → 面板：先记住桌宠位置（仅纯桌宠态下更新），再把窗口原地放大。
-  Future<void> _openPanel({int initialTab = 0, bool openDropHub = false}) async {
+  Future<void> _openPanel({
+    int initialTab = 0,
+    bool openDropHub = false,
+  }) async {
     if (_panelMode) return;
     _tapArbiter.cancel();
     _shelfRetractTimer?.cancel();
@@ -329,7 +320,6 @@ class _PetShellState extends State<PetShell> with WindowListener {
     if (!mounted) return;
     _director.clearActivePerformance();
     // 先置位再改窗口几何，避免中间的移动事件被当成桌宠拖动落盘
-    final anchorPos = context.read<ConfigProvider>().position;
     setState(() {
       _shelfMode = false;
       _shelfAutoOpened = false;
@@ -337,7 +327,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
       _openDropHubOnPanel = openDropHub;
       _panelMode = true;
     });
-    await WindowService.instance.enterPanel(anchorPosition: anchorPos);
+    await WindowService.instance.enterPanel();
   }
 
   /// 桌宠 → 侧边中转抽屉：自动朝屏幕内侧展开，不打断当前桌面工作流。
@@ -404,11 +394,9 @@ class _PetShellState extends State<PetShell> with WindowListener {
       await windowManager.hide();
       return;
     }
-    if (_panelMode) {
-      await windowManager.show();
-    } else {
-      await WindowService.instance.showPetWindow();
-    }
+    await windowManager.show();
+    // 面板不是悬浮物，不抢置顶
+    if (!_panelMode) await windowManager.setAlwaysOnTop(true);
     _checkCourseReminder();
   }
 
@@ -435,63 +423,18 @@ class _PetShellState extends State<PetShell> with WindowListener {
     }
   }
 
-  @override
-  void onWindowClose() {
-    if (_quitting) return;
-    if (_panelMode) {
-      unawaited(_closePanel());
-      return;
-    }
-    unawaited(_quit());
-  }
-
-  /// 保存位置、停止计时器与监听并释放热键/托盘/关闭拦截。
-  /// 托盘退出与热更新退出（经 WindowService 的 beforeQuit 钩子）共用，重复调用安全。
   Future<void> _cleanupBeforeQuit() async {
-    if (_uiCleaned) return;
-    _uiCleaned = true;
-    _saveTimer?.cancel();
-    _shelfRetractTimer?.cancel();
-    _scheduleReminderTimer?.cancel();
+    await _savePosition();
     _watcher?.stop();
-    _dropHub.cancelPdfWatermarkRemoval();
-
-    // 保存位置；单个插件超时/失败不阻塞退出。
-    try {
-      await _savePosition().timeout(const Duration(milliseconds: 300));
-    } catch (_) {}
     final hotkeys = _hotkeys;
     _hotkeys = null;
+    await hotkeys?.dispose();
     final tray = _tray;
     _tray = null;
-
-    // 并行清理热键、托盘与关闭拦截，且加超时兜底，避免单个系统插件阻塞退出。
-    await Future.wait([
-      if (hotkeys != null)
-        hotkeys
-            .dispose()
-            .timeout(const Duration(milliseconds: 500))
-            .catchError((_) {}),
-      if (tray != null)
-        tray
-            .dispose()
-            .timeout(const Duration(milliseconds: 500))
-            .catchError((_) {}),
-      windowManager
-          .setPreventClose(false)
-          .timeout(const Duration(milliseconds: 300))
-          .catchError((_) {}),
-    ]);
+    await tray?.dispose();
   }
 
   Future<void> _quit() async {
-    if (_quitting) return;
-    _quitting = true;
-    // 先立刻隐藏窗口，让用户点击「退出」后视觉上立即响应。
-    try {
-      await windowManager.hide().timeout(const Duration(milliseconds: 200));
-    } catch (_) {}
-    await _cleanupBeforeQuit();
     await WindowService.instance.quit();
   }
 
@@ -518,23 +461,6 @@ class _PetShellState extends State<PetShell> with WindowListener {
   void _onDropHubChanged() {
     if (!mounted) return;
     final hub = context.read<DropHubService>();
-    if (hub.activateSignal != _lastActivateSignal) {
-      _lastActivateSignal = hub.activateSignal;
-      _userHidden = false;
-      _autoHidden = false;
-      _suppressAutoHide = false;
-      unawaited(_syncVisibility());
-      _refreshTrayMenuIfNeeded();
-      if (!_panelMode) {
-        unawaited(
-          _director.sayNotice(
-            '我在这里哦~',
-            priority: PetPriority.system,
-            duration: const Duration(seconds: 3),
-          ),
-        );
-      }
-    }
     _director.updateWorld(isDraggingFileOver: hub.isDraggingOver);
 
     final dragging = hub.isDraggingOver;
@@ -644,10 +570,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
         '${CampusCourseTimetable.formatTime(upcoming.startsAt)}';
     unawaited(
       _director.dispatch(
-        PetEvent(
-          PetEventType.courseReminder,
-          payload: {'text': reminderText},
-        ),
+        PetEvent(PetEventType.courseReminder, payload: {'text': reminderText}),
       ),
     );
   }
@@ -720,7 +643,10 @@ class _PetShellState extends State<PetShell> with WindowListener {
             Expanded(
               child: Text(
                 label,
-                style: FyType.text(13, color: enabled ? colors.ink : colors.dim),
+                style: FyType.text(
+                  13,
+                  color: enabled ? colors.ink : colors.dim,
+                ),
               ),
             ),
             const SizedBox(width: 8),
@@ -798,10 +724,7 @@ class _PetShellState extends State<PetShell> with WindowListener {
                   ),
                 ),
                 if (pose == config.pose) ...[
-                  Text(
-                    '默认',
-                    style: FyType.mono(9, color: colors.accentInk),
-                  ),
+                  Text('默认', style: FyType.mono(9, color: colors.accentInk)),
                   const SizedBox(width: 4),
                   Icon(Icons.check, size: 14, color: colors.accentInk),
                 ],
@@ -969,7 +892,10 @@ class _PetShellState extends State<PetShell> with WindowListener {
               child: GestureDetector(
                 onTap: () => unawaited(_openShelf(autoOpened: false)),
                 child: Container(
-                  constraints: const BoxConstraints(minWidth: 44, minHeight: 32),
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 32,
+                  ),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
                     vertical: 4,
@@ -1139,12 +1065,10 @@ class _PetShellState extends State<PetShell> with WindowListener {
       height: WindowService.shelfSize.height,
       child: DropHubMiniShelf(
         onClose: () => unawaited(_closeShelf()),
-        onOpenFullPanel: () => unawaited(
-          _openPanel(initialTab: 1, openDropHub: true),
-        ),
-        onFeedback: (text) => unawaited(
-          _director.sayNotice(text, priority: PetPriority.system),
-        ),
+        onOpenFullPanel: () =>
+            unawaited(_openPanel(initialTab: 1, openDropHub: true)),
+        onFeedback: (text) =>
+            unawaited(_director.sayNotice(text, priority: PetPriority.system)),
       ),
     );
 
@@ -1155,16 +1079,10 @@ class _PetShellState extends State<PetShell> with WindowListener {
         children: _shelfSide == ShelfSide.left
             ? [
                 shelf,
-                SizedBox(
-                  width: WindowService.petSize.width,
-                  child: petArea,
-                ),
+                SizedBox(width: WindowService.petSize.width, child: petArea),
               ]
             : [
-                SizedBox(
-                  width: WindowService.petSize.width,
-                  child: petArea,
-                ),
+                SizedBox(width: WindowService.petSize.width, child: petArea),
                 shelf,
               ],
       ),

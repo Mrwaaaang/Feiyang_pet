@@ -80,8 +80,9 @@ class _FloatingMascotState extends State<FloatingMascot>
       errorBuilder: (_, _, _) => Icon(
         widget.fallbackIcon,
         size: 64,
-        color: Theme.of(context).colorScheme.onSurfaceVariant
-            .withValues(alpha: 0.5),
+        color: Theme.of(
+          context,
+        ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
       ),
     );
     // 减弱动态或关闭动效开关：跳过入场与浮动，直接静态展示

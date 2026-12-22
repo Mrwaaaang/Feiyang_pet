@@ -41,13 +41,7 @@ void main() {
   });
 
   test('detects exam plan prerequisite messages', () {
-    expect(
-      hasExamPlanPrerequisite('<p>请先完成评教，再查看考表。</p>'),
-      isTrue,
-    );
-    expect(
-      hasExamPlanPrerequisite('<div>暂无考试安排</div>'),
-      isFalse,
-    );
+    expect(hasExamPlanPrerequisite('<p>请先完成评教，再查看考表。</p>'), isTrue);
+    expect(hasExamPlanPrerequisite('<div>暂无考试安排</div>'), isFalse);
   });
 }

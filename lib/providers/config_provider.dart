@@ -40,6 +40,7 @@ class ConfigProvider extends ChangeNotifier {
   static const _kChatAcceleration = 'chat.acceleration';
   static const kChatAccelerationAuto = 'auto';
   static const kChatAccelerationCpu = 'cpu';
+  static const _kChatWebSearch = 'chat.webSearch';
 
   bool _showMascot = true;
   MascotTone _tone = MascotTone.cold;
@@ -63,6 +64,7 @@ class ConfigProvider extends ChangeNotifier {
   String _updateServerUrl = kDefaultUpdateServerUrl;
   String _chatPersonality = kDefaultChatPersonality;
   String _chatAcceleration = kChatAccelerationAuto;
+  bool _chatWebSearch = true;
 
   bool get showMascot => _showMascot;
   MascotTone get tone => _tone;
@@ -100,6 +102,7 @@ class ConfigProvider extends ChangeNotifier {
   /// cpu：只使用对应 CPU 架构的运行时。两种模式都只监听 127.0.0.1。
   String get chatAcceleration => _chatAcceleration;
   bool get chatPreferVulkan => _chatAcceleration != kChatAccelerationCpu;
+  bool get chatWebSearch => _chatWebSearch;
 
   /// 桌宠场景下所有展示位共用总开关。
   bool mascotVisible(MascotSlot slot) => _showMascot;
@@ -160,6 +163,7 @@ class ConfigProvider extends ChangeNotifier {
         prefs.getString(_kChatAcceleration) == kChatAccelerationCpu
         ? kChatAccelerationCpu
         : kChatAccelerationAuto;
+    _chatWebSearch = prefs.getBool(_kChatWebSearch) ?? true;
     notifyListeners();
   }
 
@@ -300,6 +304,14 @@ class ConfigProvider extends ChangeNotifier {
         : kChatAccelerationAuto;
     notifyListeners();
     await _save((p) => p.setString(_kChatAcceleration, _chatAcceleration));
+  }
+
+  /// 是否允许聊天前自动联网搜索（通用搜索层由聊天插件提供；默认开启）。
+  Future<void> setChatWebSearch(bool value) async {
+    if (_chatWebSearch == value) return;
+    _chatWebSearch = value;
+    notifyListeners();
+    await _save((p) => p.setBool(_kChatWebSearch, value));
   }
 
   /// 窗口位置变化频繁，由调用方做防抖，这里只落盘不通知，

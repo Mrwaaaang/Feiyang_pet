@@ -113,7 +113,8 @@ class FocusProvider extends ChangeNotifier {
 
   /// 直接选时长（面板用）；计时中不允许改。
   Future<void> setFocusMinutes(int minutes) async {
-    if (active || !presets.contains(minutes) || _focusMinutes == minutes) return;
+    if (active || !presets.contains(minutes) || _focusMinutes == minutes)
+      return;
     _focusMinutes = minutes;
     _remaining = minutes * 60;
     notifyListeners();
@@ -183,9 +184,10 @@ class FocusProvider extends ChangeNotifier {
     final endAt = _phaseEndAt;
     final next = endAt == null
         ? (_remaining - 1).clamp(0, 1 << 30)
-        : (endAt.difference(DateTime.now()).inMilliseconds / 1000)
-              .ceil()
-              .clamp(0, 1 << 30);
+        : (endAt.difference(DateTime.now()).inMilliseconds / 1000).ceil().clamp(
+            0,
+            1 << 30,
+          );
     _remaining = next;
     if (_remaining > 0) {
       notifyListeners();

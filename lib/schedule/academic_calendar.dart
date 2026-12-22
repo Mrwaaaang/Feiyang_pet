@@ -90,7 +90,11 @@ class AcademicSemester {
 
   bool containsDate(DateTime date) {
     final day = DateTime.utc(date.year, date.month, date.day);
-    final start = DateTime.utc(weekAnchor.year, weekAnchor.month, weekAnchor.day);
+    final start = DateTime.utc(
+      weekAnchor.year,
+      weekAnchor.month,
+      weekAnchor.day,
+    );
     final end = DateTime.utc(endDate.year, endDate.month, endDate.day);
     return !day.isBefore(start) && !day.isAfter(end);
   }
@@ -271,9 +275,7 @@ class AcademicCalendar {
     if (yearMatch == null) return null;
     final academicYear = '${yearMatch.group(1)}-${yearMatch.group(2)}';
 
-    final codeMatch = RegExp(
-      r'\d{4}-\d{4}-([12])(?:-|\b)',
-    ).firstMatch(label);
+    final codeMatch = RegExp(r'\d{4}-\d{4}-([12])(?:-|\b)').firstMatch(label);
     final isFall = label.contains('秋') || codeMatch?.group(1) == '1';
     final isSpring = label.contains('春') || codeMatch?.group(1) == '2';
 
@@ -361,16 +363,12 @@ class AcademicCalendar {
 
     final exam = pickBy((e) => e.key == 'exam');
     if (exam != null) {
-      return energetic
-          ? '期末考试周加油喵！开一轮专注计时一起复习吧~'
-          : '期末考试周，稳住节奏，先专注一轮。';
+      return energetic ? '期末考试周加油喵！开一轮专注计时一起复习吧~' : '期末考试周，稳住节奏，先专注一轮。';
     }
 
     final reexam = pickBy((e) => e.key == 'reexam');
     if (reexam != null) {
-      return energetic
-          ? '补缓考期间辛苦啦，祝你顺利通过喵~'
-          : '补缓考期间，记得确认考场和时间。';
+      return energetic ? '补缓考期间辛苦啦，祝你顺利通过喵~' : '补缓考期间，记得确认考场和时间。';
     }
 
     final vacation = pickBy((e) => e.isVacation);
@@ -382,16 +380,12 @@ class AcademicCalendar {
 
     final practice = pickBy((e) => e.key == 'practice');
     if (practice != null) {
-      return energetic
-          ? '实践与国际课程周开始啦，加油喵~'
-          : '实践与国际课程周，注意安排日程。';
+      return energetic ? '实践与国际课程周开始啦，加油喵~' : '实践与国际课程周，注意安排日程。';
     }
 
     final start = pickBy((e) => e.key == 'first');
     if (start != null) {
-      return energetic
-          ? '新学期正式行课啦！一起开启元气满满的第一周喵~'
-          : '新学期第一周，记得检查课表。';
+      return energetic ? '新学期正式行课啦！一起开启元气满满的第一周喵~' : '新学期第一周，记得检查课表。';
     }
 
     return null;

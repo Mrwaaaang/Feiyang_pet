@@ -16,14 +16,10 @@ enum MascotPose {
 }
 
 /// Mascot facial expressions available in this build.
-enum MascotExpr {
-  normal,
-}
+enum MascotExpr { normal }
 
 /// Full-body figure views available in this build.
-enum MascotFigure {
-  front,
-}
+enum MascotFigure { front }
 
 /// Generated asset registry. Every path listed here must exist in assets/mascot/.
 abstract class MascotAssets {

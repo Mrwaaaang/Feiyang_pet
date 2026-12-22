@@ -46,16 +46,19 @@ void main() {
     expect(fallByCode?.name, '2026-2027学年秋季学期');
   });
 
-  test('selects current semester containing date using Sunday-first anchor', () {
-    final calendar = AcademicCalendar.parse(sampleJson);
+  test(
+    'selects current semester containing date using Sunday-first anchor',
+    () {
+      final calendar = AcademicCalendar.parse(sampleJson);
 
-    // 2026-08-31 is Monday; week 1 starts on Sunday 2026-08-30.
-    final current = calendar.currentOrLatestSemester(DateTime(2026, 8, 30));
-    expect(current?.name, '2026-2027学年秋季学期');
+      // 2026-08-31 is Monday; week 1 starts on Sunday 2026-08-30.
+      final current = calendar.currentOrLatestSemester(DateTime(2026, 8, 30));
+      expect(current?.name, '2026-2027学年秋季学期');
 
-    final dec = calendar.currentOrLatestSemester(DateTime(2026, 12, 18));
-    expect(dec?.name, '2026-2027学年秋季学期');
-  });
+      final dec = calendar.currentOrLatestSemester(DateTime(2026, 12, 18));
+      expect(dec?.name, '2026-2027学年秋季学期');
+    },
+  );
 
   test('parses events, weekday dates, countdown, and greetings', () {
     final calendar = AcademicCalendar.parse(sampleJson);
@@ -71,7 +74,10 @@ void main() {
     );
     expect(nextMilestone?.key, 'exam');
     expect(
-      AcademicSemester.daysBetween(DateTime(2026, 12, 18), nextMilestone!.startDate),
+      AcademicSemester.daysBetween(
+        DateTime(2026, 12, 18),
+        nextMilestone!.startDate,
+      ),
       16,
     );
 

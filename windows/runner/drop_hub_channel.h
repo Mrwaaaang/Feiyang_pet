@@ -26,9 +26,6 @@ class DropHubChannel {
   void NotifyDragState(bool entering, int file_count);
   void NotifyFilesDropped(const std::vector<std::wstring>& paths);
 
-  // Invoked when a second instance of the app attempts to launch.
-  void NotifySecondInstance();
-
  private:
   void RevokeDropTargets();
   void HandleMethodCall(
@@ -41,10 +38,7 @@ class DropHubChannel {
   flutter::EncodableList PickFiles();
   flutter::EncodableList GetLockingProcesses(const std::wstring& path);
   bool TerminateTargetProcess(DWORD pid);
-  flutter::EncodableMap ForceDeletePath(const std::wstring& path,
-                                        bool unlock_processes,
-                                        bool shred_content,
-                                        bool schedule_on_reboot);
+  bool ForceDeletePath(const std::wstring& path, std::string* error_out);
   bool OpenInExplorer(const std::wstring& path);
 
   HWND hwnd_;

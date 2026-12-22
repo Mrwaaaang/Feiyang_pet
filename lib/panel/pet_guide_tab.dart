@@ -9,11 +9,7 @@ import '../providers/config_provider.dart';
 import '../providers/focus_provider.dart';
 
 class _PoseGuideItem {
-  const _PoseGuideItem({
-    required this.pose,
-    required this.summary,
-    this.badge,
-  });
+  const _PoseGuideItem({required this.pose, required this.summary, this.badge});
 
   final MascotPose pose;
   final String summary;
@@ -204,131 +200,139 @@ class PetGuideTab extends StatelessWidget {
           child: FyPanel(
             accentEdge: true,
             padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const FyEyebrow('interaction guide', slash: true),
-              const SizedBox(height: 6),
-              Text(
-                '飞扬娘什么时候会换姿势、说话？',
-                style: FyType.disp(20, weight: 700, color: c.ink, height: 1.25),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '按从左到右的优先级显示，临时反应播完会自动退回，不会改掉默认姿态。',
-                style: FyType.text(13, color: c.dim, height: 1.6),
-              ),
-              const SizedBox(height: 14),
-              const Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  FyTag('1 临时反应（点击/提醒）', tone: FyTone.accent),
-                  _FlowArrow(),
-                  FyTag('2 专注 / 休息 / 拖入文件'),
-                  _FlowArrow(),
-                  FyTag('3 深夜犯困'),
-                  _FlowArrow(),
-                  FyTag('4 你选的默认姿态'),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: c.panel2,
-                  border: Border.all(color: c.rule),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const FyEyebrow('interaction guide', slash: true),
+                const SizedBox(height: 6),
+                Text(
+                  '飞扬娘什么时候会换姿势、说话？',
+                  style: FyType.disp(
+                    20,
+                    weight: 700,
+                    color: c.ink,
+                    height: 1.25,
+                  ),
                 ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                const SizedBox(height: 8),
+                Text(
+                  '按从左到右的优先级显示，临时反应播完会自动退回，不会改掉默认姿态。',
+                  style: FyType.text(13, color: c.dim, height: 1.6),
+                ),
+                const SizedBox(height: 14),
+                const Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Container(
-                      width: 54,
-                      height: 64,
-                      color: c.panel,
-                      alignment: Alignment.center,
-                      child: FittedBox(
-                        fit: BoxFit.contain,
-                        child: Padding(
-                          padding: const EdgeInsets.all(3),
-                          child: MascotWidget.pose(
-                            poseOverride.displayPose,
-                            height: 58,
-                            floating: false,
+                    FyTag('1 临时反应（点击/提醒）', tone: FyTone.accent),
+                    _FlowArrow(),
+                    FyTag('2 专注 / 休息 / 拖入文件'),
+                    _FlowArrow(),
+                    FyTag('3 深夜犯困'),
+                    _FlowArrow(),
+                    FyTag('4 你选的默认姿态'),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.panel2,
+                    border: Border.all(color: c.rule),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 54,
+                        height: 64,
+                        color: c.panel,
+                        alignment: Alignment.center,
+                        child: FittedBox(
+                          fit: BoxFit.contain,
+                          child: Padding(
+                            padding: const EdgeInsets.all(3),
+                            child: MascotWidget.pose(
+                              poseOverride.displayPose,
+                              height: 58,
+                              floating: false,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              FyMono('当前状态', size: 10, color: c.accentInk),
-                              const Spacer(),
-                              if (isSilent)
-                                const FyTag('关闭说话', tone: FyTone.warn),
-                              if (systemReducedMotion) ...[
-                                const SizedBox(width: 6),
-                                const FyTag('系统已减弱动效', tone: FyTone.warn),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                FyMono('当前状态', size: 10, color: c.accentInk),
+                                const Spacer(),
+                                if (isSilent)
+                                  const FyTag('关闭说话', tone: FyTone.warn),
+                                if (systemReducedMotion) ...[
+                                  const SizedBox(width: 6),
+                                  const FyTag('系统已减弱动效', tone: FyTone.warn),
+                                ],
+                                if (disabledCount > 0) ...[
+                                  const SizedBox(width: 6),
+                                  FyTag('已关 $disabledCount 项开关'),
+                                ],
                               ],
-                              if (disabledCount > 0) ...[
-                                const SizedBox(width: 6),
-                                FyTag('已关 $disabledCount 项开关'),
-                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              poseOverride.statusText,
+                              style: FyType.text(13, weight: 500, color: c.ink),
+                            ),
+                            if (isSilent) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                config.silentCourseReminderEnabled
+                                    ? '当前为「关闭说话」：闲聊互动已暂停，文件拖放与课前提醒仍会提示。'
+                                    : '当前为「关闭说话」：闲聊与课前提醒已暂停，文件拖放仍会提示。',
+                                style: FyType.text(
+                                  12,
+                                  color: c.dim,
+                                  height: 1.45,
+                                ),
+                              ),
                             ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            poseOverride.statusText,
-                            style: FyType.text(13, weight: 500, color: c.ink),
-                          ),
-                          if (isSilent) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              config.silentCourseReminderEnabled
-                                  ? '当前为「关闭说话」：闲聊互动已暂停，文件拖放与课前提醒仍会提示。'
-                                  : '当前为「关闭说话」：闲聊与课前提醒已暂停，文件拖放仍会提示。',
-                              style: FyType.text(
-                                12,
-                                color: c.dim,
-                                height: 1.45,
+                            if (systemReducedMotion) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                '系统已开启「减少动态效果」，角色动画已暂停。',
+                                style: FyType.text(
+                                  12,
+                                  color: c.dim,
+                                  height: 1.45,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
-                          if (systemReducedMotion) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              '系统已开启「减少动态效果」，角色动画已暂停。',
-                              style: FyType.text(
-                                12,
-                                color: c.dim,
-                                height: 1.45,
-                              ),
-                            ),
-                          ],
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              if (onOpenSettings != null) ...[
-                const SizedBox(height: 10),
-                FyActionRow(
-                  '去设置里开关不需要的功能',
-                  meta: '互动与提醒',
-                  first: true,
-                  onTap: onOpenSettings,
-                ),
+                if (onOpenSettings != null) ...[
+                  const SizedBox(height: 10),
+                  FyActionRow(
+                    '去设置里开关不需要的功能',
+                    meta: '互动与提醒',
+                    first: true,
+                    onTap: onOpenSettings,
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
         ),
         const SizedBox(height: 18),
         FyIn(
@@ -397,23 +401,10 @@ class PetGuideTab extends StatelessWidget {
             en: 'rules',
             cn: '常见问题',
             children: [
-              FyKV(
-                '单击顶不掉提醒',
-                '上课、文件暂存等重要提醒优先级更高，期间单击不会顶掉它们',
-              ),
-              FyKV(
-                '「关闭说话」还会有提示吗？',
-                '常规互动和换姿提示会暂停；文件拖放、抽屉操作和切静音确认仍会显示',
-              ),
-              FyKV(
-                '专注/休息/深夜换不了姿势',
-                '此时右键暂不可直接换姿；设置里改的是平时默认姿态，结束后生效',
-              ),
-              FyKV(
-                '角色静止不动了',
-                '检查「设置 → 呼吸与微动效 / 上下浮动」及系统「减少动态效果」',
-                last: true,
-              ),
+              FyKV('单击顶不掉提醒', '上课、文件暂存等重要提醒优先级更高，期间单击不会顶掉它们'),
+              FyKV('「关闭说话」还会有提示吗？', '常规互动和换姿提示会暂停；文件拖放、抽屉操作和切静音确认仍会显示'),
+              FyKV('专注/休息/深夜换不了姿势', '此时右键暂不可直接换姿；设置里改的是平时默认姿态，结束后生效'),
+              FyKV('角色静止不动了', '检查「设置 → 呼吸与微动效 / 上下浮动」及系统「减少动态效果」', last: true),
             ],
           ),
         ),

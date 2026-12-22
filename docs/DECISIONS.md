@@ -154,40 +154,7 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 
 **验证**：单元测试与组件测试全量通过，`flutter analyze` 0 error/warning，Windows Release 构建并实机复验。
 
-## ADR-015 发布加固：单实例保护、真正解除占用粉碎与异常兜底
-
-**背景**：首次公开 Release 前的质量审计发现多项隐患：缺乏单实例互斥导致双开互抢热键与配置；`main.cpp` 首帧抢先 `Show()` 产生大窗闪烁；无全局异常日志与透明降级；`DeleteDirectoryRecursive` 未拦截符号链接/目录联接且强删只是简单删除而非解除占用粉碎；`csmark_worker.py` 宽泛匹配 `"cs"` 可能误删批注且 `--console` 弹黑框；开机自启调用 `reg` 子进程且未校验便携版路径变化；多屏与任务栏工作区未按显示器 DPI 独立折算。
-
-**决定**：
-- **单实例与防闪烁**：`windows/runner/main.cpp` 使用 `Local\FeiyangPet_SingleInstance_Mutex` 保证单实例，二次启动通过自定义消息 `FeiyangPet_ActivateInstance` 唤起已有窗口；移除 `flutter_window.cpp` 中 `SetNextFrameCallback` 的抢先 `Show()`，完全交由 `window_manager.waitUntilReadyToShow` 控制首次显身。
-- **真正解除占用并粉碎**：`windows/runner/drop_hub_channel.cpp` 对路径剥离 `\\?\` / `\\?\UNC\` 前缀后保护系统目录与用户根目录（profile/desktop/documents 根本身），递归操作全面拦截 `FILE_ATTRIBUTE_REPARSE_POINT`（仅移除链接节点本身）；`GetLockingProcesses` 扩展支持目录枚举；`ForceDeletePath` 按「直接粉碎（≤64MB 普通文件单遍零覆写 + 截断）→ 自动结束非系统/非 Explorer 占用进程并等待句柄释放重试 → 可选 `MOVEFILE_DELAY_UNTIL_REBOOT` 重启后删除兜底」执行，返回结构化结果给 Dart 层展示。
-- **异常兜底、多屏与系统集成**：新增 `lib/core/app_logger.dart` 并接入 `runZonedGuarded` / `FlutterError.onError` / `PlatformDispatcher.instance.onError` 落盘 `crash.log`（256KB 限容）；透明合成失败降级记录日志而不崩溃；`WindowService` 改为按 `MonitorFromPoint` + `rcWork` + `GetDpiForMonitor` 计算多屏工作区；`AutostartService` 改用 Win32 注册表 API 并校验 exe 路径一致性；`PetShell` 开启 `setPreventClose(true)` 处理面板/桌宠关闭清理。
-- **Worker 与打包合规**：`csmark_worker.py` 收紧批注匹配规则避免误删，`build_worker.ps1` 改 `--noconsole`，`DropHubService` 持有进程句柄支持取消与退出清理；补齐 `assets/fonts/OFL.txt`、`AboutTab` 的 `--dart-define=APP_VERSION` 注入与开源致谢，并新增 `tool/package_release.ps1` 一键产出便携 ZIP 与 `SHA256SUMS.txt`。
-
-**权衡**：零字节单遍覆写主要针对机械盘/基础文件粉碎，在 SSD 损耗均衡与日志型文件系统下不能保证物理介质绝对不可恢复；重启后删除需要管理员权限，界面已给出明确提示。
-
-## ADR-016 安装版用 Inno Setup 6，卸载以「Geek / HiBit 扫不出残留」为目标
-
-**背景**：此前只有绿色 ZIP。实机检查发现，一个早期安装包卸载后，Windows 自己记的账（「记住我的应用」备份、开始菜单快捷方式历史、跳转列表等）仍留在注册表里，会被卸载工具扫成残留。
-
-**决定**：
-- **安装器**：Inno Setup 6（`tool/installer/feiyang_pet.iss`，由 `tool/build_installer.ps1` 调用，`package_release.ps1` 默认多出安装包并重写 `SHA256SUMS.txt`）。仅当前用户安装、不申请管理员权限，装到 `%LOCALAPPDATA%\Programs\Feiyang Pet`；允许 x64 与支持 x64 模拟的 Windows 11 on ARM。
-- **安装目录内不做通配符清空**：程序文件、快捷方式与卸载键交给 Inno 安装日志精确删除。官方文档明确反对清空 `{app}`，用户误装到系统目录时会造成灾难。
-- **运行期痕迹由脚本精确清理**：开机自启值（仅在确实指向本次安装时删，避免误伤便携版）；`%APPDATA%\feiyang`、兜底路径 `%TEMP%\feiyang_tray.ico` 与凭据 `FeiyangPet.SCU.Schedule`（交互卸载询问、默认删，静默卸载用 `/KEEPDATA=1` 保留）；系统按 exe 路径记的账（`MuiCache`、兼容性助手、`FeatureUsage`、`JumplistData`、托盘设置，按安装目录前缀匹配）；开始菜单快捷方式历史 `UFH\SHC` 与「记住我的应用」备份列表 `AppListBackup`（JSON 文本，按内容挑出本应用的条目）。
-- **关闭进程按安装目录圈定**：先 `WM_CLOSE` 让应用走正常退出流程（保存位置、移除托盘图标、释放热键），面板态补发一次，仍不退出才强制结束；不碰从别处运行的便携版或调试版。
-- **随包带 VC++ 运行库**：`msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll` 以应用本地部署方式随绿色包与安装包分发（`tool/copy_vc_runtime.ps1`），未装过 VC++ 2015-2022 x64 运行库的机器也能直接启动。
-
-**踩到的坑**：
-- 官方安装包不再附带简体中文，`ChineseSimplified.isl` 需随仓库带上。
-- Inno 写卸载键前会先删掉同名旧键，`[Registry]` 段放不住自定义值，只能在 `ssPostInstall` 补写。
-- 开始菜单在快捷方式消失后 2–4 秒才异步补写「磁贴已移除」备份，卸载器一开始就删快捷方式，再轮询等它出现后删除（上限 5 秒）。
-- Inno 6.7 的卸载器分两阶段：外部看到的启动进程约 4 秒即返回，真正的清理在隐藏的第二阶段完成，所以清理主体放在 `usUninstall`；调用方必须等全部卸载进程退出再判定结果。
-
-**验证**：本机（Windows 11 ARM64）保留数据与删除数据两种模式共 9 轮静默安装 / 卸载，证据见 `docs/ROADMAP.md`「安装版与零残留卸载」。
-
-**残留的已知项**：Inno 会在 `%TEMP%` 留下 `is-XXXXXXXXXX-uninstall.tmp\_unins.tmp`（卸载器自己的副本，运行中无法自删，Inno 设计为下次运行时清理），目录名不含产品名，卸载工具不会归到本应用；应用本地运行库不随 Windows Update 更新，换工具链版本时需重新打包。
-
-## ADR-017 图吧工具并入现有工具分类，不设专区、不捆绑二进制
+## ADR-015 图吧工具并入现有工具分类，不设专区、不捆绑二进制
 
 **背景**：用户希望把图吧工具箱里的各类工具也整合进飞扬娘，并明确要求放在「查找工具 / 工具分类」页面里，不新增「图吧专区」页面。
 
@@ -201,7 +168,7 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 
 **权衡与验证**：工具官网、版本与许可会随时间变化，目录需要维护；部分工具（如 DDU、RWEverything、DiskGenius、内存盘、低格/扩容测试）必须在详情中保留风险提示。已用单元测试校验分类、搜索、唯一 ID 与 HTTPS 链接，并用 Widget 测试验证新分类直接出现在工具分类页、点击 CPU-Z 可打开详情。
 
-## ADR-018 热更新用签名清单 + 重启替换助手；图吧工具改成可选 DLC
+## ADR-016 热更新用签名清单 + 重启替换助手；图吧工具改成可选 DLC
 
 **背景**：用户需要在自己的局域网 Win10 物理机上运行更新服务器，让客户端可以热更新，并把图吧工具改为可选择的在线 DLC 资源包；安装包本体不捆绑 200MB 以上的第三方工具，也不希望更新时丢失个人数据、PDF worker 或已下载的工具包。
 
@@ -216,7 +183,7 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 
 **代价与验证**：需要维护 Ed25519 私钥与版本号；热更新不是 Live Reload，必须重启一次。局域网 HTTP 无加密，只适用于可信局域网，公网需要前置 HTTPS 反向代理。服务端、签名、下载校验、ZIP 路径穿越、更新助手、DLC 安装/卸载与 UI 均有自动化测试；真实服务器联调覆盖验签、热更新包、DLC 下载安装与卸载。
 
-## ADR-019 本地聊天小模型走签名 DLC + 自带 llama.cpp CPU 运行时；自定义性格用前置 System Prompt
+## ADR-017 本地聊天小模型走签名 DLC + 自带 llama.cpp CPU 运行时；自定义性格用前置 System Prompt
 
 **背景**：用户要在「飞扬娘」里加入聊天小模型，模型从更新服务器以 DLC 拉取、大文件资源放在 Z 盘共享目录；需要支持多模态，并可在 Gemma 4 E4B、Gemma 3 1B 以及后来追加的 Gemma 3 4B 之间选择；还要能自定义聊天性格（用前置提示词实现）。
 
@@ -233,7 +200,7 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 
 **代价与验证**：CPU 推理速度有限（本机 6 线程 Gemma 4 E4B 约十几 token/s，8GB 内存机器上 E4B 可能吃紧，可改选 Gemma 3 4B/1B），首次加载 4B 模型需要数秒到数十秒；当前为非流式返回，长回答要等完整结果；每次只加载一个模型，切换会清空对话。验证覆盖单元/Widget 测试、`llama-server` 真实文本/图片推理、真实服务器签名 DLC 的下载-流式解压-加载-对话-卸载全链路（Gemma 3 1B、Gemma 4 E4B、Gemma 3 4B 均通过），以及 Windows 10 服务器部署与跨主机访问。
 
-## ADR-020 多架构 Vulkan/CPU 推理运行时 DLC 与 Windows ARM64 原生构建策略
+## ADR-018 多架构 Vulkan/CPU 推理运行时 DLC 与 Windows ARM64 原生构建策略
 
 **背景**：用户要求提升整个程序的 ARM 适用性（或推出 Win-on-ARM 版本），并特别要求聊天机器人 Gemma 3 1B 针对 Snapdragon Adreno、ARM Mali、AMD Radeon、Intel Arc 做 Vulkan 优化。当前构建机是 AMD Ryzen 9 9955HX（x64）+ RTX 5080 Laptop + Radeon 610M iGPU，没有 ARM64 设备。
 
@@ -242,50 +209,30 @@ DWM 单独扩展及分层 alpha 方案都曾在实机显示黑底。DWM 扩展�
 - **Vulkan 策略与 GPU 适配**：`currentChatArch()` 用 `dart:ffi Abi.current()` 判定 x64/arm64；`selectChatRuntimes()` 在 `auto` 下返回 `[同架构 Vulkan, 同架构 CPU]`，纯 CPU 模式只给 CPU；绝不跨架构启动 exe。`LlamaChatBackend` 先跑 `llama-server --list-devices` 解析 `VulkanN: <设备名> (<显存>)`，默认选第一块设备（`Vulkan0`，多 GPU 时可用 `FEIYANG_CHAT_VULKAN_DEVICE` 强制），然后以 `-ngl 99 -fa auto --device VulkanN --split-mode none --main-gpu 0 -np 1 -c 4096` 把模型全部层卸载到单块 GPU，避免核显+独显跨卡拆分。探测失败/缺 Vulkan DLL/加载失败或超时自动尝试同架构 CPU，并记录 `fallbackInfo`；聊天页「Vulkan：自动/关」持久化到 `chat.acceleration`，就绪状态显示实际 `Vulkan · Vulkan0 · <GPU>` 或 `CPU · x64/arm64`。Vulkan loader `vulkan-1.dll` 由系统显卡驱动提供，不重复分发。
 - **诚实的能力/性能边界**：设备名/显存来自运行时探测，不按厂商写死；所有列出的厂商共走 Vulkan 路径。本机实测：NVIDIA RTX 5080 的 1B 生成 319.1 tok/s（CPU 54.6 tok/s，约 5.8×）；AMD Radeon 610M iGPU 23.6 tok/s，慢于 CPU，因此必须保留纯 CPU 开关；不把特定机器的速度推断为 Snapdragon/Mali/Intel Arc 的结果。该优化面向 Vulkan，不提供 OpenCL/SYCL/OEM 专属后端。
 - **更新链路按架构隔离**：`UpdateService` 新增 `platform`（默认 `currentUpdatePlatform()`，x64 host → windows-x64，ARM64 → windows-arm64），按 `/api/update/<platform>/stable.json` 拉清单、按 `...-<platform>.zip` 落包，并校验热更新包 `version.json.platform` 与当前平台一致；`publish_release.py` 新增 `--platform windows-arm64`，写 `data/update/windows-arm64/stable.json` 且只清理同平台旧包；`update_server.py` 增加 `/api/update/windows-arm64/stable.json` 与 `/health.updateArm64`，`--check` 校验存在的 ARM64 清单。该设计不改变现有 x64 地址与行为。
-- **整程序 ARM64 适配**：`tool/package_release.ps1`、`tool/build_installer.ps1` 与 `tool/copy_vc_runtime.ps1` 增加 `-Architecture auto|x64|arm64`（默认由 `PROCESSOR_ARCHITECTURE` 决定）；`package_release.ps1` 在原生 ARM64 主机上输出 `build\windows\arm64\runner\Release`、暂存 `FeiyangPet-v<ver>-windows-arm64`、校验 `feiyang_pet.exe` / `flutter_windows.dll` / PDF worker 的 PE Machine（x64=0x8664，arm64=0xAA64）并调用 `copy_vc_runtime.ps1` 复制对应架构 CRT；`build_installer.ps1` 向 `tool/installer/feiyang_pet.iss` 传入 `/DMyArch` / `/DMyArchAllowed` / `/DMyArchMode`，Inno 6.7.4 支持 `arm64` 常量，输出为 `FeiyangPet-v<ver>-windows-arm64-Setup.exe`，x64 输出名保持 `...-windows-x64-Setup.exe`。`tool/csmark_remover/build_worker.ps1` 新增 `-Python`，在 ARM64 主机用 ARM64 Python 构建（PyMuPDF 1.28.2 与 PyInstaller 6.22.3 均有 `win_arm64` wheel）；`package_release.ps1 -Python <ARM64 python.exe>` 会传给 worker 与图标/角色资产检查。Dart/FFI 代码使用指针宽度安全的 `win32`/`IntPtr` API，不引入 x64 假设。
+- **整程序 ARM64 适配**：`tool/build_installer.ps1` 增加 `-Architecture auto|x64|arm64`（默认由 `PROCESSOR_ARCHITECTURE` 决定）、选择对应 VC++ CRT 目录、输出 `build\windows\<arch>\runner\Release`、校验最终 exe/DLL/PDF worker 的 PE Machine（x64=0x8664，arm64=0xAA64）、写 `version.json.platform=windows-<arch>`、传 Inno `/DMyArchAllowed`/`/DMyArchMode`/`/DMyOutputSuffix`；Inno 6.7.4 支持 `arm64` 常量，ARM64 输出为 `FeiyangPet-Setup-<ver>-arm64.exe`。`build_worker.ps1` 新增 `-Python`，在 ARM64 主机用 ARM64 Python 构建；PyMuPDF 1.28.2 与 PyInstaller 6.22.3 均有 `win_arm64` wheel。安装向导图文的 “WINDOWS x64” 改为架构中立的 “WINDOWS DESKTOP”。Dart/FFI 代码使用指针宽度安全的 `win32`/`IntPtr` API，不引入 x64 假设。
 - **不伪造 ARM64 应用程序**：Flutter 3.50.3 的 `flutter build windows` 在 x64 宿主把目标架构固定为 `windows-x64`，本地 SDK 只有 x64 引擎/x64 `gen_snapshot.exe`（`WindowsEngineArtifacts` 只下载宿主架构），Windows 桌面 AOT 只能原生在目标架构主机上构建。因此本机不产出/不命名 ARM64 安装包，脚本对 x64 宿主 `-Architecture arm64` 直接报错并说明；实际 ARM64 构建命令、发布命令与实机复验清单写在 `docs/WIN_ON_ARM.md`。
 
 **理由**：用官方多架构 `llama.cpp` 运行时而不是只编译单一厂商后端，可以让同一份签名 DLC 同时覆盖 x64/ARM64 与 CPU/Vulkan；运行时按架构自动选择、失败回退，避免把错误架构二进制交给系统执行；更新清单按平台隔离可避免 ARM64 客户端误装 x64 热更新。原生 ARM64 应用不能在 x64 构建机可靠 AOT，因此明确区分“已交付的 x64 版本 + ARM64 就绪管线/运行时”与“待在 ARM64 硬件上产出并验证的安装包”，不夸大验证范围。
 
 **代价与验证**：三款 DLC 各增加约 100–130MB 运行时（总计约 10.9GB 于 Z 盘）；Vulkan 首次加载有 shader 开销，弱核显可能慢于 CPU；旧版已安装的 2026.12 DLC 需要重新下载 2026.12.1。自动化与真实 x64 验证：三款新 DLC 自动 Vulkan 全链路下载/流式解压/推理/卸载通过；Gemma 3 1B 在 NVIDIA RTX 5080 与 AMD Radeon 610M Vulkan 实测，移除 Vulkan DLL 自动回退 CPU 实测；单测覆盖运行时排序/旧清单兼容/设备解析/加速开关/旧版更新提示/ARM64 更新通道与跨平台包拒绝。未验证：ARM64 原生应用构建与运行、ARM64 PDF worker、Snapdragon Adreno/ARM Mali/Intel Arc 的真实 Vulkan 驱动与性能、ARM64 热更新应用。需要按 `docs/WIN_ON_ARM.md` 在真实 ARM64 硬件上继续验收。
 
-## ADR-021 更新服务器主地址域名化、热更新可靠性修复与聊天页布局适配
+## ADR-019 聊天 SSE 流式吐字与双回车发送
 
-**背景**：更新服务器长期只有局域网地址 `http://192.168.10.35:8787`；用户要求改用主域名 `feiyangup.misakamikoto.com.cn`，并在实际点击「重启并更新」时遇到失败，随后还反馈聊天页在真实面板窗口下运行时/GPU 状态与快捷提问、输入框互相遮挡。
-
-**根因**：
-- 域名：`DESKTOP-MFTL3N0` 的 `D:\MisakaServer` 已有 Cloudflare 命名隧道 `misaka` 与 Caddy，但 ingress 只有根域/`www` → `8080`、`pocket` → `3083`，没有 `feiyangup` 规则；Cloudflare DNS 也没有 `feiyangup` 记录。
-- 热更新：旧 0.5.0.5 点击更新后在 `flutter_windows.dll` 发生 `0xc0000005/0xc000041d` 崩溃且 `updates` 目录没有 `apply_update.log`/backup。① `Process.start('powershell.exe', ..., mode: ProcessStartMode.detached)` 在 Windows PowerShell 5.1 上静默退出、脚本不执行；② 更新退出直接调用 `WindowService.quit()`，绕过托盘退出的位置保存、热键/托盘/全屏监听清理，插件仍挂着即将销毁的引擎。
-- 聊天布局：新增的运行时/GPU 状态独立占用一行，域名变长后标题栏的服务器地址被挤成多行；模型卡片、输入区为固定高度时 `_emptyConversation` 所需高度超过剩余空间，导致状态行覆盖快捷提问与输入框。
+**背景**：`LlamaChatBackend.send` 此前向 `/v1/chat/completions` 发送 `stream: false`，`ChatCenter` 拿到完整 `ChatReply` 后才追加助手气泡，长回答期间用户只能看到「正在思考…」；输入框需要点击「发送」，且生成中不可输入、发送后要等整次请求结束才清空。
 
 **决定**：
-- **主地址与迁移**：`ConfigProvider.kDefaultUpdateServerUrl` 改为 `https://feiyangup.misakamikoto.com.cn`；`load()` 将旧默认值 `http://192.168.10.35:8787`（兼容尾斜杠/缺省协议）迁移到新域名并持久化，其他自定义地址保持不变；`normalizeUpdateServerUrl` 的错误示例同步更新。
-- **隧道**：在服务器电脑的既有 `D:\MisakaServer\cloudflared-named.yml` 备份后增加 `feiyangup.misakamikoto.com.cn → http://127.0.0.1:8787`（放在 catch-all 前），用既有 `misaka` 隧道创建对应 Cloudflare DNS 路由，仅重启 cloudflared；不改 Caddy/MisakaServer/更新服务器端口与防火墙，保留 `https://misakamikoto.com.cn/` 原有站点。
-- **更新助手启动**：`scheduleApplyUpdate` 改用 `cmd.exe /d /c start "" /b powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File <script> <config>`（Dart `ProcessStartMode.detached`），避开 PowerShell 5.1 detached 静默失效；助手脚本的等待旧 PID、备份、复制、回滚、清理 pending 与重启逻辑不变。
-- **统一退出清理**：`WindowService` 新增可去重的 `addBeforeQuitHook`；`quit()` 先执行聊天 `shutdown`，再依次执行额外清理钩子（每项 5 秒超时、单项失败不阻塞），最后才 `windowManager.destroy()`。`PetShell` 注册幂等的 `_cleanupBeforeQuit`（取消计时器、停全屏监听与 PDF 取消、保存位置、释放热键与托盘并解除关闭拦截），托盘退出 `_quit` 与热更新退出共用这条路径；托盘退出仍先立即隐藏窗口保持响应。
-- **聊天页布局**：标题/性格与按钮自适应（宽度 <620 时按钮另起一行），服务器地址单独占全宽一行；运行时/GPU 状态移到底部信息区（与「仅文本」提示同区），不再占用对话上方空间；`_emptyConversation` 用 `LayoutBuilder + SingleChildScrollView + ConstrainedBox(minHeight)`，空间不足时可滚动而不溢出。
+- **后端 SSE 流式**：请求改为 `stream: true` + `stream_options.include_usage`，用 `utf8.decoder → LineSplitter → ChatStreamAccumulator` 逐行解析 `data:` 事件；正文 `delta.content`（字符串或分段数组）每块立即经 `onDelta` 回调，`reasoning_content` 单独缓冲并在最终无正文时兜底；兼容 `delta.message`、空 choices 的 usage 尾包、注释/keep-alive/坏 JSON 行与 `[DONE]`；单个事件空闲超时 8 分钟，非 200 状态读取 JSON error.message 转成 `ChatException`。
+- **中心增量更新**：`ChatCenter.sendMessage` 在首个非空 delta 时创建助手气泡，后续 delta 以同 id 替换最后一条助手消息并 `notifyListeners()`；结束时把最终文本（trim）与「用时 · tokens」meta 写回同一气泡。生成途中失败/断开时保留已显示正文、meta 标「回答中断」，`generationError` 照常显示错误；`stopModel/clearConversation` 仍受生成中保护，`_generationToken` 变更后忽略迟到 delta。
+- **输入交互**：`ChatTab` 监听 `TextEditingController` 变化，单次换行插入时记录时间与光标；500ms 内紧接插入第二个换行且光标紧邻（两次直接连按 Enter）时，移除这两个换行、恢复原文并通过 microtask 调用 `_send`。只输入空白或模型生成中不会误发/吞掉换行；生成中 `TextField` 保持可输入下一条，发送按钮禁用；`_send` 在请求前立即清空输入与待发图片，若同步校验失败（模型不可用等）恢复输入与图片。空对话仍可滚动，首段正文到达后隐藏「正在思考」行，助手气泡直接增长。
 
-**理由与代价**：域名提供稳定的公网 HTTPS 主地址，隧道在服务器电脑上独立运行，不依赖客户端记住局域网 IP；迁移只替换旧默认值，不覆盖自定义值。`cmd start /b` 是 Windows 自带机制，不引入新依赖；统一退出钩子同时保留托盘退出的快速隐藏与异常兜底。布局调整不改变聊天业务逻辑，仅在高度不足时允许空对话滚动。
+**验证**：`test/chat_stream_test.dart` 覆盖 SSE 正文/usage/`[DONE]`、reasoning 兜底、上下文 delta、坏行与错误事件；`chat_center_test.dart` 新增首段立即显示、后续增量更新、结束写 meta、中途断开保留正文并标「回答中断」；`chat_ui_widget_test.dart` 覆盖单回车只换行、快速双回车发送、发送后立即清空且无空行、流式气泡未完成时可见、生成中可预输入；真实 `llama-server` Gemma 3 1B 流式测试收到 17 段增量、首段 597ms、整段 649ms。全量 `flutter test --no-pub` 126 项通过 + 1 项按环境跳过的服务器联调，`flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings` 无 error/warning。
 
-**验证**：`test/update_server_default_test.dart` 覆盖默认域名、旧地址迁移持久化、自定义地址保留；`test/apply_update_detached_test.dart` 用真实 detached 启动（路径含空格）验证日志/备份/替换/pending 清理/重启（修复前探测无日志，修复后 2 秒通过）；`test/window_service_quit_test.dart` 验证退出顺序为聊天 shutdown → 托盘/热键清理 → 容错 → window manager destroy；`test/chat_layout_test.dart` 在 1040×740（实际面板）、900×780、720×720 下加载就绪空对话，断言无布局异常且运行时状态、快捷提问可见。合并上游最新 main 后全量 `flutter test --no-pub` 通过。公网 `https://feiyangup.misakamikoto.com.cn/health`、签名清单与 DLC 目录验证通过，Dart 联调测试直接走该域名通过。未做：切换测试使用桌面自动化授权超时，未完成点击式实机更新回归；旧版内嵌的更新助手无法自修，需要手动运行一次新版安装包覆盖安装。
+**权衡**：当前仍为非思考型模型的正文逐块显示（Gemma 4 请求 `enable_thinking=false`）；reasoning-only 回答只在流结束后兜底显示。暂不支持中途停止当前回答，需停止模型进程；后续如需可在 ChatCenter 增加取消令牌并中断 HTTP 流。
 
-## ADR-022 聊天 SSE 流式吐字与双回车发送
+## ADR-020 聊天输入框增高
 
-**背景**：聊天后端原先使用 `stream: false`，要等完整 `ChatReply` 返回才一次性追加助手气泡；生成期间用户只能看到「正在思考…」，输入框也在整次请求结束前不可用、发送后不立即清空。
+**背景**：聊天输入框此前为空时只有单行高度、最多显示三行，长问题输入时显示区域偏小。
 
-**决定**：
-- **后端 SSE 流式**：`LlamaChatBackend.send` 改为 `stream: true` + `stream_options.include_usage`，通过 `utf8.decoder → LineSplitter → ChatStreamAccumulator` 逐行解析 `data:`，`delta.content` 每块即时经 `onDelta` 回调；`reasoning_content` 单独累积，最终无正文时兜底；兼容 content 数组、usage 尾包、注释/keep-alive/坏行与 `[DONE]`；事件空闲 8 分钟超时、非 200 读取 JSON 错误信息转 `ChatException`。
-- **中心增量更新气泡**：`ChatCenter.sendMessage` 收到首个非空 delta 即创建助手消息，随后按同 id 替换文本并通知 UI；结束时写回最终 trim 文本与「用时 · tokens」meta。中途断开保留已显示正文并标注「回答中断」，同时显示 `generationError`；生成 token 变化后忽略迟到增量。
-- **输入优化**：`ChatTab` 监听输入控制器；单次换行插入记录时间与光标，500ms 内紧接插入第二个换行且两次相邻时移除这两个换行、恢复发送前内容并发送。模型未就绪、生成中或内容为空时不触发双回车发送；生成中仍可先输入下一条；`_send` 在请求前立即清空输入与待发图片，同步校验失败时恢复。首段正文出现后隐藏「正在思考…」行，由助手气泡直接增长。
+**决定**：`FyField` 增加可选的 `minLines` 参数（默认保持原行为），聊天页输入框设为 `minLines: 2`、`maxLines: 6`。空输入保留两行书写空间，输入内容增多时自动增高到最多六行；仍沿用既有单/双回车、生成中可预输入、发送即清空逻辑。
 
-**验证**：`test/chat_stream_test.dart`（SSE 正文/usage/`[DONE]`、reasoning 兜底、错误事件/坏行）；`chat_center_test.dart` 新增增量更新、结束写 meta、中断保留正文标记；`chat_ui_widget_test.dart` 新增单回车只换行、快速双回车发送并立即清空无空行、流式首段未完成时可见、生成中可预输入；真实 `llama-server` Gemma 3 1B 收到 17 段增量（首段 597 ms、整段 649 ms），文本一致。合并后全量 `flutter test --no-pub` 129 项通过 + 1 项按环境跳过的服务器联调，`flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings` 无 error/warning。
-
-**权衡**：Gemma 4 请求 `enable_thinking=false`，当前直接显示正文流；reasoning-only 解答在流结束后兜底显示。暂不支持中途取消当前回答（仍可停止模型），后续可在 ChatCenter 增加取消令牌并中断 HTTP 流。
-
-## ADR-023 聊天输入框增高
-
-**背景**：聊天输入框此前空着时只有单行高度、最多显示三行，输入长问题时可用空间偏小。
-
-**决定**：`FyField` 增加可选的 `minLines` 参数（默认保持所有既有表单行为不变）；聊天输入框设为 `minLines: 2`、`maxLines: 6`，空输入时保留两行高度，内容增多时自动增大到最多六行。单/双回车发送、生成中可预输入、发送后立即清空与失败恢复逻辑保持不变。
-
-**验证**：`test/chat_layout_test.dart` 在 1040×740、900×780、720×720 下无溢出且输入区可见；`test/chat_ui_widget_test.dart` 全部流式/双回车/多模态测试通过；全量 `flutter test --no-pub` 129 项通过 + 1 项环境跳过，`flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings` 无 error/warning。
+**验证**：`test/chat_layout_test.dart` 在 1040×740、900×780、720×720 下无溢出且输入区可见；`test/chat_ui_widget_test.dart` 全部对话/流式/双回车测试通过；版本号同步为 `0.5.4+9`。

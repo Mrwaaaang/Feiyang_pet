@@ -464,6 +464,12 @@ class _FyPressRowState extends State<FyPressRow> {
   bool _pressed = false;
 
   @override
+  void didUpdateWidget(covariant FyPressRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onTap == null && _pressed) _pressed = false;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = FyColors.of(context);
     final on = _pressed || widget.current;
@@ -475,7 +481,10 @@ class _FyPressRowState extends State<FyPressRow> {
         type: MaterialType.transparency,
         child: InkWell(
           onTap: widget.onTap,
-          onHighlightChanged: (v) => setState(() => _pressed = v),
+          onHighlightChanged: (v) {
+            if (v && widget.onTap == null) return;
+            setState(() => _pressed = v);
+          },
           splashFactory: NoSplash.splashFactory,
           highlightColor: Colors.transparent,
           hoverColor: Colors.transparent,
@@ -909,7 +918,8 @@ class FySwitch extends StatelessWidget {
 
 /// 空状态：斜线纹里一句完整的话，有下一步就给一个操作。
 class FyEmpty extends StatelessWidget {
-  const FyEmpty(this.text, {
+  const FyEmpty(
+    this.text, {
     super.key,
     this.subtitle,
     this.action,
@@ -941,10 +951,7 @@ class FyEmpty extends StatelessWidget {
             // 收缩：放进 Center 这类有界宽松约束里时不撑满整个可用高度
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (mascot != null) ...[
-                mascot!,
-                const SizedBox(height: 10),
-              ],
+              if (mascot != null) ...[mascot!, const SizedBox(height: 10)],
               Container(
                 color: c.paper,
                 padding: const EdgeInsets.symmetric(
